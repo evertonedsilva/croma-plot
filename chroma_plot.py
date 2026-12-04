@@ -11,6 +11,7 @@ import math
 from tkinter import *
 from tkinter import font
 from tkinter import filedialog
+from reader import read_unicorn_file
 
 
 
@@ -130,25 +131,7 @@ def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
     scaleSet=[0.05,0.1,0.2,0.5,1,2,3,5,10,20,25,40,50,100,200,250,300,400,500,750,1000,1500,2000,2500,3000,5000,10000]
 
     #lendo o arquivo
-    df_data_raw = pd.read_table(caminho_arquivo,header=[1,2], encoding='utf-16')
-    #df_data_raw.head()
-
-    # Reindexar o DataFrame para ter apenas um nível de coluna
-    df_data_raw.columns = df_data_raw.columns.to_flat_index()
-
-    # Renomear colunas e eliminar 'Unnamed' dos nomes
-    new_columns = []
-    ref_x = ''
-    for col in df_data_raw.columns:
-        if ref_x == col[1]:
-           new_columns.append(ref_x+' (num)')
-
-        elif 'Unnamed' in col[0]:
-            new_columns.append(ref_x+' ('+col[1]+')')
-        else:
-            new_columns.append(col[0]+' ('+col[1]+')')
-            ref_x=col[0]
-    df_data_raw.columns = new_columns
+    df_data_raw = read_unicorn_file(caminho_arquivo)
 
     #print (df_data_raw.columns)
 
