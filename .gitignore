@@ -5,3 +5,6 @@ __pycache__/
 # Gráficos gerados pelo programa
 *.pdf
 *.png
+
+# Ambiente virtual
+.venv/
