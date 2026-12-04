@@ -2,14 +2,14 @@ from reader import read_unicorn_file
 import glob
 import pytest
 
-ARQUIVO = "exemples/Desalting HiPrep 2610.txt"
+EXAMPLE_FILE = "exemples/Desalting HiPrep 2610.txt"
 EXAMPLE_FILES = glob.glob("exemples/*.txt")
 
 
-def test_nomes_das_colunas_do_arquivo_de_exemplo():
+def test_column_names_of_example_file():
     # Not every file has fractions or conductivity; here we only check
     # the "name (unit)" format on the example file.
-    df = read_unicorn_file(ARQUIVO)
+    df = read_unicorn_file(EXAMPLE_FILE)
     assert "UV 1_280 (ml)" in df.columns
     assert "UV 1_280 (mAU)" in df.columns
     assert "Fraction (num)" in df.columns
