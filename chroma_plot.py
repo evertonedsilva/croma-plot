@@ -996,6 +996,12 @@ def create_interface():
     # Iniciar loop de eventos
     main_window.mainloop()
 
-create_interface()
+
+def main():
+    create_interface()
+
+
+if __name__ == "__main__":
+    main()
 
 
