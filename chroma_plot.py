@@ -12,39 +12,40 @@ from tkinter import *
 from tkinter import font
 from tkinter import filedialog
 from reader import read_unicorn_file
+from config import PlotConfig
 
 
 
-def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
+def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     
 
     #tamanho da figura
-    fig_width_cm = parametros['fig_width_cm']
-    fig_height_cm = parametros['fig_height_cm']
+    fig_width_cm = cfg.fig_width_cm
+    fig_height_cm = cfg.fig_height_cm
 
     #selecione a linguagem:
-    lang =  parametros['lang']
+    lang =  cfg.lang
     #pt ou en
     
     
     #comprimento de onda desejado
-    comprimento_de_onda = parametros['wavelength']
-    plot_grad = parametros['plot_grad']
-    plot_cond = parametros['plot_cond']
-    plot_frac = parametros['plot_frac']
-    plot_frac_names= parametros['plot_frac_names']
-    second_y_axes_dist = parametros['second_y_axes_dist']
+    comprimento_de_onda = cfg.wavelength
+    plot_grad = cfg.plot_grad
+    plot_cond = cfg.plot_cond
+    plot_frac = cfg.plot_frac
+    plot_frac_names= cfg.plot_frac_names
+    second_y_axes_dist = cfg.second_y_axes_dist
 
      
     
-    fonte = parametros['fonte']
-    size_font = parametros['size_font']
-    font_weight =  parametros['weight_text']
+    fonte = cfg.fonte
+    size_font = cfg.size_font
+    font_weight =  cfg.weight_text
 
 
 
 
-    size_line =  parametros['size_line']
+    size_line =  cfg.size_line
 
     
 
@@ -53,30 +54,30 @@ def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
 
 
     #disposicao dos itens da legenda (numero de colunas dos itens da legenda)
-    labcol= parametros['legcol']
+    labcol= cfg.legcol
     legend_position = 'upper left'
     # outra opção: 'upper right'
-    size_font_leg = parametros['size_font_leg']
+    size_font_leg = cfg.size_font_leg
     
 
     
 
     #título
-    fonte_titulo = {'family': parametros['fonte_titulo'], 'size':  parametros['size_title'], 'weight': parametros['weight_title'], 'fontstyle': parametros['fontstyle_title']}
-    distancia_titulo = parametros['distancia_titulo']
+    fonte_titulo = {'family': cfg.fonte_titulo, 'size':  cfg.size_title, 'weight': cfg.weight_title, 'fontstyle': cfg.fontstyle_title}
+    distancia_titulo = cfg.distancia_titulo
 
     # se desejar a escolha de escalas automatica coloque 'y'
-    y_min_aut = parametros['y_min_aut']
-    ymin=parametros['ymin']
+    y_min_aut = cfg.y_min_aut
+    ymin=cfg.ymin
 
-    y_max_aut = parametros['y_max_aut']
-    ymax=parametros['ymax']
+    y_max_aut = cfg.y_max_aut
+    ymax=cfg.ymax
 
-    x_min_aut = parametros['x_min_aut']
-    xmin = parametros['xmin']
+    x_min_aut = cfg.x_min_aut
+    xmin = cfg.xmin
 
-    x_max_aut = parametros['x_max_aut']
-    xmax=parametros['xmax']
+    x_max_aut = cfg.x_max_aut
+    xmax=cfg.xmax
 
     #proporcao das dimensoes do gráfico em y em relacao aos dados
     percLine_ymax=1.1
@@ -86,34 +87,34 @@ def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
 
     #informe se deseja todas as frações ou só as selecionadas
     #'n' ---> vai considerar todas selecionadas
-    fraction_names_aut = parametros['fraction_names_aut']
+    fraction_names_aut = cfg.fraction_names_aut
     
     #informe nos colchetes as fracoes que deseja destacar
-    gelFractions=parametros['gelFractions']
+    gelFractions=cfg.gelFractions
 
     #gelFractions=[1,2,3,4,5]
-    size_values = parametros['marker_size']
+    size_values = cfg.marker_size
     #proporcoes das fracoes normais
-    percBar_width=parametros['percBar_width']
-    percBar_high= parametros['percBar_high'] 
+    percBar_width=cfg.percBar_width
+    percBar_high= cfg.percBar_high 
     #proporcoes das fraçoes destacadas
 
-    percBar_width_selec_frac = parametros['percBar_width_selec_frac']
-    percBar_high_selec_frac=parametros['percBar_high_selec_frac']
+    percBar_width_selec_frac = cfg.percBar_width_selec_frac
+    percBar_high_selec_frac=cfg.percBar_high_selec_frac
 
     
     #distancia minima do label e da barra destacada
-    label_frac_bar_dist = parametros['label_frac_bar_dist']
+    label_frac_bar_dist = cfg.label_frac_bar_dist
     #tamanho dos labels
-    label_frac_perc = parametros['label_frac_perc']
+    label_frac_perc = cfg.label_frac_perc
     #distancia vertical entre labels
-    label_relative_position_perc = parametros['label_relative_position_perc']
+    label_relative_position_perc = cfg.label_relative_position_perc
     #obs: o tamanho dos labels das fracoes é baseada na largura das barras
     # centralizacao do label em relacao a barra:
-    label_perc_center=parametros['label_perc_center']
+    label_perc_center=cfg.label_perc_center
     #aqui selecione a intensidade das barras:
-    bar_all_inten = parametros['bar_all_inten']
-    bar_selct_inten = parametros['bar_selct_inten']
+    bar_all_inten = cfg.bar_all_inten
+    bar_selct_inten = cfg.bar_selct_inten
     
 
     #dados de arredondamento:
@@ -267,7 +268,7 @@ def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
             #fraction_data.to_csv('dados.csv',  sep='\t', index=False) 
             fraction_data = fraction_data[(fraction_data['Fraction (num)'] != 'Waste') & (fraction_data['Fraction (num)'] != 'Out 1')]
 
-            if parametros['only_selected_frac_bars'] == 0:
+            if cfg.only_selected_frac_bars == 0:
                 bar=plt.bar(fraction_data['Fraction (ml)'],deltaY*percBar_high,
                             color='b',
                             label=dict_lang['frac'],
@@ -296,7 +297,7 @@ def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
 
                                       
                     if not merged_fractions.empty:
-                        if parametros['emphasize_selected_frac_bars'] == 1:
+                        if cfg.emphasize_selected_frac_bars == 1:
                             plt.bar(merged_fractions['Fraction (ml)'],deltaY*percBar_high_selec_frac, #merged_fractions['Fraction (ml)'],deltaY*
                                     color='b',
                                     label=dict_lang['frac'],
@@ -415,18 +416,18 @@ def akta_ploting(parametros,caminho_arquivo, diretorio_destino ):
     plt.tight_layout()
       
     # Salva o gráfico como PDF no diretório de destino
-    if parametros['plot_pdf']:
+    if cfg.plot_pdf:
         caminho_arquivo = os.path.join(diretorio_destino, f'{nome_arquivo}.pdf')
-        plt.savefig(caminho_arquivo, format='pdf', bbox_inches='tight', dpi = parametros['plot_resolution'])
+        plt.savefig(caminho_arquivo, format='pdf', bbox_inches='tight', dpi = cfg.plot_resolution)
     
-    if parametros['plot_png']:
+    if cfg.plot_png:
         caminho_arquivo = os.path.join(diretorio_destino, f'{nome_arquivo}.png')
-        plt.savefig(caminho_arquivo, format='png', bbox_inches='tight', dpi = parametros['plot_resolution'])
+        plt.savefig(caminho_arquivo, format='png', bbox_inches='tight', dpi = cfg.plot_resolution)
 
     plt.close()
 #fim da funcao-------------------------------------------------------------
 
-def  read_files(parametros,diretorio_fonte, diretorio_destino):
+def  read_files(cfg,diretorio_fonte, diretorio_destino):
     #opções-------------------------------------------------------------------------
    
     
@@ -436,7 +437,7 @@ def  read_files(parametros,diretorio_fonte, diretorio_destino):
     for arquivo in lista_arquivos:
         if arquivo.endswith('.txt'):
             caminho_arquivo = os.path.join(diretorio_fonte, arquivo)
-            akta_ploting(parametros,caminho_arquivo, diretorio_destino)
+            akta_ploting(cfg,caminho_arquivo, diretorio_destino)
 
 
 
@@ -950,7 +951,7 @@ def create_interface():
         parametros['bar_selct_inten'] = bar_selct_inten.get()/100
 
         
-        read_files(parametros,diretorio_fonte, diretorio_destino)
+        read_files(PlotConfig(**parametros),diretorio_fonte, diretorio_destino)
 
     # Botão de execução
     botao = Button(frame_conteudo, text="PLOT", command=obter_parametros)
