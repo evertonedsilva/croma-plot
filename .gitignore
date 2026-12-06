@@ -8,3 +8,5 @@ __pycache__/
 
 # Ambiente virtual
 .venv/
+# Imagens de referência dos testes (estas devem ir para o Git)
+!tests/reference/*.png
