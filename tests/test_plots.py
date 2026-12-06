@@ -24,5 +24,5 @@ def test_plot_matches_reference_image(name, tmp_path):
     expected = os.path.join(REFERENCE_DIR, f"{name}.png")
     actual = os.path.join(tmp_path, f"{name}.png")
     # compare_images returns None when the images match.
-    # tol=0 requires identical images; may need a tolerance on other machines.
-    assert compare_images(expected, actual, tol=0) is None
+    # Small tolerance: ignores tiny pixel differences between machines.
+    assert compare_images(expected, actual, tol=2) is None
