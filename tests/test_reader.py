@@ -1,4 +1,4 @@
-from reader import read_unicorn_file
+from reader import read_unicorn_file, find_absorbance_columns
 import glob
 import pytest
 
@@ -34,3 +34,17 @@ def test_every_example_file_has_uv_columns_and_data(path):
     assert "UV 1_280 (ml)" in df.columns
     assert "UV 1_280 (mAU)" in df.columns
     assert len(df) > 0
+
+
+def test_find_absorbance_columns_picks_shortest_names():
+    columns = [
+        "UV 1_280 (ml)", "UV 1_280 (mAU)",
+        "Cond (ml)", "Cond (mS/cm)",
+        "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
+    ]
+    assert find_absorbance_columns(columns, "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
+
+
+def test_find_absorbance_columns_picks_requested_wavelength():
+    columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
+    assert find_absorbance_columns(columns, "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")

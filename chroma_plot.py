@@ -11,7 +11,7 @@ import math
 from tkinter import *
 from tkinter import font
 from tkinter import filedialog
-from reader import read_unicorn_file
+from reader import read_unicorn_file, find_absorbance_columns
 from config import PlotConfig
 
 
@@ -144,13 +144,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     # Combina os números em uma única string (ou converte para inteiros se necessário)
     comprimento_de_onda = ''.join(comprimento_de_onda)
 
-    abs_X_Y = [item for item in df_data_raw.columns if comprimento_de_onda in item]
-
-    abs_X = [item for item in abs_X_Y if 'ml' in item]
-    abs_X  = min(abs_X , key=len)
-
-    abs_Y = [item for item in abs_X_Y if 'mAU' in item]
-    abs_Y  = min(abs_Y , key=len)
+    abs_X, abs_Y = find_absorbance_columns(df_data_raw.columns, comprimento_de_onda)
 
     #encontrando a abrangencia da plotagem no eixo x
     if x_max_aut == 'y':

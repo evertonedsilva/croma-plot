@@ -25,3 +25,15 @@ def read_unicorn_file(caminho_arquivo):
             ref_x = col[0]
     df.columns = new_columns
     return df
+
+
+def find_absorbance_columns(columns, wavelength):
+    """Return a tuple of strings (volume, absorbance) with the column names
+    for a given wavelength, e.g. "280".
+    """
+    matching = [column for column in columns if wavelength in column]
+    # Several columns may match (e.g. 'UV 1_280_CUT_TEMP@100,BASEM (mAU)'):
+    # use the shortest name.
+    volume_column = min([column for column in matching if 'ml' in column], key=len)
+    absorbance_column = min([column for column in matching if 'mAU' in column], key=len)
+    return volume_column, absorbance_column
