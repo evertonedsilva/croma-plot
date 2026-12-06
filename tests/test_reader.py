@@ -14,8 +14,6 @@ def test_column_names_of_example_file():
     assert "UV 1_280 (mAU)" in df.columns
     assert "Fraction (num)" in df.columns
 
-# Runs once per example file (pytest "parametrize"), so a new file in
-# exemples/ is tested automatically.
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_every_example_file_has_uv_columns_and_data(path):
     df = read_unicorn_file(path)
