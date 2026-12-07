@@ -3,7 +3,7 @@ import shutil
 import pandas as pd
 import pytest
 
-from plotting import axis_step, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
+from plotting import axis_step, fraction_bar_widths, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
 from config import PlotConfig
 
 
@@ -15,6 +15,13 @@ def test_axis_step_picks_nearest_step():
 
 def test_parse_selected_fractions_splits_by_comma():
     assert parse_selected_fractions("10, 11") == ["10", "11"]
+
+
+def test_fraction_bar_widths():
+    # Each bar goes until the next fraction starts; Waste and the last fraction get no bar.
+    volumes = pd.Series([1.0, 3.0, 6.0, 10.0])
+    names = pd.Series(["1", "2", "Waste", "3"])
+    assert list(fraction_bar_widths(volumes, names)) == [2.0, 3.0, 0.0, 0.0]
 
 
 def test_mean_fraction_width_keeps_narrow_fractions():

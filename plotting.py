@@ -26,6 +26,16 @@ def parse_selected_fractions(text):
     return [name.strip() for name in text.split(',') if name.strip()]
 
 
+def fraction_bar_widths(volumes, names):
+    """Width (ml) of each fraction bar: from its start to the start of the next fraction.
+
+    The last fraction and the Waste / Out 1 fractions get width 0 (no bar).
+    """
+    widths = volumes.diff().shift(-1).round(2)
+    widths.iloc[-1] = 0
+    return widths.where(~names.isin(['Waste', 'Out 1']), 0)
+
+
 def mean_fraction_width(widths):
     """Mean width (ml) of the fraction bars, used to size the fraction labels."""
     return widths.mean()
@@ -270,17 +280,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
         fraction_data = fraction_data[[frac_X, frac_num]]
 
         if not fraction_data.empty:
-            #calculando o volume das frações
-            fraction_data['bar_width'] =fraction_data[frac_X].diff()
-            fraction_data['bar_width']=fraction_data['bar_width'].shift(-1)
-            fraction_data['bar_width']=fraction_data['bar_width'].round(2)
-
-            #A ultima fração fecha o volume (geralmente é a fracao Waste)
-            fraction_data.at[fraction_data.index[-1], 'bar_width'] = 0
-
-            #Desconsiderar o calculo quando se trata de mudança pro Waste ou Out 1
-            valores_nao_permitidos=['Waste', 'Out 1']
-            fraction_data['bar_width'] = np.where(fraction_data[frac_num].isin(valores_nao_permitidos), 0, fraction_data['bar_width'])
+            fraction_data['bar_width'] = fraction_bar_widths(fraction_data[frac_X], fraction_data[frac_num])
 
             #fraction_data.to_csv('dados.csv',  sep='\t', index=False) 
             fraction_data = fraction_data[(fraction_data[frac_num] != 'Waste') & (fraction_data[frac_num] != 'Out 1')]
