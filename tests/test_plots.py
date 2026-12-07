@@ -4,7 +4,7 @@ import os
 import pytest
 from matplotlib.testing.compare import compare_images
 
-from chroma_plot import read_files
+from plotting import read_files
 from config import PlotConfig
 
 REFERENCE_DIR = "tests/reference"

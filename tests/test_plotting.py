@@ -3,7 +3,7 @@ import shutil
 import pandas as pd
 import pytest
 
-from chroma_plot import mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
+from plotting import mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
 from config import PlotConfig
 
 

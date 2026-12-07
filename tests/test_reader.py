@@ -52,7 +52,7 @@ def test_find_columns_picks_requested_wavelength():
 
 
 def test_example_file_has_all_curve_columns():
-    # Fixed column names that chroma_plot uses for conductivity,
+    # Fixed column names that plotting uses for conductivity,
     # gradient and fractions.
     df = read_unicorn_file(EXAMPLE_FILE)
     for column in [

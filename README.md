@@ -41,7 +41,7 @@ pip install -r requirements.txt
 ## Usage
 
 ```bash
-python chroma_plot.py
+python chroma_plot_gui.py
 ```
 
 1. Choose the **Source** folder (the exported `.txt` files).
@@ -67,7 +67,8 @@ python tests/update_reference_images.py
 
 | File | Purpose |
 | --- | --- |
-| `chroma_plot.py` | Interface (Tkinter) and plotting |
+| `chroma_plot_gui.py` | Interface (Tkinter) |
+| `plotting.py` | Plotting |
 | `reader.py` | Reads exported files and finds the curve columns |
 | `config.py` | Plot settings (`PlotConfig`) |
 | `tests/` | Tests and reference images |

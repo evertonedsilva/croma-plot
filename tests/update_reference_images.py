@@ -14,12 +14,12 @@ matplotlib.use("Agg")
 
 # Project folder: this file is in croma-plot/tests, so go up two levels.
 ROOT = Path(__file__).resolve().parent.parent
-if not (ROOT / "chroma_plot.py").exists():
+if not (ROOT / "plotting.py").exists():
     raise RuntimeError(f"Wrong ROOT: {ROOT}. Was this file moved? Adjust the .parent calls.")
-# Lets this script import chroma_plot and config from the project folder.
+# Lets this script import plotting and config from the project folder.
 sys.path.insert(0, str(ROOT))
 
-from chroma_plot import read_files  # noqa: E402
+from plotting import read_files  # noqa: E402
 from config import PlotConfig  # noqa: E402
 
 REFERENCE_DIR = os.path.join(ROOT, "tests", "reference")
