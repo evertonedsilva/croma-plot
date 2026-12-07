@@ -10,6 +10,16 @@ import os
 import math
 from reader import read_unicorn_file, find_columns
 
+# Possible distances between the tick marks of an axis.
+AXIS_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 25, 40, 50, 100, 200, 250, 300, 400,
+              500, 750, 1000, 1500, 2000, 2500, 3000, 5000, 10000]
+
+
+def axis_step(axis_min, axis_max, divisions):
+    """Distance between tick marks: the step in AXIS_STEPS nearest to range / divisions."""
+    target = (axis_max - axis_min) / divisions
+    return min(AXIS_STEPS, key=lambda step: abs(step - target))
+
 
 def parse_selected_fractions(text):
     """Split the fractions typed by the user, e.g. "10, 11" -> ["10", "11"]."""
@@ -139,7 +149,6 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     nome_arquivo = nome_arquivo.split('.')[0]
 
     #escalas da absorbância
-    scaleSet=[0.05,0.1,0.2,0.5,1,2,3,5,10,20,25,40,50,100,200,250,300,400,500,750,1000,1500,2000,2500,3000,5000,10000]
 
     #lendo o arquivo
     df_data_raw = read_unicorn_file(caminho_arquivo)
@@ -166,8 +175,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     if x_min_aut == 'y':
         xmin= df_data_raw[abs_X].min()
 
-    xscaleDiv=(xmax-xmin)/12
-    xscale= min(scaleSet, key=lambda x:abs(x-xscaleDiv))
+    xscale = axis_step(xmin, xmax, 12)
     x_trick_min= math.ceil(xmin / xscale) * xscale
     deltaX=xmax-xmin
     
@@ -188,8 +196,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
         ymin=0
         ymax=1
     
-    yscaleDiv=(ymax-ymin)/7
-    yscale= min(scaleSet, key=lambda x:abs(x-yscaleDiv))  
+    yscale = axis_step(ymin, ymax, 7)
     y_trick_min = math.ceil(ymin / yscale) * yscale
     deltaY=ymax-ymin
     #----------------------------------------------------
@@ -395,8 +402,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
         if convert_int=='y':
             yCondMin=round_axis_min(yCondMin)
 
-        yCondDiv=(yCondMax-yCondMin)/7
-        yCondscl= min(scaleSet, key=lambda x:abs(x-yCondDiv))
+        yCondscl = axis_step(yCondMin, yCondMax, 7)
         ax3 = ax1.twinx()
 
         #se já houver o plot do grad cria um novo eixo deslocado

@@ -3,8 +3,14 @@ import shutil
 import pandas as pd
 import pytest
 
-from plotting import mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
+from plotting import axis_step, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
 from config import PlotConfig
+
+
+def test_axis_step_picks_nearest_step():
+    # Range 83.7 in 7 divisions is about 12: the nearest step in the list is 10.
+    assert axis_step(0, 83.7, 7) == 10
+    assert axis_step(15, 29.6, 7) == 2
 
 
 def test_parse_selected_fractions_splits_by_comma():
