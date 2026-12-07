@@ -13,7 +13,8 @@ class PlotConfig:
     lang: str = 'en'  # 'en' or 'pt'
 
     # Curves
-    wavelength: str = '280 nm'
+    wavelengths: tuple = ('280',)  # chosen wavelengths (nm)
+    all_wavelengths: int = 0  # 1 = plot every wavelength of the file
     plot_grad: int = 1
     plot_cond: int = 1
     plot_frac: int = 1

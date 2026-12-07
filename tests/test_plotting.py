@@ -105,3 +105,24 @@ def test_read_files_skips_bad_file_and_reports_it(tmp_path):
 
     assert (destination / "b_good.png").exists()
     assert [name for name, _ in failures] == ["a_bad.txt"]
+
+
+def test_read_files_uses_the_first_chosen_wavelength(tmp_path):
+    # A wavelength other than the default (280) must be found and plotted:
+    # creates a file with only a 254 nm curve, plots it choosing 254 nm,
+    # and checks that no file failed and the PNG was saved.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    lines = [
+        "10\t",
+        "Run:10_UV2_254nm\t",
+        "ml\t mAU",
+    ] + [f"{i},0\t{i * 10},0" for i in range(10)]
+    (source / "only_254.asc").write_text("\n".join(lines), encoding="latin-1")
+
+    failures = read_files(PlotConfig(plot_pdf=0, wavelengths=('254',)), source, destination)
+
+    assert failures == []
+    assert (destination / "only_254.png").exists()

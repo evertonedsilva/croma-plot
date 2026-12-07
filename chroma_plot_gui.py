@@ -420,7 +420,7 @@ def create_interface():
         parameters['fig_width_cm']=float(fig_width_cm_field.get())
         parameters['fig_height_cm']=float(fig_height_cm_field.get())
 
-        parameters['wavelength']=wavelength.get()+ " nm"
+        parameters['wavelengths']=(wavelength.get(),)
 
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()

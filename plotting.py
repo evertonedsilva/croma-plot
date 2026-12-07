@@ -233,8 +233,8 @@ def akta_ploting(cfg, file_path, destination_dir):
     file_name = os.path.basename(file_path).split('.')[0]
     df_data_raw = read_unicorn_file(file_path)
 
-    # Keep only the digits of the wavelength, e.g. "280 nm" -> "280".
-    wavelength = ''.join(re.findall(r'\d+', cfg.wavelength))
+    # Keep only the digits of the first chosen wavelength, e.g. "280 nm" -> "280".
+    wavelength = ''.join(re.findall(r'\d+', cfg.wavelengths[0]))
 
     abs_X, abs_Y = find_columns(df_data_raw.columns, wavelength)
     cond_X, cond_Y = find_columns(df_data_raw.columns, "Cond")
