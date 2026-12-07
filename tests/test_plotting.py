@@ -3,8 +3,13 @@ import shutil
 import pandas as pd
 import pytest
 
-from plotting import axis_step, fraction_bar_widths, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
+from plotting import LABELS, axis_step, fraction_bar_widths, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
 from config import PlotConfig
+
+
+def test_labels_have_the_same_texts_in_every_language():
+    # A text missing in one language would crash the plot only in that language.
+    assert LABELS["pt"].keys() == LABELS["en"].keys()
 
 
 def test_axis_step_picks_nearest_step():

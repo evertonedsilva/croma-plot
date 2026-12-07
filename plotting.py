@@ -10,6 +10,26 @@ import os
 import math
 from reader import read_unicorn_file, find_columns
 
+# Texts shown in the plot, by language.
+LABELS = {
+    'pt': {
+        'elu': 'Eluição',
+        'abs': 'Absorbância',
+        'abs_unit': 'mUA',
+        'cond': 'Condutividade',
+        'grad': 'Gradiente',
+        'frac': 'Frações',
+    },
+    'en': {
+        'elu': 'Elution',
+        'abs': 'Absorbance',
+        'abs_unit': 'mAU',
+        'cond': 'Conductivity',
+        'grad': 'Gradient',
+        'frac': 'Fractions',
+    },
+}
+
 # Possible distances between the tick marks of an axis.
 AXIS_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 25, 40, 50, 100, 200, 250, 300, 400,
               500, 750, 1000, 1500, 2000, 2500, 3000, 5000, 10000]
@@ -221,31 +241,8 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     if grad_X is None and plot_grad == 1:
         print(f"O arquivo {nome_arquivo} não possui dados de gradiente")
         plot_grad = 0
-    
-    #dicionários
-    dict_lang = {}
-    pt = {
-    'elu': 'Eluição',
-    'abs': 'Absorbância',
-    'abs_unit': 'mUA',
-    'cond': 'Condutividade',
-    'grad': 'Gradiente',
-    'frac' : 'Frações'
-        }
-    
-    en = {
-    'elu': 'Elution',
-    'abs': 'Absorbance',
-    'abs_unit': 'mAU',
-    'cond': 'Conductivity',
-    'grad': 'Gradient',
-    'frac' : 'Fractions'
-        }
-    
-    if lang == 'pt':
-        dict_lang = pt
-    else:
-        dict_lang = en
+
+    dict_lang = LABELS.get(lang, LABELS['en'])
 
 
     #inicio da plotagem-------------------------------------------------------------
