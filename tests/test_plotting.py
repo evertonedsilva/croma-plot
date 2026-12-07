@@ -1,15 +1,29 @@
 import shutil
 
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from plotting import LABELS, axis_step, fraction_bar_widths, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
+from plotting import LABELS, Axis, plot_gradient, axis_step, fraction_bar_widths, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
 from config import PlotConfig
 
 
 def test_labels_have_the_same_texts_in_every_language():
     # A text missing in one language would crash the plot only in that language.
     assert LABELS["pt"].keys() == LABELS["en"].keys()
+
+
+def test_axis_ticks_are_multiples_of_the_step():
+    assert list(Axis(-1.2, 35, 10).ticks()) == [0, 10, 20, 30]
+
+
+def test_plot_gradient_skips_gradient_that_never_leaves_zero():
+    data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 0.0, 0.0]})
+    plt.figure()
+    line = plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)",
+                         LABELS["en"], Axis(0, 2, 1), plt.gca())
+    plt.close()
+    assert line is None
 
 
 def test_axis_step_picks_nearest_step():
