@@ -9,7 +9,7 @@ import re
 import os
 import math
 from dataclasses import dataclass
-from reader import read_unicorn_file, find_columns, find_wavelengths
+from reader import read_unicorn_file, find_columns, find_wavelengths, find_elution_unit
 
 # Texts shown in the plot, by language.
 LABELS = {
@@ -131,7 +131,13 @@ def absorbance_range(data_raw, curves, xmin, xmax):
     return values.min(), values.max()
 
 
-def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, requested=()):
+def elution_axis_label(labels, elution_unit):
+    """x axis label with the unit of the file, e.g. "Elution (min)"; "ml" is shown as "mL"."""
+    unit = 'mL' if elution_unit == 'ml' else elution_unit
+    return f"{labels['elu']} ({unit})"
+
+
+def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, requested=(), elution_unit='ml'):
     """Draw one line per absorbance curve and the main axes. Returns the lines, for the legend.
 
     curves is a list of (wavelength, volume column, absorbance column); requested are
@@ -147,7 +153,7 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, requested=())
                          # One curve keeps "Elution"; more curves show their wavelength.
                          label=labels['elu'] if len(curves) == 1 else f"{wavelength} nm")
         lines.append(line)
-    plt.xlabel(f"{labels['elu']} (mL)", **axis_label_style(cfg))
+    plt.xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
     plt.ylabel(absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves], requested),
                **axis_label_style(cfg))
     plt.xlim([x_axis.min, x_axis.max])
@@ -287,11 +293,21 @@ def akta_ploting(cfg, file_path, destination_dir):
     file_name = os.path.basename(file_path).split('.')[0]
     df_data_raw = read_unicorn_file(file_path)
 
+    columns = df_data_raw.columns
+    requested = wavelengths_to_plot(cfg, columns)
+
+    # x axis unit (e.g. "ml" or "min"): from the first wanted curve in the file. Curves in
+    # another unit are not found below, so they are skipped. With no wanted curve in the
+    # file, the first x axis of any curve gives the unit.
+    wanted = [("UV", wavelength) for wavelength in requested]
+    wanted += [(curve, None) for curve, plot in (("Cond", cfg.plot_cond), ("Conc", cfg.plot_grad),
+                                                 ("Fraction", cfg.plot_frac)) if plot == 1]
+    elution_unit = find_elution_unit(columns, wanted) or find_elution_unit(columns) or 'ml'
+
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
-    requested = wavelengths_to_plot(cfg, df_data_raw.columns)
     curves = []
     for wavelength in requested:
-        volume, absorbance = find_columns(df_data_raw.columns, "UV", wavelength)
+        volume, absorbance = find_columns(columns, "UV", wavelength, elution_unit=elution_unit)
         if volume is None:
             print(f"The file {file_name} has no {wavelength} nm absorbance")
         else:
@@ -299,14 +315,14 @@ def akta_ploting(cfg, file_path, destination_dir):
 
     # None of the chosen wavelengths is in the file: the x axis comes from the
     # absorbance curves the file has, and the absorbance axis stays empty.
-    x_curves = curves or [(wavelength, *find_columns(df_data_raw.columns, "UV", wavelength))
-                          for wavelength in find_wavelengths(df_data_raw.columns)]
+    x_curves = curves or [(wavelength, *find_columns(columns, "UV", wavelength, elution_unit=elution_unit))
+                          for wavelength in find_wavelengths(columns)]
     if not x_curves:
         raise ValueError(f"no absorbance data in {file_name}")
 
-    cond_X, cond_Y = find_columns(df_data_raw.columns, "Cond")
-    grad_X, grad_Y = find_columns(df_data_raw.columns, "Conc")
-    frac_X, frac_num = find_columns(df_data_raw.columns, "Fraction")
+    cond_X, cond_Y = find_columns(columns, "Cond", elution_unit=elution_unit)
+    grad_X, grad_Y = find_columns(columns, "Conc", elution_unit=elution_unit)
+    frac_X, frac_num = find_columns(columns, "Fraction", elution_unit=elution_unit)
 
     # x axis: whole run, unless the user set the limits.
     volumes = [volume for _, volume, _ in x_curves]
@@ -356,7 +372,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
 
-    legend_items = plot_absorbance(cfg, df_data_raw, curves, labels, x_axis, y_axis, requested)
+    legend_items = plot_absorbance(cfg, df_data_raw, curves, labels, x_axis, y_axis, requested, elution_unit)
 
     if plot_frac == 1:
         bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y_axis)

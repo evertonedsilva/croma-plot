@@ -6,7 +6,7 @@ import pytest
 
 from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, plot_gradient, axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
-                      wavelengths_to_plot, absorbance_axis_label, absorbance_range)
+                      wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label)
 from config import PlotConfig
 
 
@@ -285,3 +285,43 @@ def test_file_without_any_absorbance_is_still_reported(tmp_path):
     failures = read_files(PlotConfig(plot_pdf=0), source, destination)
 
     assert [name for name, _ in failures] == ["only_cond.asc"]
+
+
+def test_elution_axis_label_uses_the_file_unit_written_as_ml_uppercase():
+    # The unit comes from the file; only "ml" is shown as "mL", the usual spelling.
+    assert elution_axis_label(LABELS['en'], 'ml') == "Elution (mL)"
+    assert elution_axis_label(LABELS['en'], 'min') == "Elution (min)"
+    assert elution_axis_label(LABELS['pt'], 'min') == "Eluição (min)"
+
+
+def write_asc(folder, name, curves):
+    """Small old-format file; curves are (curve name, x unit, value unit)."""
+    header = "\t\t".join(f"Run:10_{curve}" for curve, _, _ in curves) + "\t"
+    units = "\t".join(f"{x_unit}\t {value_unit}" for _, x_unit, value_unit in curves)
+    rows = ["\t".join(f"{i},0\t{i * 10},0" for _ in curves) for i in range(10)]
+    path = folder / name
+    path.write_text("\n".join(["10\t" * len(curves) * 2, header, units] + rows), encoding="latin-1")
+    return path
+
+
+def test_file_in_minutes_is_plotted_with_minutes_on_the_x_axis(tmp_path, monkeypatch):
+    # The x axis unit comes from the file: a run exported in minutes is plotted, not skipped.
+    path = write_asc(tmp_path, "minutes.asc", [("UV1_280nm", "min", "mAU")])
+
+    figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0), path, tmp_path)
+    main_axes = figure.axes[0]
+    plt.close(figure)
+
+    assert len(main_axes.get_lines()) == 1
+    assert main_axes.get_xlabel() == "Elution (min)"
+
+
+def test_curve_in_another_unit_is_skipped(tmp_path, monkeypatch):
+    # UV in ml and conductivity in min cannot share the x axis: only the UV is plotted.
+    path = write_asc(tmp_path, "mixed.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "min", "mS/cm")])
+
+    figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0, plot_cond=1), path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes) == 1  # no conductivity axis
+    assert figure.axes[0].get_xlabel() == "Elution (mL)"

@@ -1,5 +1,5 @@
 import reader
-from reader import read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths
+from reader import read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths, find_elution_unit
 import glob
 import pytest
 
@@ -32,7 +32,9 @@ def test_values_of_example_file():
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_every_example_file_has_uv_columns_and_data(path):
     df = read_unicorn_file(path)
-    volume, absorbance = find_columns(df.columns, "UV", "280")
+    # The x axis unit comes from the file: some examples are in minutes.
+    elution_unit = find_elution_unit(df.columns)
+    volume, absorbance = find_columns(df.columns, "UV", "280", elution_unit=elution_unit)
     assert volume is not None
     assert absorbance is not None
     assert len(df) > 0
@@ -182,3 +184,42 @@ def test_find_columns_ignores_curve_names_inside_a_run_name_with_underscore():
     # "_280" and "_Cond" inside the run name (before ":10_") are not curves.
     assert find_columns(["Run_280:10_Cond (ml)", "Run_280:10_Cond (mS/cm)"], "UV", "280") == (None, None)
     assert find_columns(["Test_Cond:10_UV1_280nm (ml)", "Test_Cond:10_UV1_280nm (mAU)"], "Cond") == (None, None)
+
+
+ELUTION_COLUMNS = [
+    "Run Log (ml)", "Run Log (Logbook)",
+    "UV 1_330 (min)", "UV 1_330 (mAU)",
+    "Cond (ml)", "Cond (mS/cm)",
+]
+
+
+def test_find_elution_unit_takes_the_first_wanted_column_in_the_file():
+    # "Run Log" is not wanted and is skipped; the first wanted column is UV 330, in minutes.
+    # File order counts, not the order of the wanted curves.
+    assert find_elution_unit(ELUTION_COLUMNS, [("UV", "330"), ("Cond", None)]) == "min"
+    assert find_elution_unit(ELUTION_COLUMNS, [("Cond", None), ("UV", "330")]) == "min"
+    assert find_elution_unit(ELUTION_COLUMNS, [("Cond", None)]) == "ml"
+
+
+def test_find_elution_unit_without_wanted_curves_is_none():
+    assert find_elution_unit(ELUTION_COLUMNS, [("UV", "280")]) is None
+
+
+def test_find_columns_uses_the_elution_unit_for_the_x_axis():
+    # With the x axis in minutes, the curve is found only when the elution unit is "min";
+    # the default is still "ml".
+    columns = ["UV 1_280 (min)", "UV 1_280 (mAU)"]
+    assert find_columns(columns, "UV", "280", elution_unit="min") == ("UV 1_280 (min)", "UV 1_280 (mAU)")
+    assert find_columns(columns, "UV", "280") == (None, None)
+
+
+def test_find_elution_unit_without_curves_takes_the_first_x_axis_with_a_unit():
+    # No wanted curve: any curve gives the unit. Columns come in pairs (x axis, value),
+    # so only the 1st, 3rd, 5th... columns are x axes; one without unit is skipped.
+    columns = [
+        "Run Log (Unnamed: 0_level_1)", "Run Log (Logbook)",
+        "Injection (min)", "Injection (num)",
+        "UV 1_254 (ml)", "UV 1_254 (mAU)",
+    ]
+    assert find_elution_unit(columns) == "min"
+    assert find_elution_unit(["Run Log (Unnamed: 0_level_1)", "Run Log (Logbook)"]) is None

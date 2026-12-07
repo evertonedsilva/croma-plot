@@ -62,12 +62,35 @@ CURVE_PATTERNS = {
 }
 
 
-def find_columns(columns, curve, wavelength=None, user_pattern=None):
+def find_elution_unit(columns, curves=None):
+    """Return the unit of the x axis, e.g. "ml" or "min", or None if it is not found.
+
+    curves are the wanted curves, e.g. [("UV", "330"), ("Cond", None)]. The unit is taken
+    from the first column, in file order, that belongs to one of them: each curve starts
+    with its x axis column, e.g. 'UV 1_330 (min)' -> "min".
+    Without curves, any curve counts: the first x axis column (1st, 3rd, 5th...) with a unit.
+    """
+    if curves is None:
+        # Columns come in pairs (x axis, value); a missing unit is read as "Unnamed".
+        x_columns = [column for column in columns[::2] if 'Unnamed' not in column]
+    else:
+        patterns = [pattern.replace('{wavelength}', str(wavelength))
+                    for curve, wavelength in curves for pattern in CURVE_PATTERNS[curve]]
+        x_columns = [column for column in columns
+                     if any(re.search(pattern, column) for pattern in patterns)]
+    if not x_columns:
+        return None
+    # read_unicorn_file always ends the name with the unit in parentheses.
+    return re.search(r'\(([^()]*)\)$', x_columns[0]).group(1)
+
+
+def find_columns(columns, curve, wavelength=None, user_pattern=None, elution_unit='ml'):
     """Return a tuple of strings (volume, value) with the column names of a curve.
 
     curve is "UV" (with wavelength, e.g. "280"), "Cond", "Conc" or "Fraction".
     user_pattern, if given, is plain text searched in the column names instead
     of CURVE_PATTERNS; curve and wavelength are then not used.
+    elution_unit is the unit of the x axis column, e.g. "ml" or "min" (see find_elution_unit).
     Returns (None, None) if the curve is missing from the file.
     """
     if user_pattern is not None:
@@ -79,8 +102,8 @@ def find_columns(columns, curve, wavelength=None, user_pattern=None):
     for pattern in patterns:
         matching = [column for column in columns if re.search(pattern, column)]
         # Look only at the unit at the end: the run name may also contain "ml" (e.g. "5ml").
-        volume_columns = [column for column in matching if column.endswith('(ml)')]
-        value_columns = [column for column in matching if not column.endswith('(ml)')]
+        volume_columns = [column for column in matching if column.endswith(f'({elution_unit})')]
+        value_columns = [column for column in matching if not column.endswith(f'({elution_unit})')]
         if volume_columns and value_columns:
             # Several columns may match (e.g. 'UV 1_280_CUT_TEMP@100,BASEM (mAU)'): use the one
             # with the least text after the matched part (the run name before it does not count);
