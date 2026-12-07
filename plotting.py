@@ -9,13 +9,14 @@ import re
 import os
 import math
 from dataclasses import dataclass
-from reader import read_unicorn_file, find_columns
+from reader import read_unicorn_file, find_columns, find_wavelengths
 
 # Texts shown in the plot, by language.
 LABELS = {
     'pt': {
         'elu': 'Eluição',
         'abs': 'Absorbância',
+        'abs_short': 'Abs.',
         'abs_unit': 'mUA',
         'cond': 'Condutividade',
         'grad': 'Gradiente',
@@ -24,12 +25,17 @@ LABELS = {
     'en': {
         'elu': 'Elution',
         'abs': 'Absorbance',
+        'abs_short': 'Abs.',
         'abs_unit': 'mAU',
         'cond': 'Conductivity',
         'grad': 'Gradient',
         'frac': 'Fractions',
     },
 }
+
+# Colors of the absorbance curves, in order; they repeat if there are more curves.
+# Blue, brown and yellow are left out: fractions, conductivity and gradient use them.
+ABS_COLORS = ['r', 'g', 'tab:purple', 'tab:orange', 'm', 'c', 'tab:olive']
 
 # Possible distances between the tick marks of an axis.
 AXIS_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 25, 40, 50, 100, 200, 250, 300, 400,
@@ -87,20 +93,59 @@ def axis_label_style(cfg):
     return {'size': cfg.font_size, 'fontname': cfg.font, 'fontweight': cfg.font_weight}
 
 
-def plot_absorbance(cfg, data, volume, absorbance, labels, wavelength, x_axis, y_axis):
-    """Draw the absorbance curve and the main axes. Returns the line, for the legend."""
-    line, = plt.plot(data[volume], data[absorbance],
-                     color='r',
-                     linestyle='-',
-                     linewidth=cfg.line_width,
-                     label=labels['elu'])
+def wavelengths_to_plot(cfg, columns):
+    """Wavelengths to plot, e.g. ['280', '260'].
+
+    With "All", every wavelength in the file; otherwise the chosen ones,
+    digits only ("280 nm" -> "280") and without repeats.
+    """
+    if cfg.all_wavelengths:
+        return find_wavelengths(columns)
+    chosen = [''.join(re.findall(r'\d+', wavelength)) for wavelength in cfg.wavelengths]
+    return list(dict.fromkeys(wavelength for wavelength in chosen if wavelength))
+
+
+def absorbance_axis_label(labels, wavelengths):
+    """y axis label: "Absorbance 280nm (mAU)" for one curve, "Abs. 280/260nm (mAU)" for more."""
+    if len(wavelengths) == 1:
+        return f"{labels['abs']} {wavelengths[0]}nm ({labels['abs_unit']})"
+    return f"{labels['abs_short']} {'/'.join(wavelengths)}nm ({labels['abs_unit']})"
+
+
+def in_x_range(data_raw, volume, xmin, xmax):
+    """Rows of data_raw whose volume is inside [xmin, xmax]."""
+    return data_raw[(data_raw[volume] >= xmin) & (data_raw[volume] <= xmax)]
+
+
+def absorbance_range(data_raw, curves, xmin, xmax):
+    """Lowest and highest absorbance of all curves inside the x range."""
+    values = pd.concat([in_x_range(data_raw, volume, xmin, xmax)[absorbance]
+                        for _, volume, absorbance in curves])
+    return values.min(), values.max()
+
+
+def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis):
+    """Draw one line per absorbance curve and the main axes. Returns the lines, for the legend.
+
+    curves is a list of (wavelength, volume column, absorbance column).
+    """
+    lines = []
+    for i, (wavelength, volume, absorbance) in enumerate(curves):
+        data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
+        line, = plt.plot(data[volume], data[absorbance],
+                         color=ABS_COLORS[i % len(ABS_COLORS)],
+                         linestyle='-',
+                         linewidth=cfg.line_width,
+                         # One curve keeps "Elution"; more curves show their wavelength.
+                         label=labels['elu'] if len(curves) == 1 else f"{wavelength} nm")
+        lines.append(line)
     plt.xlabel(f"{labels['elu']} (mL)", **axis_label_style(cfg))
-    plt.ylabel(f"{labels['abs']} {wavelength}nm ({labels['abs_unit']})", **axis_label_style(cfg))
+    plt.ylabel(absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves]), **axis_label_style(cfg))
     plt.xlim([x_axis.min, x_axis.max])
     plt.ylim([y_axis.min, y_axis.max])
     plt.xticks(x_axis.ticks(), **tick_style(cfg))
     plt.yticks(y_axis.ticks(), **tick_style(cfg))
-    return line
+    return lines
 
 
 def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
@@ -233,30 +278,37 @@ def akta_ploting(cfg, file_path, destination_dir):
     file_name = os.path.basename(file_path).split('.')[0]
     df_data_raw = read_unicorn_file(file_path)
 
-    # Keep only the digits of the first chosen wavelength, e.g. "280 nm" -> "280".
-    wavelength = ''.join(re.findall(r'\d+', cfg.wavelengths[0]))
+    # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
+    curves = []
+    for wavelength in wavelengths_to_plot(cfg, df_data_raw.columns):
+        volume, absorbance = find_columns(df_data_raw.columns, wavelength)
+        if volume is None:
+            print(f"The file {file_name} has no {wavelength} nm absorbance")
+        else:
+            curves.append((wavelength, volume, absorbance))
+    if not curves:
+        raise ValueError(f"no chosen wavelength found in {file_name}")
 
-    abs_X, abs_Y = find_columns(df_data_raw.columns, wavelength)
     cond_X, cond_Y = find_columns(df_data_raw.columns, "Cond")
     grad_X, grad_Y = find_columns(df_data_raw.columns, "Conc")
     frac_X, frac_num = find_columns(df_data_raw.columns, "Fraction")
 
     # x axis: whole run, unless the user set the limits.
-    xmax = df_data_raw[abs_X].max() if cfg.x_max_auto == 'y' else cfg.xmax
-    xmin = df_data_raw[abs_X].min() if cfg.x_min_auto == 'y' else cfg.xmin
+    volumes = [volume for _, volume, _ in curves]
+    xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
+    xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
 
-    df_data = df_data_raw[(df_data_raw[abs_X] >= xmin) & (df_data_raw[abs_X] <= xmax)]
-
-    # y axis: absorbance inside the x range plus a margin, unless the user set the limits.
+    # y axis: absorbance of all curves inside the x range plus a margin, unless the user set the limits.
+    abs_min, abs_max = absorbance_range(df_data_raw, curves, xmin, xmax)
     ymax = cfg.ymax
     ymin = cfg.ymin
     if cfg.y_max_auto == 'y':
-        ymax = df_data[abs_Y].max() * 1.1
+        ymax = abs_max * 1.1
     if cfg.y_min_auto == 'y':
-        ymin = df_data[abs_Y].min()
+        ymin = abs_min
         ymin = ymin - (ymax - ymin) * 0.01
-    if df_data[abs_Y].isna().all():
+    if math.isnan(abs_max):
         print((f"The file {file_name} has no absorbance values in the given range"))
         ymin = 0
         ymax = 1
@@ -282,7 +334,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
 
-    legend_items = [plot_absorbance(cfg, df_data, abs_X, abs_Y, labels, wavelength, x_axis, y_axis)]
+    legend_items = plot_absorbance(cfg, df_data_raw, curves, labels, x_axis, y_axis)
 
     if plot_frac == 1:
         bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y_axis)

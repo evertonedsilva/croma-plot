@@ -4,7 +4,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from plotting import LABELS, Axis, plot_gradient, axis_step, fraction_bar_widths, mean_fraction_width, parse_selected_fractions, read_files, round_axis_min
+from plotting import (LABELS, ABS_COLORS, Axis, plot_absorbance, plot_gradient, axis_step, fraction_bar_widths,
+                      mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
+                      wavelengths_to_plot, absorbance_axis_label, absorbance_range)
 from config import PlotConfig
 
 
@@ -126,3 +128,85 @@ def test_read_files_uses_the_first_chosen_wavelength(tmp_path):
 
     assert failures == []
     assert (destination / "only_254.png").exists()
+
+
+# Example column names; the detector number (UV 1, UV 2...) can be any number.
+UV_COLUMNS = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
+
+
+def test_wavelengths_to_plot_keeps_chosen_order_without_repeats():
+    # The same wavelength chosen in both boxes is plotted only once.
+    cfg = PlotConfig(wavelengths=('280', '260', '280'))
+    assert wavelengths_to_plot(cfg, UV_COLUMNS) == ['280', '260']
+
+
+def test_wavelengths_to_plot_with_all_uses_every_wavelength_of_the_file():
+    # "All" ignores the chosen wavelengths.
+    cfg = PlotConfig(wavelengths=('254',), all_wavelengths=1)
+    assert wavelengths_to_plot(cfg, UV_COLUMNS) == ['260', '280']
+
+
+def test_absorbance_axis_label_with_one_or_more_wavelengths():
+    # One curve keeps the old label; more curves use the short "Abs." with every wavelength.
+    labels = LABELS['en']
+    assert absorbance_axis_label(labels, ['280']) == "Absorbance 280nm (mAU)"
+    assert absorbance_axis_label(labels, ['280', '260']) == "Abs. 280/260nm (mAU)"
+
+
+def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
+    # With more than one curve, each line gets the next palette color and its wavelength in the legend.
+    data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3], "b (ml)": [0, 1, 2], "b (mAU)": [3, 2, 1]})
+    curves = [('280', "a (ml)", "a (mAU)"), ('260', "b (ml)", "b (mAU)")]
+    plt.figure()
+    lines = plot_absorbance(PlotConfig(), data, curves, LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1))
+    plt.close()
+    assert [line.get_color() for line in lines] == ABS_COLORS[:2]
+    assert [line.get_label() for line in lines] == ["280 nm", "260 nm"]
+
+
+def test_plot_absorbance_with_one_curve_keeps_elution_legend():
+    data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
+    plt.figure()
+    lines = plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1))
+    plt.close()
+    assert [line.get_label() for line in lines] == ["Elution"]
+
+
+def test_absorbance_range_covers_every_curve_inside_the_x_range():
+    # The y axis must fit all curves; the point at x = 9 is outside the range and ignored.
+    data = pd.DataFrame({"a (ml)": [0, 1, 9], "a (mAU)": [5, 10, 999], "b (ml)": [0, 1, 9], "b (mAU)": [-2, 20, 999]})
+    curves = [('280', "a (ml)", "a (mAU)"), ('260', "b (ml)", "b (mAU)")]
+    assert absorbance_range(data, curves, 0, 2) == (-2, 20)
+
+
+def test_read_files_skips_only_the_missing_wavelength(tmp_path):
+    # 260 is not in the file: only that curve is skipped and the file is still plotted.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    lines = [
+        "10\t",
+        "Run:10_UV1_280nm\t",
+        "ml\t mAU",
+    ] + [f"{i},0\t{i * 10},0" for i in range(10)]
+    (source / "only_280.asc").write_text("\n".join(lines), encoding="latin-1")
+
+    failures = read_files(PlotConfig(plot_pdf=0, wavelengths=('260', '280')), source, destination)
+
+    assert failures == []
+    assert (destination / "only_280.png").exists()
+
+
+def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
+    # Superdex 200 has 254 and 280 nm.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    shutil.copy("examples/Superdex 200.asc", source)
+
+    failures = read_files(PlotConfig(plot_pdf=0, wavelengths=('280', '254')), source, destination)
+
+    assert failures == []
+    assert (destination / "Superdex 200.png").exists()
