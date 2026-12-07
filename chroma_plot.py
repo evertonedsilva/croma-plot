@@ -204,6 +204,10 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     if cond_X is None and plot_cond == 1:
         print(f"O arquivo {nome_arquivo} não possui dados de condutância")
         plot_cond = 0
+
+    if grad_X is None and plot_grad == 1:
+        print(f"O arquivo {nome_arquivo} não possui dados de gradiente")
+        plot_grad = 0
     
     #dicionários
     dict_lang = {}
@@ -347,8 +351,8 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
                                 label_position = label_position_fix + (i % 2)*updown
 
     #Plotando a curva do gradiente de B------------
-    df_data = df_data_raw[(df_data_raw[grad_X] >= xmin) & (df_data_raw[grad_X] <= xmax)]
     if plot_grad ==1:
+        df_data = df_data_raw[(df_data_raw[grad_X] >= xmin) & (df_data_raw[grad_X] <= xmax)]
         #plota o gradiente apenas se em qualquer momento, mesmo fora do range fornecido, o valor Conc B (%) saiu do zero
         yGradMax = df_data_raw[grad_Y].max()
 
@@ -373,8 +377,8 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
             print((f"O arquivo {nome_arquivo} possui dados de gradiente que não sairam de 0 %"))
 
     #plotando a condutividade------------------------------------------
-    df_data = df_data_raw[(df_data_raw[cond_X] >= xmin) & (df_data_raw[cond_X] <= xmax)]
     if plot_cond ==1:
+        df_data = df_data_raw[(df_data_raw[cond_X] >= xmin) & (df_data_raw[cond_X] <= xmax)]
         #definindo as escalas para condutividade
         yCondMax = df_data[cond_Y].max()
         yCondMin=df_data[cond_Y].min()

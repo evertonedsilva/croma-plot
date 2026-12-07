@@ -21,6 +21,44 @@ def test_round_axis_min_rounds_negative_values_down():
     assert round_axis_min(-0.7) == -1
 
 
+def test_read_files_plots_file_without_gradient(tmp_path):
+    # A file with only absorbance and conductivity: the gradient must be skipped, not fail.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    lines = [
+        "10\t\t10\t",
+        "Run:10_UV1_280nm\t\tRun:10_Cond\t",
+        "ml\t mAU\tml\t mS/cm",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
+    (source / "no_gradient.asc").write_text("\n".join(lines), encoding="latin-1")
+
+    failures = read_files(PlotConfig(plot_pdf=0, plot_grad=1), source, destination)
+
+    assert failures == []
+    assert (destination / "no_gradient.png").exists()
+
+
+def test_read_files_plots_file_with_only_absorbance(tmp_path):
+    # Without conductivity, gradient and fractions, only the absorbance is plotted.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    lines = [
+        "10\t",
+        "Run:10_UV1_280nm\t",
+        "ml\t mAU",
+    ] + [f"{i},0\t{i * 10},0" for i in range(10)]
+    (source / "only_uv.asc").write_text("\n".join(lines), encoding="latin-1")
+
+    failures = read_files(PlotConfig(plot_pdf=0), source, destination)
+
+    assert failures == []
+    assert (destination / "only_uv.png").exists()
+
+
 def test_read_files_skips_bad_file_and_reports_it(tmp_path):
     # A bad file in the folder must not stop the other files from being plotted.
     source = tmp_path / "source"
