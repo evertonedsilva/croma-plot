@@ -20,6 +20,11 @@ def parse_selected_fractions(text):
     return [name.strip() for name in text.split(',') if name.strip()]
 
 
+def mean_fraction_width(widths):
+    """Mean width (ml) of the fraction bars, used to size the fraction labels."""
+    return widths.mean()
+
+
 def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     
 
@@ -309,7 +314,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
                 #Plotando rotulos para as fracoes que foram para o gel   
                         if plot_frac_names == 1:
 
-                            bar_width_mean = merged_fractions['bar_width'].mean().round().astype(int)
+                            bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
                             #bar_width_mean=bar_width_mean*percBar_width
 
                             fontsize = label_frac_perc*bar_width_mean*500/deltaX

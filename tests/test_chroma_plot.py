@@ -1,11 +1,19 @@
 import shutil
 
-from chroma_plot import parse_selected_fractions, read_files
+import pandas as pd
+import pytest
+
+from chroma_plot import mean_fraction_width, parse_selected_fractions, read_files
 from config import PlotConfig
 
 
 def test_parse_selected_fractions_splits_by_comma():
     assert parse_selected_fractions("10, 11") == ["10", "11"]
+
+
+def test_mean_fraction_width_keeps_narrow_fractions():
+    # Rounding to an integer turned 0.3 ml into 0, making the frac labels invisible.
+    assert mean_fraction_width(pd.Series([0.3, 0.3])) == pytest.approx(0.3)
 
 
 def test_read_files_skips_bad_file_and_reports_it(tmp_path):
