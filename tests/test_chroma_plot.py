@@ -1,5 +1,24 @@
-from chroma_plot import parse_selected_fractions
+import shutil
+
+from chroma_plot import parse_selected_fractions, read_files
+from config import PlotConfig
 
 
 def test_parse_selected_fractions_splits_by_comma():
     assert parse_selected_fractions("10, 11") == ["10", "11"]
+
+
+def test_read_files_skips_bad_file_and_reports_it(tmp_path):
+    # A bad file in the folder must not stop the other files from being plotted.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    # "a_" comes first, so the bad file is read before the good one.
+    (source / "a_bad.txt").write_text("not a chromatography file")
+    shutil.copy("examples/Desalting HiPrep.txt", source / "b_good.txt")
+
+    failures = read_files(PlotConfig(plot_pdf=0), source, destination)
+
+    assert (destination / "b_good.png").exists()
+    assert [name for name, _ in failures] == ["a_bad.txt"]

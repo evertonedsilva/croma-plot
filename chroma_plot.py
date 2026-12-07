@@ -10,6 +10,7 @@ import os
 import math
 from tkinter import *
 from tkinter import filedialog
+from tkinter import messagebox
 from reader import read_unicorn_file, find_columns
 from config import PlotConfig
 
@@ -433,10 +434,17 @@ def  read_files(cfg,diretorio_fonte, diretorio_destino):
     # Obtém a lista de arquivos no diretório
     lista_arquivos = os.listdir(diretorio_fonte)
     # Itera sobre a lista de arquivos e aplica a função a cada arquivo
+    # Returns a list of (file name, error message) for the files that failed.
+    failures = []
     for arquivo in lista_arquivos:
         if arquivo.endswith(('.txt', '.asc')):
             caminho_arquivo = os.path.join(diretorio_fonte, arquivo)
-            akta_ploting(cfg,caminho_arquivo, diretorio_destino)
+            # One bad file must not stop the others.
+            try:
+                akta_ploting(cfg,caminho_arquivo, diretorio_destino)
+            except Exception as error:
+                failures.append((arquivo, str(error)))
+    return failures
 
 
 
@@ -947,7 +955,10 @@ def create_interface():
         parametros['bar_selct_inten'] = bar_selct_inten.get()/100
 
         
-        read_files(PlotConfig(**parametros),diretorio_fonte, diretorio_destino)
+        failures = read_files(PlotConfig(**parametros),diretorio_fonte, diretorio_destino)
+        if failures:
+            message = "\n".join(f"{name}: {error}" for name, error in failures)
+            messagebox.showwarning("Files not plotted", message)
 
     # Botão de execução
     botao = Button(frame_conteudo, text="PLOT", command=obter_parametros)
