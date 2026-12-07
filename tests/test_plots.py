@@ -10,7 +10,7 @@ from config import PlotConfig
 REFERENCE_DIR = "tests/reference"
 # File names without folder and ".txt", e.g. "Desalting HiPrep 2610".
 EXAMPLE_NAMES = [
-    os.path.splitext(os.path.basename(p))[0] for p in glob.glob("exemples/*.txt")
+    os.path.splitext(os.path.basename(p))[0] for p in glob.glob("examples/*.txt")
 ]
 
 
@@ -19,7 +19,7 @@ EXAMPLE_NAMES = [
 @pytest.mark.parametrize("name", EXAMPLE_NAMES)
 def test_plot_matches_reference_image(name, tmp_path):
     # PNG only: the reference images are PNG.
-    read_files(PlotConfig(plot_pdf=0), "exemples", tmp_path)
+    read_files(PlotConfig(plot_pdf=0), "examples", tmp_path)
 
     expected = os.path.join(REFERENCE_DIR, f"{name}.png")
     actual = os.path.join(tmp_path, f"{name}.png")

@@ -11,7 +11,7 @@ import math
 from tkinter import *
 from tkinter import font
 from tkinter import filedialog
-from reader import read_unicorn_file, find_absorbance_columns
+from reader import read_unicorn_file, find_columns
 from config import PlotConfig
 
 
@@ -144,7 +144,10 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     # Combina os números em uma única string (ou converte para inteiros se necessário)
     comprimento_de_onda = ''.join(comprimento_de_onda)
 
-    abs_X, abs_Y = find_absorbance_columns(df_data_raw.columns, comprimento_de_onda)
+    abs_X, abs_Y = find_columns(df_data_raw.columns, comprimento_de_onda)
+    cond_X, cond_Y = find_columns(df_data_raw.columns, "Cond")
+    grad_X, grad_Y = find_columns(df_data_raw.columns, "Conc")
+    frac_X, frac_num = find_columns(df_data_raw.columns, "Fraction")
 
     #encontrando a abrangencia da plotagem no eixo x
     if x_max_aut == 'y':
@@ -180,12 +183,11 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     y_trick_min = math.ceil(ymin / yscale) * yscale
     deltaY=ymax-ymin
     #----------------------------------------------------
-    df_data_raw_column = df_data_raw.columns
-    if not 'Fraction (ml)' in df_data_raw_column and plot_frac == 1:
+    if frac_X is None and plot_frac == 1:
         print(f"O arquivo {nome_arquivo} não possui dados das frações")
         plot_frac = 0
     
-    if not 'Cond (mS/cm)' in df_data_raw_column and plot_cond == 1:
+    if cond_X is None and plot_cond == 1:
         print(f"O arquivo {nome_arquivo} não possui dados de condutância")
         plot_cond = 0
     
@@ -243,12 +245,12 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     #Plotando todos as fracoes do Akta como barras---------------------------------
     if plot_frac == 1:
         #tem que usar o raw pq os volumes de fracao e absorbacia não estao na mesma linha
-        fraction_data = df_data_raw[df_data_raw['Fraction (ml)'].notna()]
-        fraction_data = fraction_data[['Fraction (ml)', 'Fraction (num)']]
+        fraction_data = df_data_raw[df_data_raw[frac_X].notna()]
+        fraction_data = fraction_data[[frac_X, frac_num]]
 
         if not fraction_data.empty:
             #calculando o volume das frações
-            fraction_data['bar_width'] =fraction_data['Fraction (ml)'].diff()
+            fraction_data['bar_width'] =fraction_data[frac_X].diff()
             fraction_data['bar_width']=fraction_data['bar_width'].shift(-1)
             fraction_data['bar_width']=fraction_data['bar_width'].round(2)
 
@@ -257,13 +259,13 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
 
             #Desconsiderar o calculo quando se trata de mudança pro Waste ou Out 1
             valores_nao_permitidos=['Waste', 'Out 1']
-            fraction_data['bar_width'] = np.where(fraction_data['Fraction (num)'].isin(valores_nao_permitidos), 0, fraction_data['bar_width'])
+            fraction_data['bar_width'] = np.where(fraction_data[frac_num].isin(valores_nao_permitidos), 0, fraction_data['bar_width'])
 
             #fraction_data.to_csv('dados.csv',  sep='\t', index=False) 
-            fraction_data = fraction_data[(fraction_data['Fraction (num)'] != 'Waste') & (fraction_data['Fraction (num)'] != 'Out 1')]
+            fraction_data = fraction_data[(fraction_data[frac_num] != 'Waste') & (fraction_data[frac_num] != 'Out 1')]
 
             if cfg.only_selected_frac_bars == 0:
-                bar=plt.bar(fraction_data['Fraction (ml)'],deltaY*percBar_high,
+                bar=plt.bar(fraction_data[frac_X],deltaY*percBar_high,
                             color='b',
                             label=dict_lang['frac'],
                             width=fraction_data['bar_width']*percBar_width,
@@ -278,8 +280,8 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
                 gelFractions = list(map(str, gelFractions))
                 df_gel_fractions=pd.DataFrame({"select fractions":gelFractions})
 
-                fractions_X_in = fraction_data[(fraction_data['Fraction (ml)'] >= xmin) & (fraction_data['Fraction (ml)'] <= xmax)]
-                fractions_X_in = fractions_X_in[(fractions_X_in['Fraction (num)'] != 'Waste') & (fractions_X_in['Fraction (num)'] != 'Out 1')]
+                fractions_X_in = fraction_data[(fraction_data[frac_X] >= xmin) & (fraction_data[frac_X] <= xmax)]
+                fractions_X_in = fractions_X_in[(fractions_X_in[frac_num] != 'Waste') & (fractions_X_in[frac_num] != 'Out 1')]
 
                 #Plotando as fracoes que foram para o gel como barras maiores
                 if not fractions_X_in.empty:
@@ -287,12 +289,12 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
                     if fraction_names_aut == 'y':
                         merged_fractions = fractions_X_in
                     else:
-                        merged_fractions = pd.merge(fractions_X_in,df_gel_fractions , left_on='Fraction (num)', right_on="select fractions", how='inner') 
+                        merged_fractions = pd.merge(fractions_X_in,df_gel_fractions , left_on=frac_num, right_on="select fractions", how='inner') 
 
                                       
                     if not merged_fractions.empty:
                         if cfg.emphasize_selected_frac_bars == 1:
-                            plt.bar(merged_fractions['Fraction (ml)'],deltaY*percBar_high_selec_frac, #merged_fractions['Fraction (ml)'],deltaY*
+                            plt.bar(merged_fractions[frac_X],deltaY*percBar_high_selec_frac, #merged_fractions[frac_X],deltaY*
                                     color='b',
                                     label=dict_lang['frac'],
                                     width=merged_fractions['bar_width']*percBar_width_selec_frac,
@@ -321,7 +323,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
                             i = 0
                             for index, row in merged_fractions.iterrows():
                                 i=i+1                
-                                plt.text(row['Fraction (ml)']+label_center,label_position,row['Fraction (num)'],
+                                plt.text(row[frac_X]+label_center,label_position,row[frac_num],
                                          ha='center',
                                          fontsize=fontsize,
                                          fontname = fonte,
@@ -331,14 +333,14 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
                                 label_position = label_position_fix + (i % 2)*updown
 
     #Plotando a curva do gradiente de B------------
-    df_data = df_data_raw[(df_data_raw['Conc B (ml)'] >= xmin) & (df_data_raw['Conc B (ml)'] <= xmax)]
+    df_data = df_data_raw[(df_data_raw[grad_X] >= xmin) & (df_data_raw[grad_X] <= xmax)]
     if plot_grad ==1:
         #plota o gradiente apenas se em qualquer momento, mesmo fora do range fornecido, o valor Conc B (%) saiu do zero
-        yGradMax = df_data_raw['Conc B (%)'].max()
+        yGradMax = df_data_raw[grad_Y].max()
 
         if yGradMax > 0:
             ax2 = ax1.twinx()
-            gradiente, =plt.plot(df_data['Conc B (ml)'],df_data['Conc B (%)'],
+            gradiente, =plt.plot(df_data[grad_X],df_data[grad_Y],
                                  color='y',
                                  linestyle='-',linewidth=size_line,
                                  label=dict_lang['grad'])
@@ -357,17 +359,17 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
             print((f"O arquivo {nome_arquivo} possui dados de gradiente que não sairam de 0 %"))
 
     #plotando a condutividade------------------------------------------
-    df_data = df_data_raw[(df_data_raw['Cond (ml)'] >= xmin) & (df_data_raw['Cond (ml)'] <= xmax)]
+    df_data = df_data_raw[(df_data_raw[cond_X] >= xmin) & (df_data_raw[cond_X] <= xmax)]
     if plot_cond ==1:
         #definindo as escalas para condutividade
-        yCondMax = df_data['Cond (mS/cm)'].max()
-        yCondMin=df_data['Cond (mS/cm)'].min()
+        yCondMax = df_data[cond_Y].max()
+        yCondMin=df_data[cond_Y].min()
 
         #se não houver dados de condutância na faixa especificada ele pega o limite dos dados brutos
         if math.isnan(yCondMax):
-            yCondMax = df_data_raw['Cond (mS/cm)'].max()
+            yCondMax = df_data_raw[cond_Y].max()
         if math.isnan(yCondMin):
-            yCondMin = df_data_raw['Cond (mS/cm)'].min()
+            yCondMin = df_data_raw[cond_Y].min()
 
         deltaCond=yCondMax-yCondMin
         yCondMax=yCondMax+deltaCond*0.4
@@ -387,7 +389,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
         if plot_grad == 1:
             ax3.spines['right'].set_position(('outward', second_y_axes_dist))
 
-        condut, =plt.plot(df_data['Cond (ml)'],df_data['Cond (mS/cm)'],
+        condut, =plt.plot(df_data[cond_X],df_data[cond_Y],
                              color='tab:brown',
                              linestyle='-',
                              linewidth=size_line,

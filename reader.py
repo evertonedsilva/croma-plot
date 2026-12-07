@@ -27,13 +27,20 @@ def read_unicorn_file(caminho_arquivo):
     return df
 
 
-def find_absorbance_columns(columns, wavelength):
-    """Return a tuple of strings (volume, absorbance) with the column names
-    for a given wavelength, e.g. "280".
+def find_columns(columns, keyword):
+    """Return a tuple of strings (volume, value) with the column names of the
+    curve whose name contains keyword, e.g. "280", "Cond", "Conc" or "Fraction".
+    Returns (None, None) if the curve is missing from the file.
     """
-    matching = [column for column in columns if wavelength in column]
+    matching = [column for column in columns if keyword in column]
+    volume_columns = [column for column in matching if 'ml' in column]
+    value_columns = [column for column in matching if 'ml' not in column]
+    if not volume_columns or not value_columns:
+        return None, None
+
     # Several columns may match (e.g. 'UV 1_280_CUT_TEMP@100,BASEM (mAU)'):
-    # use the shortest name.
-    volume_column = min([column for column in matching if 'ml' in column], key=len)
-    absorbance_column = min([column for column in matching if 'mAU' in column], key=len)
-    return volume_column, absorbance_column
+    # use the one with the least text after the keyword.
+    def text_after_keyword(column):
+        return len(column.split(keyword)[-1])
+
+    return min(volume_columns, key=text_after_keyword), min(value_columns, key=text_after_keyword)

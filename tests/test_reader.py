@@ -1,9 +1,9 @@
-from reader import read_unicorn_file, find_absorbance_columns
+from reader import read_unicorn_file, find_columns
 import glob
 import pytest
 
-EXAMPLE_FILE = "exemples/Desalting HiPrep 2610.txt"
-EXAMPLE_FILES = glob.glob("exemples/*.txt")
+EXAMPLE_FILE = "examples/Desalting HiPrep 2610.txt"
+EXAMPLE_FILES = glob.glob("examples/*.txt")
 
 
 def test_example_files_are_found():
@@ -31,20 +31,33 @@ def test_values_of_example_file():
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_every_example_file_has_uv_columns_and_data(path):
     df = read_unicorn_file(path)
-    assert "UV 1_280 (ml)" in df.columns
-    assert "UV 1_280 (mAU)" in df.columns
+    volume, absorbance = find_columns(df.columns, "280")
+    assert volume is not None
+    assert absorbance is not None
     assert len(df) > 0
 
 
-def test_find_absorbance_columns_picks_shortest_names():
+def test_find_columns_picks_shortest_names():
     columns = [
         "UV 1_280 (ml)", "UV 1_280 (mAU)",
         "Cond (ml)", "Cond (mS/cm)",
         "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
     ]
-    assert find_absorbance_columns(columns, "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
+    assert find_columns(columns, "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
 
 
-def test_find_absorbance_columns_picks_requested_wavelength():
+def test_find_columns_picks_requested_wavelength():
     columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
-    assert find_absorbance_columns(columns, "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")
+    assert find_columns(columns, "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")
+
+
+def test_example_file_has_all_curve_columns():
+    # Fixed column names that chroma_plot uses for conductivity,
+    # gradient and fractions.
+    df = read_unicorn_file(EXAMPLE_FILE)
+    for column in [
+        "Cond (ml)", "Cond (mS/cm)",
+        "Conc B (ml)", "Conc B (%)",
+        "Fraction (ml)", "Fraction (num)",
+    ]:
+        assert column in df.columns

@@ -26,5 +26,5 @@ REFERENCE_DIR = os.path.join(ROOT, "tests", "reference")
 
 if __name__ == "__main__":
     os.makedirs(REFERENCE_DIR, exist_ok=True)
-    read_files(PlotConfig(plot_pdf=0), os.path.join(ROOT, "exemples"), REFERENCE_DIR)
+    read_files(PlotConfig(plot_pdf=0), os.path.join(ROOT, "examples"), REFERENCE_DIR)
     print("Reference images saved in", REFERENCE_DIR)
