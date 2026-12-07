@@ -8,9 +8,10 @@ from chroma_plot import read_files
 from config import PlotConfig
 
 REFERENCE_DIR = "tests/reference"
-# File names without folder and ".txt", e.g. "Desalting HiPrep 2610".
+# File names without folder and extension, e.g. "Desalting HiPrep".
 EXAMPLE_NAMES = [
-    os.path.splitext(os.path.basename(p))[0] for p in glob.glob("examples/*.txt")
+    os.path.splitext(os.path.basename(p))[0]
+    for p in glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
 ]
 
 

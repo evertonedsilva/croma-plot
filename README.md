@@ -3,7 +3,7 @@
 Desktop tool that turns liquid chromatography runs exported from ÄKTA systems
 (UNICORN software) into publication-ready plots.
 
-![Example plot](tests/reference/Desalting%20HiPrep%202610.png)
+![Example plot](tests/reference/HTP%20Superose.png)
 
 ## Features
 
@@ -18,11 +18,15 @@ Desktop tool that turns liquid chromatography runs exported from ÄKTA systems
 
 ## Input
 
-Text files (`.txt`) exported from UNICORN: tab-separated, UTF-16, with two
-header lines (curve name and unit). Curves are found by keyword ("280",
-"Cond", "Conc", "Fraction"), so headers with a run-name prefix
-(e.g. `Run 01:10_Cond`) are also read. Example files are in
-[`examples/`](examples/).
+Tab-separated text files exported from UNICORN, with two header lines
+(curve name and unit):
+
+- `.txt` files (UTF-16)
+- older `.asc` exports (plain text, decimal comma)
+
+Curves are found by keyword ("280", "Cond", "Conc", "Fraction"), so headers
+with a run-name prefix (e.g. `Run 01:10_Cond`) are also read. Example files
+are in [`examples/`](examples/).
 
 ## Installation
 

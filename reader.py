@@ -1,4 +1,4 @@
-"""Leitura de arquivos exportados pelo ÄKTA/Unicorn (.txt, UTF-16, tabulado)."""
+"""Leitura de arquivos exportados pelo ÄKTA/Unicorn (.txt ou .asc, tabulado)."""
 import pandas as pd
 
 
@@ -9,8 +9,13 @@ def read_unicorn_file(caminho_arquivo):
     ocupa duas colunas: o eixo x (ml) e o valor. As colunas viram, por exemplo,
     'UV 1_280 (ml)' e 'UV 1_280 (mAU)'. Quando a segunda coluna tem a mesma
     unidade do nome (ex.: Fraction/Fraction), ela vira 'Fraction (num)'.
+    Também lê exportações antigas (.asc, sem UTF-16, com vírgula decimal).
     """
-    df = pd.read_table(caminho_arquivo, header=[1, 2], encoding='utf-16')
+    # UTF-16 files start with a byte order mark; older exports are plain text.
+    with open(caminho_arquivo, 'rb') as file:
+        encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
+    # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
+    df = pd.read_table(caminho_arquivo, header=[1, 2], encoding=encoding, skipinitialspace=True)
     df.columns = df.columns.to_flat_index()
 
     new_columns = []
@@ -24,6 +29,14 @@ def read_unicorn_file(caminho_arquivo):
             new_columns.append(col[0] + ' (' + col[1] + ')')
             ref_x = col[0]
     df.columns = new_columns
+
+    # Columns read as text may be numbers with a decimal comma ("3,679"):
+    # convert them. Columns with real text (e.g. fraction names) stay as they are.
+    for column in df.columns:
+        if not pd.api.types.is_numeric_dtype(df[column]):
+            converted = pd.to_numeric(df[column].str.replace(',', '.'), errors='coerce')
+            if converted.notna().sum() == df[column].notna().sum():
+                df[column] = converted
     return df
 
 

@@ -2,8 +2,8 @@ from reader import read_unicorn_file, find_columns
 import glob
 import pytest
 
-EXAMPLE_FILE = "examples/Desalting HiPrep 2610.txt"
-EXAMPLE_FILES = glob.glob("examples/*.txt")
+EXAMPLE_FILE = "examples/Desalting HiPrep.txt"
+EXAMPLE_FILES = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
 
 
 def test_example_files_are_found():

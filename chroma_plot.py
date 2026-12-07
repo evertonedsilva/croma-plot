@@ -430,7 +430,7 @@ def  read_files(cfg,diretorio_fonte, diretorio_destino):
     lista_arquivos = os.listdir(diretorio_fonte)
     # Itera sobre a lista de arquivos e aplica a função a cada arquivo
     for arquivo in lista_arquivos:
-        if arquivo.endswith('.txt'):
+        if arquivo.endswith(('.txt', '.asc')):
             caminho_arquivo = os.path.join(diretorio_fonte, arquivo)
             akta_ploting(cfg,caminho_arquivo, diretorio_destino)
 
