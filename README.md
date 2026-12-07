@@ -22,15 +22,15 @@ Tab-separated text files exported from UNICORN, with two header lines
 (curve name and unit):
 
 - `.txt` files (UTF-16)
-- older `.asc` exports (plain text, decimal comma)
+- older `.asc` exports (plain text, decimal comma or point)
 
-Curves are found by keyword ("280", "Cond", "Conc", "Fraction"), so headers
-with a run-name prefix (e.g. `Run 01:10_Cond`) are also read. Example files
-are in [`examples/`](examples/).
+Curves are found by keyword (the chosen wavelength, e.g. "280", and "Cond",
+"Conc", "Fraction"), so headers with a run-name prefix (e.g. `Run 01:10_Cond`)
+are also read. Example files are in [`examples/`](examples/).
 
 ## Installation
 
-Requires Python 3.10+.
+Tested with Python 3.12.
 
 ```bash
 python -m venv .venv
@@ -44,7 +44,7 @@ pip install -r requirements.txt
 python chroma_plot_gui.py
 ```
 
-1. Choose the **Source** folder (the exported `.txt` files).
+1. Choose the **Source** folder (the exported `.txt` or `.asc` files).
 2. Choose the **Destination** folder (where the plots are saved).
 3. Adjust the options and click **PLOT**.
 
