@@ -1,3 +1,4 @@
+import reader
 from reader import read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths
 import glob
 import pytest
@@ -31,7 +32,7 @@ def test_values_of_example_file():
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_every_example_file_has_uv_columns_and_data(path):
     df = read_unicorn_file(path)
-    volume, absorbance = find_columns(df.columns, "280")
+    volume, absorbance = find_columns(df.columns, "UV", "280")
     assert volume is not None
     assert absorbance is not None
     assert len(df) > 0
@@ -43,18 +44,18 @@ def test_find_columns_picks_shortest_names():
         "Cond (ml)", "Cond (mS/cm)",
         "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
     ]
-    assert find_columns(columns, "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
+    assert find_columns(columns, "UV", "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
 
 
 def test_find_columns_ignores_ml_in_run_name():
     # "5ml" in the run name must not turn the absorbance into a volume column.
     columns = ["Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)"]
-    assert find_columns(columns, "280") == ("Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)")
+    assert find_columns(columns, "UV", "280") == ("Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)")
 
 
 def test_find_columns_picks_requested_wavelength():
     columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
-    assert find_columns(columns, "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")
+    assert find_columns(columns, "UV", "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")
 
 
 def test_find_wavelengths_lists_each_uv_wavelength_once_sorted():
@@ -114,3 +115,70 @@ def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
     assert find_folder_wavelengths(tmp_path / "missing") == []
+
+
+def test_find_columns_ignores_wavelength_in_run_name():
+    # "280" in the run name is not a UV curve: only "UV<number>_280" counts.
+    columns = ["Sample 280:10_Cond (ml)", "Sample 280:10_Cond (mS/cm)"]
+    assert find_columns(columns, "UV", "280") == (None, None)
+
+
+def test_find_columns_does_not_take_a_longer_wavelength():
+    # 280 must not match the 2800 curve.
+    columns = ["UV 1_2800 (ml)", "UV 1_2800 (mAU)"]
+    assert find_columns(columns, "UV", "280") == (None, None)
+
+
+def test_find_columns_finds_every_curve_in_both_formats():
+    # New exports ("Cond") and old ones with a run prefix ("Run:10_Cond"); "Fractions" in plural too.
+    columns = [
+        "Run:10_Cond (ml)", "Run:10_Cond (mS/cm)",
+        "Conc B (ml)", "Conc B (%)",
+        "Fractions (ml)", "Fractions ((Fractions))",
+    ]
+    assert find_columns(columns, "Cond") == ("Run:10_Cond (ml)", "Run:10_Cond (mS/cm)")
+    assert find_columns(columns, "Conc") == ("Conc B (ml)", "Conc B (%)")
+    assert find_columns(columns, "Fraction") == ("Fractions (ml)", "Fractions ((Fractions))")
+
+
+def test_find_columns_uses_the_user_pattern_as_plain_text():
+    # The user's text is searched as it is: "Conc C" finds the C gradient, not "Conc B",
+    # and a "." is a dot, not "any character" as in regex.
+    columns = ["Conc B (ml)", "Conc B (%)", "Conc C (ml)", "Conc C (%)", "UV 1_280 (ml)", "UV 1_280 (mAU)"]
+    assert find_columns(columns, "Conc", user_pattern="Conc C") == ("Conc C (ml)", "Conc C (%)")
+    assert find_columns(columns, "UV", "280", user_pattern="UV.1") == (None, None)
+
+
+def test_find_columns_tries_the_patterns_in_order(monkeypatch):
+    # When the first pattern finds nothing, the next one in the list is tried.
+    monkeypatch.setitem(reader.CURVE_PATTERNS, 'Cond', [r'NoSuchCurve', r'(^|_)Cond'])
+    assert find_columns(["Cond (ml)", "Cond (mS/cm)"], "Cond") == ("Cond (ml)", "Cond (mS/cm)")
+
+
+@pytest.mark.parametrize("path", EXAMPLE_FILES)
+def test_example_files_have_no_column_without_unit(path):
+    # A tab at the end of each line used to create an extra empty "Unnamed" column.
+    assert not [column for column in read_unicorn_file(path).columns if 'Unnamed' in column]
+
+
+def test_find_columns_prefers_the_curve_with_less_text_after_the_match():
+    # A run prefix makes the real curve's name longer than the derived "_CUT_TEMP" curve:
+    # the choice must look at the text after the matched part, not the whole name.
+    columns = [
+        "Desalting HiPrep 2610:10_UV1_280nm (ml)", "Desalting HiPrep 2610:10_UV1_280nm (mAU)",
+        "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
+    ]
+    assert find_columns(columns, "UV", "280") == (
+        "Desalting HiPrep 2610:10_UV1_280nm (ml)", "Desalting HiPrep 2610:10_UV1_280nm (mAU)")
+
+
+def test_find_columns_falls_back_to_the_wavelength_alone():
+    # A UV curve not named "UV<number>_280" is still found by its wavelength (second pattern).
+    columns = ["280 (ml)", "280 (mAU)"]
+    assert find_columns(columns, "UV", "280") == ("280 (ml)", "280 (mAU)")
+
+
+def test_find_columns_ignores_curve_names_inside_a_run_name_with_underscore():
+    # "_280" and "_Cond" inside the run name (before ":10_") are not curves.
+    assert find_columns(["Run_280:10_Cond (ml)", "Run_280:10_Cond (mS/cm)"], "UV", "280") == (None, None)
+    assert find_columns(["Test_Cond:10_UV1_280nm (ml)", "Test_Cond:10_UV1_280nm (mAU)"], "Cond") == (None, None)

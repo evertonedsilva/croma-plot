@@ -291,7 +291,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     requested = wavelengths_to_plot(cfg, df_data_raw.columns)
     curves = []
     for wavelength in requested:
-        volume, absorbance = find_columns(df_data_raw.columns, wavelength)
+        volume, absorbance = find_columns(df_data_raw.columns, "UV", wavelength)
         if volume is None:
             print(f"The file {file_name} has no {wavelength} nm absorbance")
         else:
@@ -299,7 +299,7 @@ def akta_ploting(cfg, file_path, destination_dir):
 
     # None of the chosen wavelengths is in the file: the x axis comes from the
     # absorbance curves the file has, and the absorbance axis stays empty.
-    x_curves = curves or [(wavelength, *find_columns(df_data_raw.columns, wavelength))
+    x_curves = curves or [(wavelength, *find_columns(df_data_raw.columns, "UV", wavelength))
                           for wavelength in find_wavelengths(df_data_raw.columns)]
     if not x_curves:
         raise ValueError(f"no absorbance data in {file_name}")

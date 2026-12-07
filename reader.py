@@ -19,6 +19,10 @@ def read_unicorn_file(file_path):
         encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
     df = pd.read_table(file_path, header=[1, 2], encoding=encoding, skipinitialspace=True)
+    # Some exports end every line with a tab, which adds an empty column with no unit
+    # ("Unnamed"). Drop it; only columns that are also empty, so no data is lost.
+    trailing_columns = [col for col in df.columns if 'Unnamed' in col[1] and df[col].isna().all()]
+    df = df.drop(columns=trailing_columns)
     df.columns = df.columns.to_flat_index()
 
     new_columns = []
@@ -43,24 +47,49 @@ def read_unicorn_file(file_path):
     return df
 
 
-def find_columns(columns, keyword):
-    """Return a tuple of strings (volume, value) with the column names of the
-    curve whose name contains keyword, e.g. "280", "Cond", "Conc" or "Fraction".
+# Regex patterns of the column names of each curve, tried in order: the first one that
+# finds the curve is used. {wavelength} is replaced by the wavelength, e.g. 280.
+# (^|:\d+_): the curve name starts the column name ("UV 1_280") or follows the run
+# prefix of older exports ("Run:10_UV1_280nm"), so text in the run name is not taken.
+# (?!\d): 280 must not match 2800.
+CURVE_PATTERNS = {
+    # Second UV pattern: the wavelength alone (e.g. "280 (mAU)"),
+    # only when no "UV<number>_280" column exists.
+    'UV': [r'(^|:\d+_)UV ?\d+_{wavelength}(?!\d)', r'(^|:\d+_){wavelength}(?!\d)'],
+    'Cond': [r'(^|:\d+_)Cond'],
+    'Conc': [r'(^|:\d+_)Conc'],
+    'Fraction': [r'(^|:\d+_)Fraction'],
+}
+
+
+def find_columns(columns, curve, wavelength=None, user_pattern=None):
+    """Return a tuple of strings (volume, value) with the column names of a curve.
+
+    curve is "UV" (with wavelength, e.g. "280"), "Cond", "Conc" or "Fraction".
+    user_pattern, if given, is plain text searched in the column names instead
+    of CURVE_PATTERNS; curve and wavelength are then not used.
     Returns (None, None) if the curve is missing from the file.
     """
-    matching = [column for column in columns if keyword in column]
-    # Look only at the unit at the end: the run name may also contain "ml" (e.g. "5ml").
-    volume_columns = [column for column in matching if column.endswith('(ml)')]
-    value_columns = [column for column in matching if not column.endswith('(ml)')]
-    if not volume_columns or not value_columns:
-        return None, None
+    if user_pattern is not None:
+        patterns = [re.escape(user_pattern)]
+    else:
+        # replace, not format: regex patterns may have other braces, e.g. \d{3}.
+        patterns = [pattern.replace('{wavelength}', str(wavelength)) for pattern in CURVE_PATTERNS[curve]]
 
-    # Several columns may match (e.g. 'UV 1_280_CUT_TEMP@100,BASEM (mAU)'):
-    # use the one with the least text after the keyword.
-    def text_after_keyword(column):
-        return len(column.split(keyword)[-1])
+    for pattern in patterns:
+        matching = [column for column in columns if re.search(pattern, column)]
+        # Look only at the unit at the end: the run name may also contain "ml" (e.g. "5ml").
+        volume_columns = [column for column in matching if column.endswith('(ml)')]
+        value_columns = [column for column in matching if not column.endswith('(ml)')]
+        if volume_columns and value_columns:
+            # Several columns may match (e.g. 'UV 1_280_CUT_TEMP@100,BASEM (mAU)'): use the one
+            # with the least text after the matched part (the run name before it does not count);
+            # on a tie, the first one.
+            def text_after_match(column):
+                return len(column) - re.search(pattern, column).end()
 
-    return min(volume_columns, key=text_after_keyword), min(value_columns, key=text_after_keyword)
+            return min(volume_columns, key=text_after_match), min(value_columns, key=text_after_match)
+    return None, None
 
 
 def find_wavelengths(columns):
