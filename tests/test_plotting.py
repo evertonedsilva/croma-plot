@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from plotting import (LABELS, ABS_COLORS, Axis, plot_absorbance, plot_gradient, axis_step, fraction_bar_widths,
+from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, plot_gradient, axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, absorbance_range)
 from config import PlotConfig
@@ -210,3 +210,78 @@ def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
 
     assert failures == []
     assert (destination / "Superdex 200.png").exists()
+
+
+def test_absorbance_axis_label_shows_wavelengths_not_found():
+    # No chosen wavelength was plotted: the label tells which ones were not found.
+    assert absorbance_axis_label(LABELS['en'], [], ['280', '260']) == "No 280/260nm found"
+    assert absorbance_axis_label(LABELS['pt'], [], ['280', '260']) == "280/260nm não encontrado"
+
+
+def write_254_and_cond_file(folder):
+    """Example file with a 254 nm absorbance curve and conductivity, no 280 nm."""
+    lines = [
+        "10\t\t10\t",
+        "Run:10_UV2_254nm\t\tRun:10_Cond\t",
+        "ml\t mAU\tml\t mS/cm",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
+    path = folder / "only_254.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    return path
+
+
+def plot_and_keep_figure(monkeypatch, cfg, path, destination):
+    """Run akta_ploting without closing the figure, so the test can look at it."""
+    close = plt.close
+    monkeypatch.setattr(plt, "close", lambda *args: None)
+    akta_ploting(cfg, path, destination)
+    figure = plt.gcf()
+    monkeypatch.setattr(plt, "close", close)
+    return figure
+
+
+def test_none_of_the_chosen_wavelengths_plots_empty_absorbance_axis(tmp_path, monkeypatch):
+    # The file has 254 nm but 280/260 nm were chosen: the plot is still made, with an
+    # empty absorbance axis from 0 to 1, the error in its label, and the conductivity.
+    path = write_254_and_cond_file(tmp_path)
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '260'))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    main_axes = figure.axes[0]
+    plt.close(figure)
+
+    assert main_axes.get_lines() == []
+    assert main_axes.get_ylim() == (0, 1)
+    assert main_axes.get_ylabel() == "No 280/260nm found"
+    assert main_axes.get_xlim() == (0, 9)  # x axis taken from the 254 nm curve
+    assert len(figure.axes) == 2  # conductivity axis
+    assert (tmp_path / "only_254.png").exists()
+
+
+def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypatch):
+    path = write_254_and_cond_file(tmp_path)
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    main_axes = figure.axes[0]
+    plt.close(figure)
+
+    assert main_axes.get_ylim() == (-5, 50)
+
+
+def test_file_without_any_absorbance_is_still_reported(tmp_path):
+    # No absorbance curve at all: the file is skipped and listed, as before.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    lines = [
+        "10\t",
+        "Run:10_Cond\t",
+        "ml\t mS/cm",
+    ] + [f"{i},0\t15,{i}" for i in range(10)]
+    (source / "only_cond.asc").write_text("\n".join(lines), encoding="latin-1")
+
+    failures = read_files(PlotConfig(plot_pdf=0), source, destination)
+
+    assert [name for name, _ in failures] == ["only_cond.asc"]

@@ -17,6 +17,7 @@ LABELS = {
         'elu': 'Eluição',
         'abs': 'Absorbância',
         'abs_short': 'Abs.',
+        'not_found': '{}nm não encontrado',
         'abs_unit': 'mUA',
         'cond': 'Condutividade',
         'grad': 'Gradiente',
@@ -26,6 +27,7 @@ LABELS = {
         'elu': 'Elution',
         'abs': 'Absorbance',
         'abs_short': 'Abs.',
+        'not_found': 'No {}nm found',
         'abs_unit': 'mAU',
         'cond': 'Conductivity',
         'grad': 'Gradient',
@@ -105,8 +107,13 @@ def wavelengths_to_plot(cfg, columns):
     return list(dict.fromkeys(wavelength for wavelength in chosen if wavelength))
 
 
-def absorbance_axis_label(labels, wavelengths):
-    """y axis label: "Absorbance 280nm (mAU)" for one curve, "Abs. 280/260nm (mAU)" for more."""
+def absorbance_axis_label(labels, wavelengths, requested=()):
+    """y axis label: "Absorbance 280nm (mAU)" for one curve, "Abs. 280/260nm (mAU)" for more.
+
+    With no curve plotted, tells which requested wavelengths were not found: "No 280/260nm found".
+    """
+    if not wavelengths:
+        return labels['not_found'].format('/'.join(requested))
     if len(wavelengths) == 1:
         return f"{labels['abs']} {wavelengths[0]}nm ({labels['abs_unit']})"
     return f"{labels['abs_short']} {'/'.join(wavelengths)}nm ({labels['abs_unit']})"
@@ -124,10 +131,11 @@ def absorbance_range(data_raw, curves, xmin, xmax):
     return values.min(), values.max()
 
 
-def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis):
+def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, requested=()):
     """Draw one line per absorbance curve and the main axes. Returns the lines, for the legend.
 
-    curves is a list of (wavelength, volume column, absorbance column).
+    curves is a list of (wavelength, volume column, absorbance column); requested are
+    the chosen wavelengths, shown in the y label when none of them was found.
     """
     lines = []
     for i, (wavelength, volume, absorbance) in enumerate(curves):
@@ -140,7 +148,8 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis):
                          label=labels['elu'] if len(curves) == 1 else f"{wavelength} nm")
         lines.append(line)
     plt.xlabel(f"{labels['elu']} (mL)", **axis_label_style(cfg))
-    plt.ylabel(absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves]), **axis_label_style(cfg))
+    plt.ylabel(absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves], requested),
+               **axis_label_style(cfg))
     plt.xlim([x_axis.min, x_axis.max])
     plt.ylim([y_axis.min, y_axis.max])
     plt.xticks(x_axis.ticks(), **tick_style(cfg))
@@ -279,39 +288,52 @@ def akta_ploting(cfg, file_path, destination_dir):
     df_data_raw = read_unicorn_file(file_path)
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
+    requested = wavelengths_to_plot(cfg, df_data_raw.columns)
     curves = []
-    for wavelength in wavelengths_to_plot(cfg, df_data_raw.columns):
+    for wavelength in requested:
         volume, absorbance = find_columns(df_data_raw.columns, wavelength)
         if volume is None:
             print(f"The file {file_name} has no {wavelength} nm absorbance")
         else:
             curves.append((wavelength, volume, absorbance))
-    if not curves:
-        raise ValueError(f"no chosen wavelength found in {file_name}")
+
+    # None of the chosen wavelengths is in the file: the x axis comes from the
+    # absorbance curves the file has, and the absorbance axis stays empty.
+    x_curves = curves or [(wavelength, *find_columns(df_data_raw.columns, wavelength))
+                          for wavelength in find_wavelengths(df_data_raw.columns)]
+    if not x_curves:
+        raise ValueError(f"no absorbance data in {file_name}")
 
     cond_X, cond_Y = find_columns(df_data_raw.columns, "Cond")
     grad_X, grad_Y = find_columns(df_data_raw.columns, "Conc")
     frac_X, frac_num = find_columns(df_data_raw.columns, "Fraction")
 
     # x axis: whole run, unless the user set the limits.
-    volumes = [volume for _, volume, _ in curves]
+    volumes = [volume for _, volume, _ in x_curves]
     xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
     xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
 
     # y axis: absorbance of all curves inside the x range plus a margin, unless the user set the limits.
-    abs_min, abs_max = absorbance_range(df_data_raw, curves, xmin, xmax)
     ymax = cfg.ymax
     ymin = cfg.ymin
-    if cfg.y_max_auto == 'y':
-        ymax = abs_max * 1.1
-    if cfg.y_min_auto == 'y':
-        ymin = abs_min
-        ymin = ymin - (ymax - ymin) * 0.01
-    if math.isnan(abs_max):
-        print((f"The file {file_name} has no absorbance values in the given range"))
-        ymin = 0
-        ymax = 1
+    if curves:
+        abs_min, abs_max = absorbance_range(df_data_raw, curves, xmin, xmax)
+        if cfg.y_max_auto == 'y':
+            ymax = abs_max * 1.1
+        if cfg.y_min_auto == 'y':
+            ymin = abs_min
+            ymin = ymin - (ymax - ymin) * 0.01
+        if math.isnan(abs_max):
+            print((f"The file {file_name} has no absorbance values in the given range"))
+            ymin = 0
+            ymax = 1
+    else:
+        # Empty absorbance axis: 0 to 1, unless the user set the limits.
+        if cfg.y_max_auto == 'y':
+            ymax = 1
+        if cfg.y_min_auto == 'y':
+            ymin = 0
     y_axis = Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 
     plot_frac = cfg.plot_frac
@@ -334,7 +356,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
 
-    legend_items = plot_absorbance(cfg, df_data_raw, curves, labels, x_axis, y_axis)
+    legend_items = plot_absorbance(cfg, df_data_raw, curves, labels, x_axis, y_axis, requested)
 
     if plot_frac == 1:
         bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y_axis)
