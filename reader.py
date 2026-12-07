@@ -1,4 +1,6 @@
 """Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
+import re
+
 import pandas as pd
 
 
@@ -58,3 +60,17 @@ def find_columns(columns, keyword):
         return len(column.split(keyword)[-1])
 
     return min(volume_columns, key=text_after_keyword), min(value_columns, key=text_after_keyword)
+
+
+def find_wavelengths(columns):
+    """Return the UV wavelengths in the column names, e.g. ["260", "280"].
+
+    Each wavelength appears once, sorted by number. Names look like
+    'UV 1_280 (mAU)' or, in older exports, 'Run:10_UV1_280nm (mAU)'.
+    """
+    wavelengths = set()
+    for column in columns:
+        match = re.search(r'UV ?\d+_(\d+)', column)
+        if match:
+            wavelengths.add(match.group(1))
+    return sorted(wavelengths, key=int)
