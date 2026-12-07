@@ -46,8 +46,9 @@ def find_columns(columns, keyword):
     Returns (None, None) if the curve is missing from the file.
     """
     matching = [column for column in columns if keyword in column]
-    volume_columns = [column for column in matching if 'ml' in column]
-    value_columns = [column for column in matching if 'ml' not in column]
+    # Look only at the unit at the end: the run name may also contain "ml" (e.g. "5ml").
+    volume_columns = [column for column in matching if column.endswith('(ml)')]
+    value_columns = [column for column in matching if not column.endswith('(ml)')]
     if not volume_columns or not value_columns:
         return None, None
 

@@ -46,6 +46,12 @@ def test_find_columns_picks_shortest_names():
     assert find_columns(columns, "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
 
 
+def test_find_columns_ignores_ml_in_run_name():
+    # "5ml" in the run name must not turn the absorbance into a volume column.
+    columns = ["Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)"]
+    assert find_columns(columns, "280") == ("Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)")
+
+
 def test_find_columns_picks_requested_wavelength():
     columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
     assert find_columns(columns, "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")
