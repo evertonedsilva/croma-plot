@@ -1,21 +1,21 @@
-"""Leitura de arquivos exportados pelo ÄKTA/Unicorn (.txt ou .asc, tabulado)."""
+"""Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
 import pandas as pd
 
 
-def read_unicorn_file(caminho_arquivo):
-    """Lê um arquivo do Unicorn e devolve um DataFrame com colunas de nível único.
+def read_unicorn_file(file_path):
+    """Read a Unicorn file and return a DataFrame with single-level columns.
 
-    O arquivo tem duas linhas de cabeçalho (nome da curva e unidade). Cada curva
-    ocupa duas colunas: o eixo x (ml) e o valor. As colunas viram, por exemplo,
-    'UV 1_280 (ml)' e 'UV 1_280 (mAU)'. Quando a segunda coluna tem a mesma
-    unidade do nome (ex.: Fraction/Fraction), ela vira 'Fraction (num)'.
-    Também lê exportações antigas (.asc, sem UTF-16, com vírgula decimal).
+    The file has two header lines (curve name and unit). Each curve takes two
+    columns: the x axis (ml) and the value. The columns become, for example,
+    'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. When the second column has the same
+    unit as the name (e.g. Fraction/Fraction), it becomes 'Fraction (num)'.
+    Also reads older exports (.asc, not UTF-16, with decimal comma).
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
-    with open(caminho_arquivo, 'rb') as file:
+    with open(file_path, 'rb') as file:
         encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(caminho_arquivo, header=[1, 2], encoding=encoding, skipinitialspace=True)
+    df = pd.read_table(file_path, header=[1, 2], encoding=encoding, skipinitialspace=True)
     df.columns = df.columns.to_flat_index()
 
     new_columns = []

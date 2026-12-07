@@ -228,15 +228,15 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, main_
     return line
 
 
-def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
-    """Read one exported file and save its plot (PNG and/or PDF) in diretorio_destino."""
-    nome_arquivo = os.path.basename(caminho_arquivo).split('.')[0]
-    df_data_raw = read_unicorn_file(caminho_arquivo)
+def akta_ploting(cfg, file_path, destination_dir):
+    """Read one exported file and save its plot (PNG and/or PDF) in destination_dir."""
+    file_name = os.path.basename(file_path).split('.')[0]
+    df_data_raw = read_unicorn_file(file_path)
 
     # Keep only the digits of the wavelength, e.g. "280 nm" -> "280".
-    comprimento_de_onda = ''.join(re.findall(r'\d+', cfg.wavelength))
+    wavelength = ''.join(re.findall(r'\d+', cfg.wavelength))
 
-    abs_X, abs_Y = find_columns(df_data_raw.columns, comprimento_de_onda)
+    abs_X, abs_Y = find_columns(df_data_raw.columns, wavelength)
     cond_X, cond_Y = find_columns(df_data_raw.columns, "Cond")
     grad_X, grad_Y = find_columns(df_data_raw.columns, "Conc")
     frac_X, frac_num = find_columns(df_data_raw.columns, "Fraction")
@@ -257,7 +257,7 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
         ymin = df_data[abs_Y].min()
         ymin = ymin - (ymax - ymin) * 0.01
     if df_data[abs_Y].isna().all():
-        print((f"O arquivo {nome_arquivo} não possui valores de absorbância para a faixa fornecida"))
+        print((f"The file {file_name} has no absorbance values in the given range"))
         ymin = 0
         ymax = 1
     y_axis = Axis(ymin, ymax, axis_step(ymin, ymax, 7))
@@ -266,15 +266,15 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
     plot_cond = cfg.plot_cond
     plot_grad = cfg.plot_grad
     if frac_X is None and plot_frac == 1:
-        print(f"O arquivo {nome_arquivo} não possui dados das frações")
+        print(f"The file {file_name} has no fraction data")
         plot_frac = 0
 
     if cond_X is None and plot_cond == 1:
-        print(f"O arquivo {nome_arquivo} não possui dados de condutância")
+        print(f"The file {file_name} has no conductivity data")
         plot_cond = 0
 
     if grad_X is None and plot_grad == 1:
-        print(f"O arquivo {nome_arquivo} não possui dados de gradiente")
+        print(f"The file {file_name} has no gradient data")
         plot_grad = 0
 
     labels = LABELS.get(cfg.lang, LABELS['en'])
@@ -282,7 +282,7 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
 
-    legend_items = [plot_absorbance(cfg, df_data, abs_X, abs_Y, labels, comprimento_de_onda, x_axis, y_axis)]
+    legend_items = [plot_absorbance(cfg, df_data, abs_X, abs_Y, labels, wavelength, x_axis, y_axis)]
 
     if plot_frac == 1:
         bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y_axis)
@@ -293,7 +293,7 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
         line = plot_gradient(cfg, df_data_raw, grad_X, grad_Y, labels, x_axis, main_axes)
         if line is None:
             plot_grad = 0
-            print((f"O arquivo {nome_arquivo} possui dados de gradiente que não sairam de 0 %"))
+            print((f"The gradient data of file {file_name} never leaves 0 %"))
         else:
             legend_items.append(line)
 
@@ -305,38 +305,38 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
                prop={"size": cfg.legend_font_size, 'family': cfg.font, 'weight': cfg.font_weight},
                frameon=False, ncol=cfg.legend_columns, loc='upper left')
 
-    fonte_titulo = {'family': cfg.title_font, 'size': cfg.title_size,
+    title_font = {'family': cfg.title_font, 'size': cfg.title_size,
                     'weight': cfg.title_weight, 'fontstyle': cfg.title_style}
-    plt.title(nome_arquivo, fontdict=fonte_titulo, pad=cfg.title_distance, loc='center')
+    plt.title(file_name, fontdict=title_font, pad=cfg.title_distance, loc='center')
     plt.tight_layout()
 
     if cfg.plot_pdf:
-        caminho_arquivo = os.path.join(diretorio_destino, f'{nome_arquivo}.pdf')
-        plt.savefig(caminho_arquivo, format='pdf', bbox_inches='tight', dpi=cfg.plot_resolution)
+        file_path = os.path.join(destination_dir, f'{file_name}.pdf')
+        plt.savefig(file_path, format='pdf', bbox_inches='tight', dpi=cfg.plot_resolution)
 
     if cfg.plot_png:
-        caminho_arquivo = os.path.join(diretorio_destino, f'{nome_arquivo}.png')
-        plt.savefig(caminho_arquivo, format='png', bbox_inches='tight', dpi=cfg.plot_resolution)
+        file_path = os.path.join(destination_dir, f'{file_name}.png')
+        plt.savefig(file_path, format='png', bbox_inches='tight', dpi=cfg.plot_resolution)
 
     plt.close()
 
 
-def  read_files(cfg,diretorio_fonte, diretorio_destino):
-    #opções-------------------------------------------------------------------------
+def  read_files(cfg,source_dir, destination_dir):
+    #options-------------------------------------------------------------------------
    
     
-    # Obtém a lista de arquivos no diretório
-    lista_arquivos = os.listdir(diretorio_fonte)
-    # Itera sobre a lista de arquivos e aplica a função a cada arquivo
+    # Get the list of files in the folder
+    file_list = os.listdir(source_dir)
+    # Loop over the list of files and apply the function to each file
     # Returns a list of (file name, error message) for the files that failed.
     failures = []
-    for arquivo in lista_arquivos:
-        if arquivo.endswith(('.txt', '.asc')):
-            caminho_arquivo = os.path.join(diretorio_fonte, arquivo)
+    for file_name in file_list:
+        if file_name.endswith(('.txt', '.asc')):
+            file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:
-                akta_ploting(cfg,caminho_arquivo, diretorio_destino)
+                akta_ploting(cfg,file_path, destination_dir)
             except Exception as error:
-                failures.append((arquivo, str(error)))
+                failures.append((file_name, str(error)))
     return failures
 
