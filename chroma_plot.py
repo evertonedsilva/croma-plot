@@ -25,6 +25,11 @@ def mean_fraction_width(widths):
     return widths.mean()
 
 
+def round_axis_min(value):
+    """Round an axis minimum to an integer, never above the original value."""
+    return math.floor(value)
+
+
 def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     
 
@@ -388,7 +393,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
 
         #define se vai arredendar os dados ou não
         if convert_int=='y':
-            yCondMin=int(yCondMin)
+            yCondMin=round_axis_min(yCondMin)
 
         yCondDiv=(yCondMax-yCondMin)/7
         yCondscl= min(scaleSet, key=lambda x:abs(x-yCondDiv))
@@ -406,7 +411,9 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
         alllegend.append(condut)
         plt.xticks(np.arange(x_trick_min, xmax, xscale),size=size_values, fontname = fonte,fontweight=font_weight)
         plt.ylabel(f"{dict_lang['cond']} (mS/cm)",size=size_font ,fontname=fonte,fontweight=font_weight)
-        plt.yticks(np.arange(yCondMin, yCondMax, yCondscl),size=size_values, fontname = fonte,fontweight=font_weight)
+        # Ticks start at the first multiple of the step, so they are round numbers (0, 10, 20...).
+        y_cond_trick_min = math.ceil(yCondMin / yCondscl) * yCondscl
+        plt.yticks(np.arange(y_cond_trick_min, yCondMax, yCondscl),size=size_values, fontname = fonte,fontweight=font_weight)
         plt.xlim([xmin, xmax ])
         plt.ylim([yCondMin, yCondMax])
 
