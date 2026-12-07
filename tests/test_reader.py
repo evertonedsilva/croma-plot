@@ -1,4 +1,4 @@
-from reader import read_unicorn_file, find_columns, find_wavelengths
+from reader import read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths
 import glob
 import pytest
 
@@ -91,3 +91,26 @@ def test_example_file_has_all_curve_columns():
         "Fraction (ml)", "Fraction (num)",
     ]:
         assert column in df.columns
+
+
+def write_uv_file(path, names):
+    """Small old-format file with one absorbance curve per name, e.g. "UV1_280nm"."""
+    header = "\t\t".join(f"Run:10_{name}" for name in names) + "\t"
+    units = "\t".join("ml\t mAU" for _ in names)
+    rows = ["\t".join(f"{i},0\t{i * 10},0" for _ in names) for i in range(5)]
+    path.write_text("\n".join(["10\t" * len(names) * 2, header, units] + rows), encoding="latin-1")
+
+
+def test_find_folder_wavelengths_joins_every_file_and_skips_bad_ones(tmp_path):
+    # The boxes of the window list the wavelengths of all files in the folder.
+    write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
+    write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
+    (tmp_path / "c.txt").write_text("not a chromatography file")
+    (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
+    assert find_folder_wavelengths(tmp_path) == ["254", "280"]
+
+
+def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
+    # A folder that does not exist (e.g. a wrong path typed by the user) gives no
+    # wavelengths instead of an error.
+    assert find_folder_wavelengths(tmp_path / "missing") == []

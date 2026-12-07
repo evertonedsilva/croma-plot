@@ -2,9 +2,35 @@
 from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
+from tkinter import ttk
 
 from plotting import read_files
+from reader import find_folder_wavelengths
 from config import PlotConfig
+
+# Option of the second wavelength box meaning "no second wavelength".
+NO_WAVELENGTH = '—'
+# Default of the first box: the first of these found in the files, else the lowest wavelength.
+PREFERRED_WAVELENGTHS = ('280', '220', '254')
+
+
+def first_default_wavelength(wavelengths):
+    """Default of the first wavelength box, e.g. '280'; NO_WAVELENGTH if there is no wavelength."""
+    for wavelength in PREFERRED_WAVELENGTHS:
+        if wavelength in wavelengths:
+            return wavelength
+    return min(wavelengths, key=int) if wavelengths else NO_WAVELENGTH
+
+
+def selected_wavelengths(first, second):
+    """Wavelengths chosen in the two boxes, without the empty option and repeats."""
+    chosen = [wavelength for wavelength in (first, second) if wavelength and wavelength != NO_WAVELENGTH]
+    return tuple(dict.fromkeys(chosen))
+
+
+def wavelength_missing(wavelengths, all_wavelengths):
+    """True when no wavelength is chosen and "All" is off: nothing to plot."""
+    return not wavelengths and not all_wavelengths
 
 
 def select_directory(path_var):
@@ -70,7 +96,7 @@ def create_interface():
     source_dir_var = StringVar(value='C:/')
     
     # Button to choose the folder
-    Button(content_frame, text="Source :", command=lambda: select_directory(source_dir_var)).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
+    Button(content_frame, text="Source :", command=lambda: (select_directory(source_dir_var), update_wavelength_boxes())).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
     # Label to show the folder path
     Entry(content_frame, textvariable=source_dir_var,width=8).grid(column=2, row=row_interface,padx = 4, pady=5, stick='we', columnspan=7)
 
@@ -120,9 +146,31 @@ def create_interface():
     #row with the plot size options---------------------------------------------------------------
     Label(content_frame, text = 'PLOT OPTIONS:').grid(column=0, row=row_interface,padx = 2, pady = 1, stick='ne')
     Label(content_frame, text=" Wavelength (nm):").grid(column=3, row=row_interface, padx=(5, 2), pady=1, stick='e')
-    # #Create gradient option button
-    wavelength= StringVar(value=280)
-    Entry(content_frame, textvariable= wavelength, width=5).grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w', columnspan=2)
+    # "All" plots every wavelength of each file and greys out the two boxes.
+    all_wavelengths = IntVar(value=0)
+    Checkbutton(content_frame, text="All", variable=all_wavelengths, command=lambda: toggle_wavelength_boxes()).grid(column=4, row=row_interface, sticky="w")
+    # Two boxes with the wavelengths of the Source folder, filled when the folder is chosen.
+    first_wavelength_box = ttk.Combobox(content_frame, values=[NO_WAVELENGTH], state='readonly', width=6)
+    first_wavelength_box.set(NO_WAVELENGTH)
+    first_wavelength_box.grid(column=5, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    second_wavelength_box = ttk.Combobox(content_frame, values=[NO_WAVELENGTH], state='readonly', width=6)
+    second_wavelength_box.set(NO_WAVELENGTH)
+    second_wavelength_box.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+
+    def toggle_wavelength_boxes():
+        state = 'disabled' if all_wavelengths.get() else 'readonly'
+        first_wavelength_box.config(state=state)
+        second_wavelength_box.config(state=state)
+
+    def update_wavelength_boxes():
+        """Fill the boxes with the wavelengths of the files in the Source folder."""
+        wavelengths = find_folder_wavelengths(source_dir_var.get())
+        # No wavelength found (e.g. empty folder): only the empty option "—".
+        first_wavelength_box.config(values=wavelengths or [NO_WAVELENGTH])
+        first_wavelength_box.set(first_default_wavelength(wavelengths))
+        # With a single wavelength, the second box only has the empty option.
+        second_wavelength_box.config(values=[NO_WAVELENGTH] + (wavelengths if len(wavelengths) > 1 else []))
+        second_wavelength_box.set(NO_WAVELENGTH)
 
     row_interface +=1
 
@@ -420,7 +468,11 @@ def create_interface():
         parameters['fig_width_cm']=float(fig_width_cm_field.get())
         parameters['fig_height_cm']=float(fig_height_cm_field.get())
 
-        parameters['wavelengths']=(wavelength.get(),)
+        parameters['wavelengths']=selected_wavelengths(first_wavelength_box.get(), second_wavelength_box.get())
+        parameters['all_wavelengths']=all_wavelengths.get()
+        if wavelength_missing(parameters['wavelengths'], parameters['all_wavelengths']):
+            messagebox.showwarning("No wavelength", "Choose a wavelength or All")
+            return
 
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()

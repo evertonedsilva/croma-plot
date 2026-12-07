@@ -1,4 +1,5 @@
 """Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
+import os
 import re
 
 import pandas as pd
@@ -73,4 +74,21 @@ def find_wavelengths(columns):
         match = re.search(r'UV ?\d+_(\d+)', column)
         if match:
             wavelengths.add(match.group(1))
+    return sorted(wavelengths, key=int)
+
+
+def find_folder_wavelengths(folder):
+    """Return the UV wavelengths of every .txt/.asc file in folder, e.g. ["254", "280"].
+
+    Files that cannot be read are skipped; a missing folder gives [].
+    """
+    if not os.path.isdir(folder):
+        return []
+    wavelengths = set()
+    for name in os.listdir(folder):
+        if name.endswith(('.txt', '.asc')):
+            try:
+                wavelengths.update(find_wavelengths(read_unicorn_file(os.path.join(folder, name)).columns))
+            except Exception:
+                pass  # Not a Unicorn file: read_files reports it when plotting.
     return sorted(wavelengths, key=int)
