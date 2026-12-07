@@ -14,6 +14,10 @@ from reader import read_unicorn_file, find_columns
 from config import PlotConfig
 
 
+def parse_selected_fractions(text):
+    """Split the fractions typed by the user, e.g. "10, 11" -> ["10", "11"]."""
+    return [name.strip() for name in text.split(',') if name.strip()]
+
 
 def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
     
@@ -276,7 +280,7 @@ def akta_ploting(cfg,caminho_arquivo, diretorio_destino ):
             #destacando algumas frações
                 #criando um novo dataframe com as fracoes do gel
             if len(gelFractions) > 0 or fraction_names_aut == 'y':
-                gelFractions = list(map(str, gelFractions))
+                gelFractions = parse_selected_fractions(gelFractions)
                 df_gel_fractions=pd.DataFrame({"select fractions":gelFractions})
 
                 fractions_X_in = fraction_data[(fraction_data[frac_X] >= xmin) & (fraction_data[frac_X] <= xmax)]
