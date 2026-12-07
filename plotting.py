@@ -80,11 +80,11 @@ class Axis:
 
 
 def tick_style(cfg):
-    return {'size': cfg.marker_size, 'fontname': cfg.fonte, 'fontweight': cfg.weight_text}
+    return {'size': cfg.tick_label_size, 'fontname': cfg.font, 'fontweight': cfg.font_weight}
 
 
 def axis_label_style(cfg):
-    return {'size': cfg.size_font, 'fontname': cfg.fonte, 'fontweight': cfg.weight_text}
+    return {'size': cfg.font_size, 'fontname': cfg.font, 'fontweight': cfg.font_weight}
 
 
 def plot_absorbance(cfg, data, volume, absorbance, labels, wavelength, x_axis, y_axis):
@@ -92,7 +92,7 @@ def plot_absorbance(cfg, data, volume, absorbance, labels, wavelength, x_axis, y
     line, = plt.plot(data[volume], data[absorbance],
                      color='r',
                      linestyle='-',
-                     linewidth=cfg.size_line,
+                     linewidth=cfg.line_width,
                      label=labels['elu'])
     plt.xlabel(f"{labels['elu']} (mL)", **axis_label_style(cfg))
     plt.ylabel(f"{labels['abs']} {wavelength}nm ({labels['abs_unit']})", **axis_label_style(cfg))
@@ -117,52 +117,52 @@ def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
 
     legend_bars = None
     if cfg.only_selected_frac_bars == 0:
-        legend_bars = plt.bar(fraction_data[volume], delta_y * cfg.percBar_high,
+        legend_bars = plt.bar(fraction_data[volume], delta_y * cfg.bar_height,
                               color='b',
                               label=labels['frac'],
-                              width=fraction_data['bar_width'] * cfg.percBar_width,
+                              width=fraction_data['bar_width'] * cfg.bar_width,
                               bottom=y_axis.min,
                               align='edge',
-                              alpha=cfg.bar_all_inten)
+                              alpha=cfg.bar_opacity)
 
     # Highlighted fractions (e.g. the ones that went to a gel) and their names.
-    if len(cfg.gelFractions) > 0 or cfg.fraction_names_aut == 'y':
-        selected = pd.DataFrame({"select fractions": parse_selected_fractions(cfg.gelFractions)})
+    if len(cfg.selected_fractions) > 0 or cfg.fraction_names_auto == 'y':
+        selected = pd.DataFrame({"select fractions": parse_selected_fractions(cfg.selected_fractions)})
         fractions_in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
 
         if not fractions_in_range.empty:
-            if cfg.fraction_names_aut == 'y':
+            if cfg.fraction_names_auto == 'y':
                 merged_fractions = fractions_in_range
             else:
                 merged_fractions = pd.merge(fractions_in_range, selected, left_on=names, right_on="select fractions", how='inner')
 
             if not merged_fractions.empty:
                 if cfg.emphasize_selected_frac_bars == 1:
-                    plt.bar(merged_fractions[volume], delta_y * cfg.percBar_high_selec_frac,
+                    plt.bar(merged_fractions[volume], delta_y * cfg.selected_bar_height,
                             color='b',
                             label=labels['frac'],
-                            width=merged_fractions['bar_width'] * cfg.percBar_width_selec_frac,
+                            width=merged_fractions['bar_width'] * cfg.selected_bar_width,
                             bottom=y_axis.min,
                             align='edge',
-                            alpha=cfg.bar_selct_inten)
+                            alpha=cfg.selected_bar_opacity)
 
                 if cfg.plot_frac_names == 1:
                     # The label size follows the bar width.
                     bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
-                    fontsize = min(cfg.label_frac_perc * bar_width_mean * 500 / delta_x, cfg.marker_size)
+                    fontsize = min(cfg.label_size_ratio * bar_width_mean * 500 / delta_x, cfg.tick_label_size)
 
-                    sumup = (delta_y / delta_x) * cfg.label_frac_bar_dist
-                    updown = fontsize * cfg.label_relative_position_perc * delta_y * 0.005
-                    label_position_fix = delta_y * cfg.percBar_high_selec_frac + sumup
+                    sumup = (delta_y / delta_x) * cfg.label_bar_distance
+                    updown = fontsize * cfg.label_height_offset * delta_y * 0.005
+                    label_position_fix = delta_y * cfg.selected_bar_height + sumup
                     label_position = label_position_fix
-                    label_center = cfg.label_perc_center * bar_width_mean / 2
+                    label_center = cfg.label_center * bar_width_mean / 2
                     # Labels alternate between two heights so neighbours don't overlap.
                     for i, (_, row) in enumerate(merged_fractions.iterrows(), start=1):
                         plt.text(row[volume] + label_center, label_position, row[names],
                                  ha='center',
                                  fontsize=fontsize,
-                                 fontname=cfg.fonte,
-                                 weight=cfg.weight_text,
+                                 fontname=cfg.font,
+                                 weight=cfg.font_weight,
                                  color='b')
                         label_position = label_position_fix + (i % 2) * updown
     return legend_bars
@@ -182,7 +182,7 @@ def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, main_axes):
     line, = plt.plot(data[volume], data[gradient],
                      color='y',
                      linestyle='-',
-                     linewidth=cfg.size_line,
+                     linewidth=cfg.line_width,
                      label=labels['grad'])
     plt.ylabel(f"{labels['grad']} (%)", **axis_label_style(cfg))
     plt.xlim([x_axis.min, x_axis.max])
@@ -213,12 +213,12 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, main_
 
     axes = main_axes.twinx()
     if shift_axis:
-        axes.spines['right'].set_position(('outward', cfg.second_y_axes_dist))
+        axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
 
     line, = plt.plot(data[volume], data[conductivity],
                      color='tab:brown',
                      linestyle='-',
-                     linewidth=cfg.size_line,
+                     linewidth=cfg.line_width,
                      label=labels['cond'])
     plt.xticks(x_axis.ticks(), **tick_style(cfg))
     plt.ylabel(f"{labels['cond']} (mS/cm)", **axis_label_style(cfg))
@@ -242,8 +242,8 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
     frac_X, frac_num = find_columns(df_data_raw.columns, "Fraction")
 
     # x axis: whole run, unless the user set the limits.
-    xmax = df_data_raw[abs_X].max() if cfg.x_max_aut == 'y' else cfg.xmax
-    xmin = df_data_raw[abs_X].min() if cfg.x_min_aut == 'y' else cfg.xmin
+    xmax = df_data_raw[abs_X].max() if cfg.x_max_auto == 'y' else cfg.xmax
+    xmin = df_data_raw[abs_X].min() if cfg.x_min_auto == 'y' else cfg.xmin
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
 
     df_data = df_data_raw[(df_data_raw[abs_X] >= xmin) & (df_data_raw[abs_X] <= xmax)]
@@ -251,9 +251,9 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
     # y axis: absorbance inside the x range plus a margin, unless the user set the limits.
     ymax = cfg.ymax
     ymin = cfg.ymin
-    if cfg.y_max_aut == 'y':
+    if cfg.y_max_auto == 'y':
         ymax = df_data[abs_Y].max() * 1.1
-    if cfg.y_min_aut == 'y':
+    if cfg.y_min_auto == 'y':
         ymin = df_data[abs_Y].min()
         ymin = ymin - (ymax - ymin) * 0.01
     if df_data[abs_Y].isna().all():
@@ -302,12 +302,12 @@ def akta_ploting(cfg, caminho_arquivo, diretorio_destino):
                                               main_axes, shift_axis=plot_grad == 1))
 
     plt.legend(handles=legend_items,
-               prop={"size": cfg.size_font_leg, 'family': cfg.fonte, 'weight': cfg.weight_text},
-               frameon=False, ncol=cfg.legcol, loc='upper left')
+               prop={"size": cfg.legend_font_size, 'family': cfg.font, 'weight': cfg.font_weight},
+               frameon=False, ncol=cfg.legend_columns, loc='upper left')
 
-    fonte_titulo = {'family': cfg.fonte_titulo, 'size': cfg.size_title,
-                    'weight': cfg.weight_title, 'fontstyle': cfg.fontstyle_title}
-    plt.title(nome_arquivo, fontdict=fonte_titulo, pad=cfg.distancia_titulo, loc='center')
+    fonte_titulo = {'family': cfg.title_font, 'size': cfg.title_size,
+                    'weight': cfg.title_weight, 'fontstyle': cfg.title_style}
+    plt.title(nome_arquivo, fontdict=fonte_titulo, pad=cfg.title_distance, loc='center')
     plt.tight_layout()
 
     if cfg.plot_pdf:

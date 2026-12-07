@@ -427,91 +427,91 @@ def create_interface():
         parametros['plot_frac']=plot_frac.get()
         parametros['plot_frac_names']=plot_frac_names.get()
 
-        parametros['second_y_axes_dist']=second_y_axes_dist.get()
+        parametros['second_y_axis_distance']=second_y_axes_dist.get()
 
         parametros['lang']=lang.get()
 
 
-        parametros['gelFractions']= fraction_names_user.get()
-        parametros['fraction_names_aut']=fraction_names_aut.get()
+        parametros['selected_fractions']= fraction_names_user.get()
+        parametros['fraction_names_auto']=fraction_names_aut.get()
         parametros['only_selected_frac_bars']=only_selected_frac_bars.get()
         parametros['emphasize_selected_frac_bars']=emphasize_selected_frac_bars.get()
 
 
         #titulo
         if title_font.get()=='y':
-            parametros['fonte_titulo']=title_font_user_field.get()
+            parametros['title_font']=title_font_user_field.get()
         else:
-            parametros['fonte_titulo']=title_font.get()
+            parametros['title_font']=title_font.get()
 
-        parametros['size_title']=size_title.get()
+        parametros['title_size']=size_title.get()
 #
         if title_bold.get():
-            parametros['weight_title']='bold'
+            parametros['title_weight']='bold'
         else:
-            parametros['weight_title']='normal'
+            parametros['title_weight']='normal'
         
         if title_italic.get():
-            parametros['fontstyle_title']='italic'
+            parametros['title_style']='italic'
         else:
-            parametros['fontstyle_title']='normal'
+            parametros['title_style']='normal'
         
-        parametros['distancia_titulo']= title_distance.get()
+        parametros['title_distance']= title_distance.get()
 
         #grafico
-        parametros['size_font']=graphic_font_size.get()
+        parametros['font_size']=graphic_font_size.get()
 
         if graphic_font.get()=='y':
-            parametros['fonte']=graphic_font_user_field.get()
+            parametros['font']=graphic_font_user_field.get()
         else:
-            parametros['fonte']=graphic_font.get()
+            parametros['font']=graphic_font.get()
 
         if graphic_bold.get():
-            parametros['weight_text']='bold'
+            parametros['font_weight']='bold'
         else:
-            parametros['weight_text']='normal'
+            parametros['font_weight']='normal'
 
         #legenda
-        parametros['legcol']=legcol.get()
+        parametros['legend_columns']=legcol.get()
         #parametros['leg_graph_dis']= legend_distance.get()
-        parametros['size_font_leg']=legend_font_size.get()
+        parametros['legend_font_size']=legend_font_size.get()
         
 
-        parametros['size_line'] = int(line_size.get())
+        parametros['line_width'] = int(line_size.get())
 
-        parametros['x_min_aut'] = x_min_aut.get()
+        parametros['x_min_auto'] = x_min_aut.get()
         parametros['xmin'] = x_min_user.get()
-        parametros['x_max_aut'] = x_max_aut.get()
+        parametros['x_max_auto'] = x_max_aut.get()
         parametros['xmax']= x_max_user.get()
 
-        parametros['y_min_aut'] = y_min_aut.get()
+        parametros['y_min_auto'] = y_min_aut.get()
         parametros['ymin']=y_min_user.get()
-        parametros['y_max_aut'] = y_max_aut.get()
+        parametros['y_max_auto'] = y_max_aut.get()
         parametros['ymax']=y_max_user.get()
 
 
         #marcadores/nomes das frações
-        parametros['marker_size'] = marker_size.get()
+        parametros['tick_label_size'] = marker_size.get()
 
-        parametros['percBar_width'] = percBar_width.get()/100
+        parametros['bar_width'] = percBar_width.get()/100
 
-        parametros['percBar_high'] = percBar_high.get()/100
+        parametros['bar_height'] = percBar_high.get()/100
 
-        parametros['percBar_width_selec_frac'] = percBar_width_selec_frac.get()/100
+        parametros['selected_bar_width'] = percBar_width_selec_frac.get()/100
 
-        parametros['percBar_high_selec_frac'] = percBar_high_selec_frac.get()/100
+        parametros['selected_bar_height'] = percBar_high_selec_frac.get()/100
 
-        parametros['label_frac_bar_dist'] = label_frac_bar_dist.get()/100
+        parametros['label_bar_distance'] = label_frac_bar_dist.get()/100
 
-        parametros['label_frac_perc'] = label_frac_perc.get()/100
+        parametros['label_size_ratio'] = label_frac_perc.get()/100
 
-        parametros['label_relative_position_perc'] = label_relative_position_perc.get()/100
+        parametros['label_height_offset'] = label_relative_position_perc.get()/100
 
-        parametros['label_perc_center'] = label_perc_center.get()/100
+        parametros['label_center'] = label_perc_center.get()/100
 
-        parametros['bar_all_inten'] = bar_all_inten.get()/100
+        parametros['bar_opacity'] = bar_all_inten.get()/100
 
-        parametros['bar_selct_inten'] = bar_selct_inten.get()/100
+        parametros['selected_bar_opacity'] = bar_selct_inten.get()/100
 
         
         failures = read_files(PlotConfig(**parametros),diretorio_fonte, diretorio_destino)
