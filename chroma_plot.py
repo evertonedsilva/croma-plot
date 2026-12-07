@@ -9,7 +9,6 @@ import re
 import os
 import math
 from tkinter import *
-from tkinter import font
 from tkinter import filedialog
 from reader import read_unicorn_file, find_columns
 from config import PlotConfig
@@ -463,9 +462,6 @@ def create_interface():
     main_window.title('Gerador de Gráficos do Akta')
     main_window.geometry("1650x700")
 
-    # Carregar a imagem do ícone
-    #main_window.iconbitmap("C:/Users/CNPEM - WYATT/Desktop/Processing/SECMALS Ploting/SEC-MALS plot/icon_everton.ico")
-    
     # Frame principal
     main_frame = Frame(main_window)
     main_frame.grid(row=0, column=0, sticky="nsew")
@@ -954,9 +950,6 @@ def create_interface():
     
     botao.grid(column=1, row=row_interface, columnspan=20)
     row_interface +=1
-
-    italic_font = font.Font(family="Helvetica", size=8, slant="italic")
-    Label(frame_conteudo, text = 'Designed & Produced by Everton Silva from CNPEM. Use for eduacation proposes only. All rights reserved', font=italic_font).grid(column=0, row=row_interface,padx = 2, pady=5, stick='e',  columnspan=18)
 
 
      # Configurar a expansão das colunas no frame_conteudo
