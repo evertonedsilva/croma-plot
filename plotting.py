@@ -289,9 +289,19 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, main_
 
 
 def akta_ploting(cfg, file_path, destination_dir):
-    """Read one exported file and save its plot (PNG and/or PDF) in destination_dir."""
+    """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
+
+    Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
+    """
     file_name = os.path.basename(file_path).split('.')[0]
     df_data_raw = read_unicorn_file(file_path)
+
+    file_warnings = []
+
+    def warn(message):
+        # Also printed, for who runs it from the terminal.
+        print(f"{file_name}: {message}")
+        file_warnings.append(message)
 
     columns = df_data_raw.columns
     requested = wavelengths_to_plot(cfg, columns)
@@ -309,7 +319,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     for wavelength in requested:
         volume, absorbance = find_columns(columns, "UV", wavelength, elution_unit=elution_unit)
         if volume is None:
-            print(f"The file {file_name} has no {wavelength} nm absorbance")
+            warn(f"{wavelength} nm missing")
         else:
             curves.append((wavelength, volume, absorbance))
 
@@ -341,7 +351,7 @@ def akta_ploting(cfg, file_path, destination_dir):
             ymin = abs_min
             ymin = ymin - (ymax - ymin) * 0.01
         if math.isnan(abs_max):
-            print((f"The file {file_name} has no absorbance values in the given range"))
+            warn("no absorbance values in the given range")
             ymin = 0
             ymax = 1
     else:
@@ -356,15 +366,15 @@ def akta_ploting(cfg, file_path, destination_dir):
     plot_cond = cfg.plot_cond
     plot_grad = cfg.plot_grad
     if frac_X is None and plot_frac == 1:
-        print(f"The file {file_name} has no fraction data")
+        warn("no fraction data")
         plot_frac = 0
 
     if cond_X is None and plot_cond == 1:
-        print(f"The file {file_name} has no conductivity data")
+        warn("no conductivity data")
         plot_cond = 0
 
     if grad_X is None and plot_grad == 1:
-        print(f"The file {file_name} has no gradient data")
+        warn("no gradient data")
         plot_grad = 0
 
     labels = LABELS.get(cfg.lang, LABELS['en'])
@@ -383,7 +393,7 @@ def akta_ploting(cfg, file_path, destination_dir):
         line = plot_gradient(cfg, df_data_raw, grad_X, grad_Y, labels, x_axis, main_axes)
         if line is None:
             plot_grad = 0
-            print((f"The gradient data of file {file_name} never leaves 0 %"))
+            warn("gradient never leaves 0 %")
         else:
             legend_items.append(line)
 
@@ -409,24 +419,25 @@ def akta_ploting(cfg, file_path, destination_dir):
         plt.savefig(file_path, format='png', bbox_inches='tight', dpi=cfg.plot_resolution)
 
     plt.close()
+    return file_warnings
 
 
 def  read_files(cfg,source_dir, destination_dir):
     #options-------------------------------------------------------------------------
-   
-    
     # Get the list of files in the folder
     file_list = os.listdir(source_dir)
     # Loop over the list of files and apply the function to each file
-    # Returns a list of (file name, error message) for the files that failed.
+    # Returns two lists: (file name, error message) for the files that failed and
+    # (file name, warning) for the files plotted with a warning.
     failures = []
+    warnings = []
     for file_name in file_list:
         if file_name.endswith(('.txt', '.asc')):
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:
-                akta_ploting(cfg,file_path, destination_dir)
+                warnings += [(file_name, warning) for warning in akta_ploting(cfg, file_path, destination_dir)]
             except Exception as error:
                 failures.append((file_name, str(error)))
-    return failures
+    return failures, warnings
 

@@ -68,7 +68,7 @@ def test_read_files_plots_file_without_gradient(tmp_path):
     ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
     (source / "no_gradient.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures = read_files(PlotConfig(plot_pdf=0, plot_grad=1), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0, plot_grad=1), source, destination)
 
     assert failures == []
     assert (destination / "no_gradient.png").exists()
@@ -87,7 +87,7 @@ def test_read_files_plots_file_with_only_absorbance(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_uv.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures = read_files(PlotConfig(plot_pdf=0), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0), source, destination)
 
     assert failures == []
     assert (destination / "only_uv.png").exists()
@@ -103,7 +103,7 @@ def test_read_files_skips_bad_file_and_reports_it(tmp_path):
     (source / "a_bad.txt").write_text("not a chromatography file")
     shutil.copy("examples/Desalting HiPrep.txt", source / "b_good.txt")
 
-    failures = read_files(PlotConfig(plot_pdf=0), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0), source, destination)
 
     assert (destination / "b_good.png").exists()
     assert [name for name, _ in failures] == ["a_bad.txt"]
@@ -124,7 +124,7 @@ def test_read_files_uses_the_first_chosen_wavelength(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_254.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures = read_files(PlotConfig(plot_pdf=0, wavelengths=('254',)), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('254',)), source, destination)
 
     assert failures == []
     assert (destination / "only_254.png").exists()
@@ -192,10 +192,42 @@ def test_read_files_skips_only_the_missing_wavelength(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_280.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures = read_files(PlotConfig(plot_pdf=0, wavelengths=('260', '280')), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('260', '280')), source, destination)
 
     assert failures == []
     assert (destination / "only_280.png").exists()
+
+
+def test_akta_ploting_returns_the_missing_wavelength_as_a_warning(tmp_path):
+    # The warnings are shown on screen at the end, not only in the terminal:
+    # 260 is chosen but the file has only 280, so akta_ploting returns that warning.
+    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
+
+    assert akta_ploting(cfg, path, tmp_path) == ["260 nm missing"]
+
+
+def test_akta_ploting_returns_a_warning_for_each_missing_curve(tmp_path):
+    # Fractions, conductivity and gradient are chosen (the default) but the file has only absorbance.
+    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+
+    assert akta_ploting(PlotConfig(plot_pdf=0), path, tmp_path) == [
+        "no fraction data", "no conductivity data", "no gradient data"]
+
+
+def test_read_files_returns_the_warnings_of_each_file(tmp_path):
+    # read_files collects the warnings of every file, with the file name, for the window at the end.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    write_asc(source, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
+
+    failures, warnings = read_files(cfg, source, destination)
+
+    assert failures == []
+    assert warnings == [("only_280.asc", "260 nm missing")]
 
 
 def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
@@ -206,7 +238,7 @@ def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
     destination.mkdir()
     shutil.copy("examples/Superdex 200.asc", source)
 
-    failures = read_files(PlotConfig(plot_pdf=0, wavelengths=('280', '254')), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('280', '254')), source, destination)
 
     assert failures == []
     assert (destination / "Superdex 200.png").exists()
@@ -282,7 +314,7 @@ def test_file_without_any_absorbance_is_still_reported(tmp_path):
     ] + [f"{i},0\t15,{i}" for i in range(10)]
     (source / "only_cond.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures = read_files(PlotConfig(plot_pdf=0), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0), source, destination)
 
     assert [name for name, _ in failures] == ["only_cond.asc"]
 

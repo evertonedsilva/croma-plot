@@ -36,3 +36,22 @@ def test_wavelength_missing_only_without_wavelength_and_without_all():
     assert wavelength_missing((), 0)
     assert not wavelength_missing((), 1)
     assert not wavelength_missing(('280',), 0)
+
+
+def test_report_text_lists_files_not_plotted_then_warnings():
+    # The window at the end shows the errors first, then the warnings, one line each.
+    failures = [("broken.txt", "no absorbance data")]
+    warnings = [("Superdex 200.asc", "280 nm missing"), ("HiTrap.txt", "no conductivity data")]
+    assert chroma_plot_gui.report_text(failures, warnings) == (
+        "Not plotted\n"
+        "  broken.txt: no absorbance data\n"
+        "\n"
+        "Warnings\n"
+        "  Superdex 200.asc: 280 nm missing\n"
+        "  HiTrap.txt: no conductivity data")
+
+
+def test_report_text_leaves_out_empty_parts():
+    # Only warnings: no "Not plotted" title; nothing at all: empty text (no window is opened).
+    assert chroma_plot_gui.report_text([], [("a.txt", "no gradient data")]) == "Warnings\n  a.txt: no gradient data"
+    assert chroma_plot_gui.report_text([], []) == ""

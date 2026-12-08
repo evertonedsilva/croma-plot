@@ -2,6 +2,7 @@
 from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
+from tkinter import scrolledtext
 from tkinter import ttk
 
 from plotting import read_files
@@ -31,6 +32,29 @@ def selected_wavelengths(first, second):
 def wavelength_missing(wavelengths, all_wavelengths):
     """True when no wavelength is chosen and "All" is off: nothing to plot."""
     return not wavelengths and not all_wavelengths
+
+
+def report_text(failures, warnings):
+    """Text of the window shown after plotting: files not plotted, then warnings, one line each.
+
+    failures and warnings are lists of (file name, message). Empty parts are left out.
+    """
+    parts = []
+    for title, items in (("Not plotted", failures), ("Warnings", warnings)):
+        if items:
+            parts.append("\n".join([title] + [f"  {name}: {message}" for name, message in items]))
+    return "\n\n".join(parts)
+
+
+def show_report(text):
+    """Window with a scroll bar showing the report; it stays open until closed."""
+    window = Toplevel()
+    window.title("Plot report")
+    box = scrolledtext.ScrolledText(window, width=70, height=20)
+    box.insert(END, text)
+    box.config(state=DISABLED)  # read-only
+    box.pack(fill=BOTH, expand=True, padx=5, pady=5)
+    Button(window, text="OK", command=window.destroy).pack(pady=5)
 
 
 def select_directory(path_var):
@@ -568,10 +592,10 @@ def create_interface():
         parameters['selected_bar_opacity'] = bar_selct_inten.get()/100
 
         
-        failures = read_files(PlotConfig(**parameters),source_dir, destination_dir)
-        if failures:
-            message = "\n".join(f"{name}: {error}" for name, error in failures)
-            messagebox.showwarning("Files not plotted", message)
+        failures, warnings = read_files(PlotConfig(**parameters),source_dir, destination_dir)
+        text = report_text(failures, warnings)
+        if text:
+            show_report(text)
 
     # Run button
     plot_button = Button(content_frame, text="PLOT", command=get_parameters)
