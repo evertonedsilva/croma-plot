@@ -4,7 +4,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, plot_gradient, axis_step, fraction_bar_widths,
+from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, plot_gradient, plot_conductivity,
+                      axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label)
 from config import PlotConfig
@@ -19,13 +20,12 @@ def test_axis_ticks_are_multiples_of_the_step():
     assert list(Axis(-1.2, 35, 10).ticks()) == [0, 10, 20, 30]
 
 
-def test_plot_gradient_skips_gradient_that_never_leaves_zero():
-    data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 0.0, 0.0]})
-    plt.figure()
-    line = plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)",
-                         LABELS["en"], Axis(0, 2, 1), plt.gca())
-    plt.close()
-    assert line is None
+def test_gradient_leaves_zero_only_when_it_goes_above_zero():
+    # A gradient that stays at 0 % is not plotted.
+    from plotting import gradient_leaves_zero
+    data = pd.DataFrame({"flat (%)": [0.0, 0.0, 0.0], "rising (%)": [0.0, 50.0, 100.0]})
+    assert not gradient_leaves_zero(data, "flat (%)")
+    assert gradient_leaves_zero(data, "rising (%)")
 
 
 def test_axis_step_picks_nearest_step():
@@ -158,7 +158,7 @@ def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3], "b (ml)": [0, 1, 2], "b (mAU)": [3, 2, 1]})
     curves = [('280', "a (ml)", "a (mAU)"), ('260', "b (ml)", "b (mAU)")]
     plt.figure()
-    lines = plot_absorbance(PlotConfig(), data, curves, LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1))
+    lines = plot_absorbance(PlotConfig(), data, curves, LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1), plt.gca())
     plt.close()
     assert [line.get_color() for line in lines] == ABS_COLORS[:2]
     assert [line.get_label() for line in lines] == ["280 nm", "260 nm"]
@@ -167,7 +167,8 @@ def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
 def test_plot_absorbance_with_one_curve_keeps_elution_legend():
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
     plt.figure()
-    lines = plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1))
+    lines = plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1),
+                            plt.gca())
     plt.close()
     assert [line.get_label() for line in lines] == ["Elution"]
 
@@ -357,3 +358,85 @@ def test_curve_in_another_unit_is_skipped(tmp_path, monkeypatch):
 
     assert len(figure.axes) == 1  # no conductivity axis
     assert figure.axes[0].get_xlabel() == "Elution (mL)"
+
+
+def test_axis_order_with_every_curve_keeps_absorbance_left():
+    # Absorbance on the left axis (Y1), then gradient (Y2) and conductivity (Y3), as before.
+    from plotting import axis_order
+    assert axis_order({'abs', 'cond', 'grad'}) == ['abs', 'grad', 'cond']
+
+
+def test_axis_order_without_absorbance_moves_conductivity_to_the_left():
+    # Y1 takes the absorbance, else the conductivity, else the gradient.
+    from plotting import axis_order
+    assert axis_order({'cond', 'grad'}) == ['cond', 'grad']
+    assert axis_order({'grad'}) == ['grad']
+
+
+def test_axis_order_fills_the_right_axes_with_what_is_left():
+    # After Y1, the gradient comes before the conductivity.
+    from plotting import axis_order
+    assert axis_order({'abs', 'cond'}) == ['abs', 'cond']
+    assert axis_order({'abs', 'grad'}) == ['abs', 'grad']
+
+
+def test_axis_order_without_curves_is_empty():
+    # E.g. a file with only fractions: no curve gets an axis.
+    from plotting import axis_order
+    assert axis_order(set()) == []
+
+
+def two_axes():
+    """Figure with two axes; the first one is the current axes (plt.gca())."""
+    figure, (first, second) = plt.subplots(1, 2)
+    plt.sca(first)
+    return figure, first, second
+
+
+def test_plot_absorbance_draws_on_the_given_axes():
+    # The curve goes to the axes received, not to the current one: needed to put it on any y axis.
+    data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
+    figure, current, given = two_axes()
+    plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1), given)
+    plt.close(figure)
+    assert current.get_lines() == []
+    assert len(given.get_lines()) == 1
+    assert given.get_ylabel() == "Absorbance 280nm (mAU)"
+
+
+def test_plot_gradient_draws_on_the_given_axes():
+    data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 50.0, 100.0]})
+    figure, current, given = two_axes()
+    plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)", LABELS['en'], Axis(0, 2, 1), given)
+    plt.close(figure)
+    assert current.get_lines() == []
+    assert len(given.get_lines()) == 1
+    assert given.get_ylabel() == "Gradient (%)"
+
+
+def test_plot_conductivity_draws_on_the_given_axes():
+    data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
+    figure, current, given = two_axes()
+    plot_conductivity(PlotConfig(), data, "Cond (ml)", "Cond (mS/cm)", LABELS['en'], Axis(0, 2, 1), given)
+    plt.close(figure)
+    assert current.get_lines() == []
+    assert len(given.get_lines()) == 1
+    assert given.get_ylabel() == "Conductivity (mS/cm)"
+
+
+def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, monkeypatch):
+    # The flat gradient is skipped before its axis is made: no empty axis on the right.
+    lines = [
+        "10\t\t10\t",
+        "Run:10_UV1_280nm\t\tRun:10_Conc\t",
+        "ml\t mAU\tml\t %",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t0,0" for i in range(10)]
+    path = tmp_path / "flat_gradient.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes) == 1
+    assert akta_ploting(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
