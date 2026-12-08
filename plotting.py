@@ -157,8 +157,24 @@ def axis_order(available):
     return [first] + [curve for curve in ('grad', 'cond') if curve in available and curve != first]
 
 
-def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, requested=(), elution_unit='ml'):
-    """Draw one line per absorbance curve on axes, with the x axis. Returns the lines, for the legend.
+def absorbance_axis(abs_min, abs_max):
+    """Automatic y axis of the absorbance: 10 % above the highest value, 1 % of the range below."""
+    ymax = abs_max * 1.1
+    ymin = abs_min - (ymax - abs_min) * 0.01
+    return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
+
+
+def manual_y_limits(cfg, axis):
+    """The y axis with the limits typed by the user, where they are not automatic."""
+    ymin = axis.min if cfg.y_min_auto == 'y' else cfg.ymin
+    ymax = axis.max if cfg.y_max_auto == 'y' else cfg.ymax
+    if (ymin, ymax) == (axis.min, axis.max):
+        return axis
+    return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
+
+
+def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, requested=()):
+    """Draw one line per absorbance curve on axes. Returns the lines, for the legend.
 
     curves is a list of (wavelength, volume column, absorbance column); requested are
     the chosen wavelengths, shown in the y label when none of them was found.
@@ -173,7 +189,6 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
                           # One curve keeps "Elution"; more curves show their wavelength.
                           label=labels['elu'] if len(curves) == 1 else f"{wavelength} nm")
         lines.append(line)
-    axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
     axes.set_ylabel(absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves], requested),
                     **axis_label_style(cfg))
     axes.set_xlim([x_axis.min, x_axis.max])
@@ -255,7 +270,11 @@ def gradient_leaves_zero(data_raw, gradient):
     return data_raw[gradient].max() > 0
 
 
-def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, axes):
+# Automatic y axis of the gradient: 0 to 100 %, with a small margin.
+GRADIENT_AXIS = Axis(-1, 101, 10)
+
+
+def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, y_axis, axes):
     """Draw the gradient (% B) on axes. Returns the line, for the legend."""
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
     line, = axes.plot(data[volume], data[gradient],
@@ -265,13 +284,13 @@ def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, axes):
                       label=labels['grad'])
     axes.set_ylabel(f"{labels['grad']} (%)", **axis_label_style(cfg))
     axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([-1, 101])
-    set_ticks(axes, x_axis.ticks(), np.arange(0, 101, 10), cfg)
+    axes.set_ylim([y_axis.min, y_axis.max])
+    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
     return line
 
 
-def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, axes):
-    """Draw the conductivity on axes. Returns the line, for the legend."""
+def conductivity_axis(data_raw, volume, conductivity, x_axis):
+    """Automatic y axis of the conductivity: its values inside the x range, with margins."""
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
     cond_max = data[conductivity].max()
     cond_min = data[conductivity].min()
@@ -284,18 +303,56 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, axes)
     delta = cond_max - cond_min
     cond_max = cond_max + delta * 0.4
     cond_min = round_axis_min(round(cond_min - delta * 0.02, 1))
-    cond_axis = Axis(cond_min, cond_max, axis_step(cond_min, cond_max, 7))
+    return Axis(cond_min, cond_max, axis_step(cond_min, cond_max, 7))
 
+
+def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axis, axes):
+    """Draw the conductivity on axes. Returns the line, for the legend."""
+    data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
     line, = axes.plot(data[volume], data[conductivity],
                       color='tab:brown',
                       linestyle='-',
                       linewidth=cfg.line_width,
                       label=labels['cond'])
     axes.set_ylabel(f"{labels['cond']} (mS/cm)", **axis_label_style(cfg))
-    set_ticks(axes, x_axis.ticks(), cond_axis.ticks(), cfg)
+    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
     axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([cond_axis.min, cond_axis.max])
+    axes.set_ylim([y_axis.min, y_axis.max])
     return line
+
+
+@dataclass
+class FileData:
+    """What was read and found in one file: the table, the columns of each curve and the x axis."""
+    data: pd.DataFrame
+    curves: list  # absorbance curves found: (wavelength, volume column, absorbance column)
+    cond: tuple  # (volume column, conductivity column)
+    grad: tuple  # (volume column, gradient column)
+    x_axis: Axis
+
+
+def automatic_axis(file, curve):
+    """Automatic y axis of the absorbance ('abs'), the conductivity ('cond') or the gradient ('grad').
+
+    None when the absorbance has no value inside the x range.
+    """
+    if curve == 'abs':
+        abs_min, abs_max = absorbance_range(file.data, file.curves, file.x_axis.min, file.x_axis.max)
+        if math.isnan(abs_max):
+            return None
+        return absorbance_axis(abs_min, abs_max)
+    if curve == 'cond':
+        return conductivity_axis(file.data, *file.cond, file.x_axis)
+    return GRADIENT_AXIS
+
+
+def draw(cfg, file, labels, curve, axes, y_axis):
+    """Draw one kind of curve ('abs', 'cond' or 'grad') on axes. Returns its lines, for the legend."""
+    if curve == 'abs':
+        return plot_absorbance(cfg, file.data, file.curves, labels, file.x_axis, y_axis, axes)
+    if curve == 'cond':
+        return [plot_conductivity(cfg, file.data, *file.cond, labels, file.x_axis, y_axis, axes)]
+    return [plot_gradient(cfg, file.data, *file.grad, labels, file.x_axis, y_axis, axes)]
 
 
 def akta_ploting(cfg, file_path, destination_dir):
@@ -333,44 +390,9 @@ def akta_ploting(cfg, file_path, destination_dir):
         else:
             curves.append((wavelength, volume, absorbance))
 
-    # None of the chosen wavelengths is in the file: the x axis comes from the
-    # absorbance curves the file has, and the absorbance axis stays empty.
-    x_curves = curves or [(wavelength, *find_columns(columns, "UV", wavelength, elution_unit=elution_unit))
-                          for wavelength in find_wavelengths(columns)]
-    if not x_curves:
-        raise ValueError(f"no absorbance data in {file_name}")
-
     cond_X, cond_Y = find_columns(columns, "Cond", elution_unit=elution_unit)
     grad_X, grad_Y = find_columns(columns, "Conc", elution_unit=elution_unit)
     frac_X, frac_num = find_columns(columns, "Fraction", elution_unit=elution_unit)
-
-    # x axis: whole run, unless the user set the limits.
-    volumes = [volume for _, volume, _ in x_curves]
-    xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
-    xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
-    x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
-
-    # y axis: absorbance of all curves inside the x range plus a margin, unless the user set the limits.
-    ymax = cfg.ymax
-    ymin = cfg.ymin
-    if curves:
-        abs_min, abs_max = absorbance_range(df_data_raw, curves, xmin, xmax)
-        if cfg.y_max_auto == 'y':
-            ymax = abs_max * 1.1
-        if cfg.y_min_auto == 'y':
-            ymin = abs_min
-            ymin = ymin - (ymax - ymin) * 0.01
-        if math.isnan(abs_max):
-            warn("no absorbance values in the given range")
-            ymin = 0
-            ymax = 1
-    else:
-        # Empty absorbance axis: 0 to 1, unless the user set the limits.
-        if cfg.y_max_auto == 'y':
-            ymax = 1
-        if cfg.y_min_auto == 'y':
-            ymin = 0
-    y_axis = Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 
     plot_frac = cfg.plot_frac
     plot_cond = cfg.plot_cond
@@ -390,28 +412,48 @@ def akta_ploting(cfg, file_path, destination_dir):
         warn("gradient never leaves 0 %")
         plot_grad = 0
 
+    # Curve of each y axis: Y1 (left), then Y2 and Y3 (right). None of the chosen curves
+    # is in the file: nothing to plot.
+    available = {curve for curve, plotted in (('abs', curves), ('cond', plot_cond == 1), ('grad', plot_grad == 1))
+                 if plotted}
+    order = axis_order(available)
+    if not order:
+        raise ValueError(f"no absorbance data in {file_name}")
+
+    # x axis: whole run of the curve(s) on Y1, unless the user set the limits.
+    volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [cond_X], 'grad': [grad_X]}[order[0]]
+    xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
+    xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
+    x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
+    file = FileData(df_data_raw, curves, (cond_X, cond_Y), (grad_X, grad_Y), x_axis)
+
+    # Y1: the limits typed by the user apply to the curve on it.
+    y1_automatic = automatic_axis(file, order[0])
+    if y1_automatic is None:
+        warn("no absorbance values in the given range")
+        y1_automatic = Axis(0, 1, axis_step(0, 1, 7))
+    y1_axis = manual_y_limits(cfg, y1_automatic)
+
     labels = LABELS.get(cfg.lang, LABELS['en'])
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
+    main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
 
-    legend_items = plot_absorbance(cfg, df_data_raw, curves, labels, x_axis, y_axis, main_axes,
-                                   requested, elution_unit)
+    legend_items = draw(cfg, file, labels, order[0], main_axes, y1_axis)
 
+    # Before the right axes are made: the bars are drawn on the current axes, Y1.
     if plot_frac == 1:
-        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y_axis)
+        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y1_axis)
         if bars is not None:
             legend_items.append(bars)
 
-    if plot_grad == 1:
-        legend_items.append(plot_gradient(cfg, df_data_raw, grad_X, grad_Y, labels, x_axis, main_axes.twinx()))
-
-    if plot_cond == 1:
-        cond_axes = main_axes.twinx()
-        # With the gradient axis on the right, the conductivity axis goes further right.
-        if plot_grad == 1:
-            cond_axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
-        legend_items.append(plot_conductivity(cfg, df_data_raw, cond_X, cond_Y, labels, x_axis, cond_axes))
+    for position, curve in enumerate(order[1:], start=2):
+        axes = main_axes.twinx()
+        # Y3 goes further right, so it doesn't overlap Y2.
+        if position == 3:
+            axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
+        legend_items += draw(cfg, file, labels, curve, axes, automatic_axis(file, curve))
 
     plt.legend(handles=legend_items,
                prop={"size": cfg.legend_font_size, 'family': cfg.font, 'weight': cfg.font_weight},

@@ -273,22 +273,69 @@ def plot_and_keep_figure(monkeypatch, cfg, path, destination):
     return figure
 
 
-def test_none_of_the_chosen_wavelengths_plots_empty_absorbance_axis(tmp_path, monkeypatch):
-    # The file has 254 nm but 280/260 nm were chosen: the plot is still made, with an
-    # empty absorbance axis from 0 to 1, the error in its label, and the conductivity.
-    path = write_254_and_cond_file(tmp_path)
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '260'))
+def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, monkeypatch):
+    # The file has 254 nm but 280 nm was chosen: the 254 nm curve is not used, the
+    # conductivity takes the left axis (Y1) and the x axis comes from it (0 to 18 ml).
+    lines = [
+        "10\t\t10\t",
+        "Run:10_UV2_254nm\t\tRun:10_Cond\t",
+        "ml\t mAU\tml\t mS/cm",
+    ] + [f"{i},0\t{i * 10},0\t{i * 2},0\t15,{i}" for i in range(10)]
+    path = tmp_path / "254_and_cond.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_grad=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
-    main_axes = figure.axes[0]
     plt.close(figure)
 
-    assert main_axes.get_lines() == []
-    assert main_axes.get_ylim() == (0, 1)
-    assert main_axes.get_ylabel() == "No 280/260nm found"
-    assert main_axes.get_xlim() == (0, 9)  # x axis taken from the 254 nm curve
-    assert len(figure.axes) == 2  # conductivity axis
-    assert (tmp_path / "only_254.png").exists()
+    assert len(figure.axes) == 1
+    assert figure.axes[0].get_ylabel() == "Conductivity (mS/cm)"
+    assert len(figure.axes[0].get_lines()) == 1
+    assert figure.axes[0].get_xlim() == (0, 18)
+    assert (tmp_path / "254_and_cond.png").exists()
+    assert akta_ploting(cfg, path, tmp_path) == ["280 nm missing"]
+
+
+def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "254_and_grad.asc", [("UV2_254nm", "ml", "mAU"), ("Conc", "ml", "%")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes) == 1
+    assert figure.axes[0].get_ylabel() == "Gradient (%)"
+
+
+def test_without_absorbance_conductivity_on_y1_and_gradient_on_y2(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "cond_and_grad.asc",
+                     [("UV2_254nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert [axes.get_ylabel() for axes in figure.axes] == ["Conductivity (mS/cm)", "Gradient (%)"]
+
+
+def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path, monkeypatch):
+    # The bars take their height from the curve on Y1, here the conductivity.
+    lines = [
+        "10\t\t10\t",
+        "Run:10_Cond\t\tRun:10_Fraction\t",
+        "ml\t mS/cm\tml\t Fraction",
+    ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "cond_and_frac.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1 = figure.axes[0]
+    assert y1.get_ylabel() == "Conductivity (mS/cm)"
+    assert len(y1.patches) > 0
+    assert all(bar.get_y() == y1.get_ylim()[0] for bar in y1.patches)
 
 
 def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypatch):
@@ -302,22 +349,86 @@ def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypa
     assert main_axes.get_ylim() == (-5, 50)
 
 
-def test_file_without_any_absorbance_is_still_reported(tmp_path):
-    # No absorbance curve at all: the file is skipped and listed, as before.
+def test_absorbance_axis_adds_a_margin_above_and_below():
+    # 10 % above the highest value; below, 1 % of the axis range.
+    from plotting import absorbance_axis
+    axis = absorbance_axis(0, 100)
+    assert axis.max == pytest.approx(110)
+    assert axis.min == pytest.approx(-1.1)
+
+
+def test_manual_y_limits_apply_to_the_absorbance_on_y1(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylim() == (-5, 50)
+
+
+def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, monkeypatch):
+    # Absorbance from 0 to 90: the automatic axis goes to 99, so its bottom margin is
+    # 1 % of 99 (-0.99), even when the user typed another Y max.
+    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, y_max_auto='n', ymax=50)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylim() == pytest.approx((-0.99, 50))
+
+
+def file_data(data, curves=(), cond=(None, None), grad=(None, None), x_axis=Axis(0, 2, 1)):
+    """FileData of a small test table."""
+    from plotting import FileData
+    return FileData(data=data, curves=list(curves), cond=cond, grad=grad, x_axis=x_axis)
+
+
+def test_automatic_axis_of_the_absorbance_fits_its_values():
+    # Absorbance up to 90 inside the x range: the axis goes to 99 (10 % above).
+    from plotting import automatic_axis
+    data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [0, 45, 90]})
+    file = file_data(data, curves=[('280', "a (ml)", "a (mAU)")])
+    assert automatic_axis(file, 'abs').max == pytest.approx(99)
+
+
+def test_automatic_axis_of_the_absorbance_without_values_in_the_x_range_is_none():
+    # The caller warns and uses 0 to 1.
+    from plotting import automatic_axis
+    data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [0, 45, 90]})
+    file = file_data(data, curves=[('280', "a (ml)", "a (mAU)")], x_axis=Axis(5, 9, 1))
+    assert automatic_axis(file, 'abs') is None
+
+
+def test_automatic_axis_of_the_gradient_is_0_to_100_percent():
+    from plotting import automatic_axis, GRADIENT_AXIS
+    assert automatic_axis(file_data(pd.DataFrame()), 'grad') == GRADIENT_AXIS
+
+
+def test_draw_puts_the_chosen_curve_on_the_given_axes():
+    from plotting import draw
+    data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
+    file = file_data(data, cond=("Cond (ml)", "Cond (mS/cm)"))
+    figure, current, given = two_axes()
+    draw(PlotConfig(), file, LABELS['en'], 'cond', given, Axis(0, 40, 10))
+    plt.close(figure)
+    assert current.get_lines() == []
+    assert given.get_ylabel() == "Conductivity (mS/cm)"
+
+
+def test_file_with_none_of_the_chosen_curves_is_not_plotted(tmp_path):
+    # The file has only 220 nm and 280 nm was chosen: nothing to plot, the file is listed.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
     source.mkdir()
     destination.mkdir()
-    lines = [
-        "10\t",
-        "Run:10_Cond\t",
-        "ml\t mS/cm",
-    ] + [f"{i},0\t15,{i}" for i in range(10)]
-    (source / "only_cond.asc").write_text("\n".join(lines), encoding="latin-1")
+    write_asc(source, "only_220.asc", [("UV1_220nm", "ml", "mAU")])
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0), source, destination)
+    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('280',)), source, destination)
 
-    assert [name for name, _ in failures] == ["only_cond.asc"]
+    assert [name for name, _ in failures] == ["only_220.asc"]
+    assert not (destination / "only_220.png").exists()
 
 
 def test_elution_axis_label_uses_the_file_unit_written_as_ml_uppercase():
@@ -407,7 +518,7 @@ def test_plot_absorbance_draws_on_the_given_axes():
 def test_plot_gradient_draws_on_the_given_axes():
     data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 50.0, 100.0]})
     figure, current, given = two_axes()
-    plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)", LABELS['en'], Axis(0, 2, 1), given)
+    plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)", LABELS['en'], Axis(0, 2, 1), Axis(-1, 101, 10), given)
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -417,7 +528,7 @@ def test_plot_gradient_draws_on_the_given_axes():
 def test_plot_conductivity_draws_on_the_given_axes():
     data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
     figure, current, given = two_axes()
-    plot_conductivity(PlotConfig(), data, "Cond (ml)", "Cond (mS/cm)", LABELS['en'], Axis(0, 2, 1), given)
+    plot_conductivity(PlotConfig(), data, "Cond (ml)", "Cond (mS/cm)", LABELS['en'], Axis(0, 2, 1), Axis(0, 40, 10), given)
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
