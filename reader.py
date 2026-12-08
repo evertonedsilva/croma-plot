@@ -5,8 +5,10 @@ import re
 import pandas as pd
 
 
-def read_unicorn_file(file_path):
+def read_unicorn_file(file_path, nrows=None):
     """Read a Unicorn file and return a DataFrame with single-level columns.
+
+    nrows: number of data rows to read; None reads all, 0 only the header (column names).
 
     The file has two header lines (curve name and unit). Each curve takes two
     columns: the x axis (ml) and the value. The columns become, for example,
@@ -18,7 +20,7 @@ def read_unicorn_file(file_path):
     with open(file_path, 'rb') as file:
         encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(file_path, header=[1, 2], encoding=encoding, skipinitialspace=True)
+    df = pd.read_table(file_path, header=[1, 2], encoding=encoding, skipinitialspace=True, nrows=nrows)
     # Some exports end every line with a tab, which adds an empty column with no unit
     # ("Unnamed"). Drop it; only columns that are also empty, so no data is lost.
     trailing_columns = [col for col in df.columns if 'Unnamed' in col[1] and df[col].isna().all()]
@@ -140,7 +142,9 @@ def find_folder_wavelengths(folder):
     for name in os.listdir(folder):
         if name.endswith(('.txt', '.asc')):
             try:
-                wavelengths.update(find_wavelengths(read_unicorn_file(os.path.join(folder, name)).columns))
+                # Only the header: reading whole files could freeze the window.
+                columns = read_unicorn_file(os.path.join(folder, name), nrows=0).columns
+                wavelengths.update(find_wavelengths(columns))
             except Exception:
                 pass  # Not a Unicorn file: read_files reports it when plotting.
     return sorted(wavelengths, key=int)

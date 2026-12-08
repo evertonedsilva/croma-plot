@@ -113,6 +113,26 @@ def test_find_folder_wavelengths_joins_every_file_and_skips_bad_ones(tmp_path):
     assert find_folder_wavelengths(tmp_path) == ["254", "280"]
 
 
+@pytest.mark.parametrize("path", EXAMPLE_FILES)
+def test_reading_only_the_header_gives_the_same_column_names(path):
+    # nrows=0 reads only the header (fast, used when listing the wavelengths of a folder):
+    # the column names must be the same as when the whole file is read, with no data.
+    header_only = read_unicorn_file(path, nrows=0)
+    assert list(header_only.columns) == list(read_unicorn_file(path).columns)
+    assert len(header_only) == 0
+
+
+def test_find_folder_wavelengths_reads_only_the_header(tmp_path, monkeypatch):
+    # Reading whole files could freeze the window when the Source folder is chosen.
+    write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
+    calls = []
+    original = reader.read_unicorn_file
+    monkeypatch.setattr(reader, "read_unicorn_file",
+                        lambda path, **kwargs: calls.append(kwargs) or original(path, **kwargs))
+    assert find_folder_wavelengths(tmp_path) == ["280"]
+    assert calls == [{"nrows": 0}]
+
+
 def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
