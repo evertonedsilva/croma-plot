@@ -98,7 +98,8 @@ def create_interface():
     # Button to choose the folder
     Button(content_frame, text="Source :", command=lambda: (select_directory(source_dir_var), update_wavelength_boxes())).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
     # Label to show the folder path
-    Entry(content_frame, textvariable=source_dir_var,width=8).grid(column=2, row=row_interface,padx = 4, pady=5, stick='we', columnspan=7)
+    # Read-only: the path changes only through the Source button, which also updates the wavelength boxes.
+    Entry(content_frame, textvariable=source_dir_var, width=8, state='readonly').grid(column=2, row=row_interface,padx = 4, pady=5, stick='we', columnspan=7)
 
     row_interface += 1
 
@@ -107,7 +108,8 @@ def create_interface():
     Button(content_frame, text="Destination :", command=lambda: select_directory(destination_dir_var)).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
 
     # Label to show the folder path
-    Entry(content_frame, textvariable=destination_dir_var,width=8).grid(column=2, row=row_interface,padx = 4, pady=5, stick='we', columnspan=7)
+    # Read-only, like Source: the path changes only through the Destination button.
+    Entry(content_frame, textvariable=destination_dir_var, width=8, state='readonly').grid(column=2, row=row_interface,padx = 4, pady=5, stick='we', columnspan=7)
 
     Label(content_frame, text = 'Output format:').grid(column=10, row=row_interface,padx = 2, pady=1, stick='e')
 
