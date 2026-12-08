@@ -75,7 +75,7 @@ def round_axis_min(value):
     return math.floor(value)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Axis:
     """Limits of a plot axis and the distance between its tick marks."""
     min: float
@@ -171,6 +171,52 @@ def manual_y_limits(cfg, axis):
     if (ymin, ymax) == (axis.min, axis.max):
         return axis
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
+
+
+def conductivity_axis(data_raw, volume, conductivity, x_axis):
+    """Automatic y axis of the conductivity: its values inside the x range, with margins."""
+    data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
+    cond_max = data[conductivity].max()
+    cond_min = data[conductivity].min()
+    # No conductivity inside the x range: use the limits of the whole run.
+    if math.isnan(cond_max):
+        cond_max = data_raw[conductivity].max()
+    if math.isnan(cond_min):
+        cond_min = data_raw[conductivity].min()
+
+    delta = cond_max - cond_min
+    cond_max = cond_max + delta * 0.4
+    cond_min = round_axis_min(round(cond_min - delta * 0.02, 1))
+    return Axis(cond_min, cond_max, axis_step(cond_min, cond_max, 7))
+
+
+# Automatic y axis of the gradient: 0 to 100 %, with a small margin.
+GRADIENT_AXIS = Axis(-1, 101, 10)
+
+
+@dataclass
+class FileData:
+    """What was read and found in one file: the table, the columns of each curve and the x axis."""
+    data: pd.DataFrame
+    curves: list  # absorbance curves found: (wavelength, volume column, absorbance column)
+    cond: tuple  # (volume column, conductivity column)
+    grad: tuple  # (volume column, gradient column)
+    x_axis: Axis
+
+
+def automatic_axis(file, curve):
+    """Automatic y axis of the absorbance ('abs'), the conductivity ('cond') or the gradient ('grad').
+
+    None when the absorbance has no value inside the x range.
+    """
+    if curve == 'abs':
+        abs_min, abs_max = absorbance_range(file.data, file.curves, file.x_axis.min, file.x_axis.max)
+        if math.isnan(abs_max):
+            return None
+        return absorbance_axis(abs_min, abs_max)
+    if curve == 'cond':
+        return conductivity_axis(file.data, *file.cond, file.x_axis)
+    return GRADIENT_AXIS
 
 
 def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, requested=()):
@@ -270,10 +316,6 @@ def gradient_leaves_zero(data_raw, gradient):
     return data_raw[gradient].max() > 0
 
 
-# Automatic y axis of the gradient: 0 to 100 %, with a small margin.
-GRADIENT_AXIS = Axis(-1, 101, 10)
-
-
 def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, y_axis, axes):
     """Draw the gradient (% B) on axes. Returns the line, for the legend."""
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
@@ -289,23 +331,6 @@ def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, y_axis, axes)
     return line
 
 
-def conductivity_axis(data_raw, volume, conductivity, x_axis):
-    """Automatic y axis of the conductivity: its values inside the x range, with margins."""
-    data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
-    cond_max = data[conductivity].max()
-    cond_min = data[conductivity].min()
-    # No conductivity inside the x range: use the limits of the whole run.
-    if math.isnan(cond_max):
-        cond_max = data_raw[conductivity].max()
-    if math.isnan(cond_min):
-        cond_min = data_raw[conductivity].min()
-
-    delta = cond_max - cond_min
-    cond_max = cond_max + delta * 0.4
-    cond_min = round_axis_min(round(cond_min - delta * 0.02, 1))
-    return Axis(cond_min, cond_max, axis_step(cond_min, cond_max, 7))
-
-
 def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axis, axes):
     """Draw the conductivity on axes. Returns the line, for the legend."""
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
@@ -319,31 +344,6 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axi
     axes.set_xlim([x_axis.min, x_axis.max])
     axes.set_ylim([y_axis.min, y_axis.max])
     return line
-
-
-@dataclass
-class FileData:
-    """What was read and found in one file: the table, the columns of each curve and the x axis."""
-    data: pd.DataFrame
-    curves: list  # absorbance curves found: (wavelength, volume column, absorbance column)
-    cond: tuple  # (volume column, conductivity column)
-    grad: tuple  # (volume column, gradient column)
-    x_axis: Axis
-
-
-def automatic_axis(file, curve):
-    """Automatic y axis of the absorbance ('abs'), the conductivity ('cond') or the gradient ('grad').
-
-    None when the absorbance has no value inside the x range.
-    """
-    if curve == 'abs':
-        abs_min, abs_max = absorbance_range(file.data, file.curves, file.x_axis.min, file.x_axis.max)
-        if math.isnan(abs_max):
-            return None
-        return absorbance_axis(abs_min, abs_max)
-    if curve == 'cond':
-        return conductivity_axis(file.data, *file.cond, file.x_axis)
-    return GRADIENT_AXIS
 
 
 def draw(cfg, file, labels, curve, axes, y_axis):

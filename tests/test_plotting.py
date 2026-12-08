@@ -1,3 +1,4 @@
+import dataclasses
 import shutil
 
 import matplotlib.pyplot as plt
@@ -7,7 +8,9 @@ import pytest
 from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
-                      wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label)
+                      wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label,
+                      gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
+                      axis_order)
 from config import PlotConfig
 
 
@@ -22,10 +25,15 @@ def test_axis_ticks_are_multiples_of_the_step():
 
 def test_gradient_leaves_zero_only_when_it_goes_above_zero():
     # A gradient that stays at 0 % is not plotted.
-    from plotting import gradient_leaves_zero
     data = pd.DataFrame({"flat (%)": [0.0, 0.0, 0.0], "rising (%)": [0.0, 50.0, 100.0]})
     assert not gradient_leaves_zero(data, "flat (%)")
     assert gradient_leaves_zero(data, "rising (%)")
+
+
+def test_axis_cannot_be_changed():
+    # GRADIENT_AXIS is shared by every plot: changing it would change all the plots after.
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        GRADIENT_AXIS.min = 0
 
 
 def test_axis_step_picks_nearest_step():
@@ -351,7 +359,6 @@ def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypa
 
 def test_absorbance_axis_adds_a_margin_above_and_below():
     # 10 % above the highest value; below, 1 % of the axis range.
-    from plotting import absorbance_axis
     axis = absorbance_axis(0, 100)
     assert axis.max == pytest.approx(110)
     assert axis.min == pytest.approx(-1.1)
@@ -381,13 +388,11 @@ def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, mo
 
 def file_data(data, curves=(), cond=(None, None), grad=(None, None), x_axis=Axis(0, 2, 1)):
     """FileData of a small test table."""
-    from plotting import FileData
     return FileData(data=data, curves=list(curves), cond=cond, grad=grad, x_axis=x_axis)
 
 
 def test_automatic_axis_of_the_absorbance_fits_its_values():
     # Absorbance up to 90 inside the x range: the axis goes to 99 (10 % above).
-    from plotting import automatic_axis
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [0, 45, 90]})
     file = file_data(data, curves=[('280', "a (ml)", "a (mAU)")])
     assert automatic_axis(file, 'abs').max == pytest.approx(99)
@@ -395,19 +400,16 @@ def test_automatic_axis_of_the_absorbance_fits_its_values():
 
 def test_automatic_axis_of_the_absorbance_without_values_in_the_x_range_is_none():
     # The caller warns and uses 0 to 1.
-    from plotting import automatic_axis
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [0, 45, 90]})
     file = file_data(data, curves=[('280', "a (ml)", "a (mAU)")], x_axis=Axis(5, 9, 1))
     assert automatic_axis(file, 'abs') is None
 
 
 def test_automatic_axis_of_the_gradient_is_0_to_100_percent():
-    from plotting import automatic_axis, GRADIENT_AXIS
     assert automatic_axis(file_data(pd.DataFrame()), 'grad') == GRADIENT_AXIS
 
 
 def test_draw_puts_the_chosen_curve_on_the_given_axes():
-    from plotting import draw
     data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
     file = file_data(data, cond=("Cond (ml)", "Cond (mS/cm)"))
     figure, current, given = two_axes()
@@ -473,27 +475,23 @@ def test_curve_in_another_unit_is_skipped(tmp_path, monkeypatch):
 
 def test_axis_order_with_every_curve_keeps_absorbance_left():
     # Absorbance on the left axis (Y1), then gradient (Y2) and conductivity (Y3), as before.
-    from plotting import axis_order
     assert axis_order({'abs', 'cond', 'grad'}) == ['abs', 'grad', 'cond']
 
 
 def test_axis_order_without_absorbance_moves_conductivity_to_the_left():
     # Y1 takes the absorbance, else the conductivity, else the gradient.
-    from plotting import axis_order
     assert axis_order({'cond', 'grad'}) == ['cond', 'grad']
     assert axis_order({'grad'}) == ['grad']
 
 
 def test_axis_order_fills_the_right_axes_with_what_is_left():
     # After Y1, the gradient comes before the conductivity.
-    from plotting import axis_order
     assert axis_order({'abs', 'cond'}) == ['abs', 'cond']
     assert axis_order({'abs', 'grad'}) == ['abs', 'grad']
 
 
 def test_axis_order_without_curves_is_empty():
     # E.g. a file with only fractions: no curve gets an axis.
-    from plotting import axis_order
     assert axis_order(set()) == []
 
 
