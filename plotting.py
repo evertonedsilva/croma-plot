@@ -147,11 +147,13 @@ def elution_axis_label(labels, elution_unit):
 def axis_order(available):
     """Order of the y axes: left (Y1), inner right (Y2), outer right (Y3).
 
-    available are the curves that will be plotted: 'abs', 'cond' and/or 'grad'.
-    Y1 takes the absorbance, else the conductivity, else the gradient; the right
-    axes take what is left, gradient before conductivity. E.g. {'cond', 'grad'} -> ['cond', 'grad'].
+    available are the curves that will be plotted: 'abs', 'cond', 'grad' and/or 'frac'.
+    Y1 takes the absorbance, else the conductivity, else the gradient, else the fractions;
+    the right axes take what is left, gradient before conductivity. The fractions get an
+    axis only when they are alone: otherwise their bars are drawn on Y1.
+    E.g. {'cond', 'grad'} -> ['cond', 'grad'].
     """
-    first = next((curve for curve in ('abs', 'cond', 'grad') if curve in available), None)
+    first = next((curve for curve in ('abs', 'cond', 'grad', 'frac') if curve in available), None)
     if first is None:
         return []
     return [first] + [curve for curve in ('grad', 'cond') if curve in available and curve != first]
@@ -193,6 +195,9 @@ def conductivity_axis(data_raw, volume, conductivity, x_axis):
 # Automatic y axis of the gradient: 0 to 100 %, with a small margin.
 GRADIENT_AXIS = Axis(-1, 101, 10)
 
+# y axis of a plot with only fractions: they have no y value, the axis only holds the bars.
+FRACTION_AXIS = Axis(0, 1, axis_step(0, 1, 7))
+
 
 @dataclass
 class FileData:
@@ -205,7 +210,8 @@ class FileData:
 
 
 def automatic_axis(file, curve):
-    """Automatic y axis of the absorbance ('abs'), the conductivity ('cond') or the gradient ('grad').
+    """Automatic y axis of the absorbance ('abs'), the conductivity ('cond'), the gradient ('grad')
+    or the fractions ('frac').
 
     None when the absorbance has no value inside the x range.
     """
@@ -216,6 +222,8 @@ def automatic_axis(file, curve):
         return absorbance_axis(abs_min, abs_max)
     if curve == 'cond':
         return conductivity_axis(file.data, *file.cond, file.x_axis)
+    if curve == 'frac':
+        return FRACTION_AXIS
     return GRADIENT_AXIS
 
 
@@ -346,12 +354,24 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axi
     return line
 
 
+def set_fractions_axis(cfg, labels, x_axis, y_axis, axes):
+    """Label, limits and ticks of a plot with only fractions; the bars come from plot_fractions."""
+    axes.set_ylabel(f"{labels['frac']} (num)", **axis_label_style(cfg))
+    axes.set_xlim([x_axis.min, x_axis.max])
+    axes.set_ylim([y_axis.min, y_axis.max])
+    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
+
+
 def draw(cfg, file, labels, curve, axes, y_axis):
-    """Draw one kind of curve ('abs', 'cond' or 'grad') on axes. Returns its lines, for the legend."""
+    """Draw one kind of curve ('abs', 'cond', 'grad' or 'frac') on axes. Returns its lines, for the legend."""
     if curve == 'abs':
         return plot_absorbance(cfg, file.data, file.curves, labels, file.x_axis, y_axis, axes)
     if curve == 'cond':
         return [plot_conductivity(cfg, file.data, *file.cond, labels, file.x_axis, y_axis, axes)]
+    if curve == 'frac':
+        # No line: only the axis is set.
+        set_fractions_axis(cfg, labels, file.x_axis, y_axis, axes)
+        return []
     return [plot_gradient(cfg, file.data, *file.grad, labels, file.x_axis, y_axis, axes)]
 
 
@@ -414,25 +434,28 @@ def akta_ploting(cfg, file_path, destination_dir):
 
     # Curve of each y axis: Y1 (left), then Y2 and Y3 (right). None of the chosen curves
     # is in the file: nothing to plot.
-    available = {curve for curve, plotted in (('abs', curves), ('cond', plot_cond == 1), ('grad', plot_grad == 1))
+    available = {curve for curve, plotted in (('abs', curves), ('cond', plot_cond == 1), ('grad', plot_grad == 1),
+                                              ('frac', plot_frac == 1))
                  if plotted}
     order = axis_order(available)
     if not order:
         raise ValueError(f"no absorbance data in {file_name}")
 
     # x axis: whole run of the curve(s) on Y1, unless the user set the limits.
-    volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [cond_X], 'grad': [grad_X]}[order[0]]
+    volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [cond_X], 'grad': [grad_X],
+               'frac': [frac_X]}[order[0]]
     xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
     xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
     file = FileData(df_data_raw, curves, (cond_X, cond_Y), (grad_X, grad_Y), x_axis)
 
-    # Y1: the limits typed by the user apply to the curve on it.
+    # Y1: the limits typed by the user apply to the curve on it; not to the fractions, which
+    # have no y value.
     y1_automatic = automatic_axis(file, order[0])
     if y1_automatic is None:
         warn("no absorbance values in the given range")
         y1_automatic = Axis(0, 1, axis_step(0, 1, 7))
-    y1_axis = manual_y_limits(cfg, y1_automatic)
+    y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits(cfg, y1_automatic)
 
     labels = LABELS.get(cfg.lang, LABELS['en'])
 

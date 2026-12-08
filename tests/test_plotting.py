@@ -346,6 +346,30 @@ def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path
     assert all(bar.get_y() == y1.get_ylim()[0] for bar in y1.patches)
 
 
+def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monkeypatch):
+    # No absorbance, conductivity or gradient: the bars go on Y1, from 0 to 1, and the x
+    # axis follows the fractions. Typed Y limits are ignored: the fractions have no y value.
+    lines = [
+        "10\t",
+        "Run:10_Fraction\t",
+        "ml\t Fraction",
+    ] + [f"{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "only_frac.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1 = figure.axes[0]
+    assert len(figure.axes) == 1
+    assert y1.get_ylabel() == "Fractions (num)"
+    assert y1.get_ylim() == (0, 1)
+    assert y1.get_xlim() == (0, 9)
+    assert len(y1.patches) > 0
+    assert (tmp_path / "only_frac.png").exists()
+
+
 def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypatch):
     path = write_254_and_cond_file(tmp_path)
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
@@ -407,6 +431,21 @@ def test_automatic_axis_of_the_absorbance_without_values_in_the_x_range_is_none(
 
 def test_automatic_axis_of_the_gradient_is_0_to_100_percent():
     assert automatic_axis(file_data(pd.DataFrame()), 'grad') == GRADIENT_AXIS
+
+
+def test_automatic_axis_of_the_fractions_is_0_to_1():
+    # The fractions have no y value: the axis only holds the bars.
+    axis = automatic_axis(file_data(pd.DataFrame()), 'frac')
+    assert (axis.min, axis.max) == (0, 1)
+
+
+def test_draw_fractions_sets_the_y_label_and_draws_no_line():
+    figure, axes = plt.subplots()
+    draw(PlotConfig(), file_data(pd.DataFrame()), LABELS['pt'], 'frac', axes, Axis(0, 1, 0.2))
+    plt.close(figure)
+    assert axes.get_lines() == []
+    assert axes.get_ylabel() == "Frações (num)"
+    assert axes.get_ylim() == (0, 1)
 
 
 def test_draw_puts_the_chosen_curve_on_the_given_axes():
@@ -491,8 +530,15 @@ def test_axis_order_fills_the_right_axes_with_what_is_left():
 
 
 def test_axis_order_without_curves_is_empty():
-    # E.g. a file with only fractions: no curve gets an axis.
+    # Nothing chosen is in the file: no curve gets an axis.
     assert axis_order(set()) == []
+
+
+def test_axis_order_puts_the_fractions_on_y1_only_when_they_are_alone():
+    # With other curves, the fraction bars are drawn on Y1 and get no axis of their own.
+    assert axis_order({'frac'}) == ['frac']
+    assert axis_order({'abs', 'frac'}) == ['abs']
+    assert axis_order({'cond', 'grad', 'frac'}) == ['cond', 'grad']
 
 
 def two_axes():
