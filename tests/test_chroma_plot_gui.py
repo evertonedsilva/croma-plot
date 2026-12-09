@@ -38,6 +38,14 @@ def test_wavelength_missing_only_without_wavelength_and_without_all():
     assert not wavelength_missing(('280',), 0)
 
 
+def test_section_text_has_the_title_and_one_line_per_file():
+    # Same format as the plot report; also used by the window about files that could not be read.
+    assert chroma_plot_gui.section_text("Not read", [("a.txt", "bad file"), ("b.asc", "no data")]) == (
+        "Not read\n"
+        "  a.txt: bad file\n"
+        "  b.asc: no data")
+
+
 def test_report_text_lists_files_not_plotted_then_warnings():
     # The window at the end shows the errors first, then the warnings, one line each.
     failures = [("broken.txt", "no absorbance data")]

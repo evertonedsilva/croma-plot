@@ -287,7 +287,23 @@ def test_find_folder_wavelengths_joins_every_file_and_skips_bad_ones(tmp_path):
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    assert find_folder_wavelengths(tmp_path) == ["254", "280"]
+    wavelengths, _ = find_folder_wavelengths(tmp_path)
+    assert wavelengths == ["254", "280"]
+
+
+def test_find_folder_wavelengths_gives_the_files_that_could_not_be_read(tmp_path):
+    # The window warns about them when the folder is chosen: file name and the error.
+    write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
+    (tmp_path / "c.txt").write_text("not a chromatography file")
+    (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
+    _, unreadable = find_folder_wavelengths(tmp_path)
+    assert [name for name, _ in unreadable] == ["c.txt"]
+    assert unreadable[0][1]  # the error message is not empty
+
+
+def test_find_folder_wavelengths_with_only_readable_files_has_no_unreadable(tmp_path):
+    write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
+    assert find_folder_wavelengths(tmp_path)[1] == []
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
@@ -306,14 +322,14 @@ def test_find_folder_wavelengths_reads_only_the_header(tmp_path, monkeypatch):
     original = reader.read_unicorn_file
     monkeypatch.setattr(reader, "read_unicorn_file",
                         lambda path, **kwargs: calls.append(kwargs) or original(path, **kwargs))
-    assert find_folder_wavelengths(tmp_path) == ["280"]
+    assert find_folder_wavelengths(tmp_path)[0] == ["280"]
     assert calls == [{"nrows": 0}]
 
 
 def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
-    assert find_folder_wavelengths(tmp_path / "missing") == []
+    assert find_folder_wavelengths(tmp_path / "missing") == ([], [])
 
 
 def test_find_columns_ignores_wavelength_in_run_name():

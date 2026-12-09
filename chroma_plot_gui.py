@@ -34,22 +34,25 @@ def wavelength_missing(wavelengths, all_wavelengths):
     return not wavelengths and not all_wavelengths
 
 
+def section_text(title, items):
+    """The title and one line per (file name, message) in items."""
+    return "\n".join([title] + [f"  {name}: {message}" for name, message in items])
+
+
 def report_text(failures, warnings):
     """Text of the window shown after plotting: files not plotted, then warnings, one line each.
 
     failures and warnings are lists of (file name, message). Empty parts are left out.
     """
-    parts = []
-    for title, items in (("Not plotted", failures), ("Warnings", warnings)):
-        if items:
-            parts.append("\n".join([title] + [f"  {name}: {message}" for name, message in items]))
+    parts = [section_text(title, items)
+             for title, items in (("Not plotted", failures), ("Warnings", warnings)) if items]
     return "\n\n".join(parts)
 
 
-def show_report(text):
+def show_report(text, title="Plot report"):
     """Window with a scroll bar showing the report; it stays open until closed."""
     window = Toplevel()
-    window.title("Plot report")
+    window.title(title)
     box = scrolledtext.ScrolledText(window, width=70, height=20)
     box.insert(END, text)
     box.config(state=DISABLED)  # read-only
@@ -190,7 +193,9 @@ def create_interface():
 
     def update_wavelength_boxes():
         """Fill the boxes with the wavelengths of the files in the Source folder."""
-        wavelengths = find_folder_wavelengths(source_dir_var.get())
+        wavelengths, unreadable = find_folder_wavelengths(source_dir_var.get())
+        if unreadable:
+            show_report(section_text("Not read", unreadable), "Source folder report")
         # No wavelength found (e.g. empty folder): only the empty option "—".
         first_wavelength_box.config(values=wavelengths or [NO_WAVELENGTH])
         first_wavelength_box.set(first_default_wavelength(wavelengths))
