@@ -34,6 +34,11 @@ def wavelength_missing(wavelengths, all_wavelengths):
     return not wavelengths and not all_wavelengths
 
 
+def folders_missing(source_chosen, destination_chosen):
+    """True unless both the Source and the Destination folder were chosen with their buttons."""
+    return not (source_chosen and destination_chosen)
+
+
 def section_text(title, items):
     """The title and one line per (file name, message) in items."""
     return "\n".join([title] + [f"  {name}: {message}" for name, message in items])
@@ -138,10 +143,13 @@ def create_interface():
      #row with the source and destination folders of the data and plots
     Label(content_frame, text = 'DIRECTORY:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
     source_dir_var = StringVar(value='C:/')
-    
+    # True once a folder was chosen with the button: the "C:/" at the start is only a hint.
+    source_chosen = BooleanVar(value=False)
+
     def choose_source_directory():
         # Only a chosen folder updates the boxes; canceling the dialog keeps everything as it was.
         if select_directory(source_dir_var):
+            source_chosen.set(True)
             update_wavelength_boxes()
 
     # Button to choose the folder
@@ -153,8 +161,14 @@ def create_interface():
     row_interface += 1
 
     destination_dir_var = StringVar(value='C:/')
+    destination_chosen = BooleanVar(value=False)
+
+    def choose_destination_directory():
+        if select_directory(destination_dir_var):
+            destination_chosen.set(True)
+
     # Button to choose the folder
-    Button(content_frame, text="Destination :", command=lambda: select_directory(destination_dir_var)).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
+    Button(content_frame, text="Destination :", command=choose_destination_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
 
     # Label to show the folder path
     # Read-only, like Source: the path changes only through the Destination button.
@@ -513,6 +527,9 @@ def create_interface():
     row_interface +=1
 
     def get_parameters():
+        if folders_missing(source_chosen.get(), destination_chosen.get()):
+            messagebox.showwarning("No folder", "Choose the Source and Destination folders")
+            return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
 

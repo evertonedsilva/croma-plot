@@ -38,6 +38,15 @@ def test_wavelength_missing_only_without_wavelength_and_without_all():
     assert not wavelength_missing(('280',), 0)
 
 
+def test_folders_missing_unless_both_the_source_and_the_destination_were_chosen():
+    # PLOT without choosing the two folders asks for them.
+    folders_missing = chroma_plot_gui.folders_missing
+    assert folders_missing(False, False)
+    assert folders_missing(True, False)
+    assert folders_missing(False, True)
+    assert not folders_missing(True, True)
+
+
 class FakeVariable:
     """Stands for a tkinter StringVar, which needs a window."""
     def __init__(self, value):
