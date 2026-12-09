@@ -1,8 +1,93 @@
 """Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
+import math
 import os
 import re
+from itertools import islice
 
 import pandas as pd
+
+# How many lines at the start of a file are looked at to find where the header ends.
+HEADER_SEARCH_LINES = 20
+
+
+def is_number(cell):
+    """True if the whole cell is a number, with decimal comma or point, e.g. "-0,048" or "15.83".
+
+    Text with digits ("UV 1_280") and empty cells are not numbers.
+    """
+    try:
+        return math.isfinite(float(cell.strip().replace(',', '.')))
+    except ValueError:
+        return False
+
+
+def find_header_end(lines):
+    """Index of the last header line: the line before the first line of data.
+
+    lines are the first lines of the file, tab-separated. A line is data if any of its cells
+    is a number (the x axis column always is, even in a file with only fractions).
+    The search starts at the 2nd line: the 1st one is always header, and older exports
+    may have numbers in it.
+    """
+    for index in range(1, len(lines)):
+        if any(is_number(cell) for cell in lines[index].split('\t')):
+            return index - 1
+    raise ValueError("no data found at the start of the file")
+
+
+def exclude_monotone_line(header_lines):
+    """Indices of the first header lines (lists of cells) that are monotone, up to the first that is not.
+
+    A line is monotone when it has 2 or more words that are all the same, e.g. "Chrom.1 Chrom.1
+    Chrom.1": the name of the chromatogram, repeated. A line with a single word (a file with one
+    curve) or with different words is not. The last header line, the units, is never taken.
+    """
+    monotone = []
+    for index, line in enumerate(header_lines[:-1]):
+        words = [cell.strip() for cell in line if cell.strip()]
+        if not (len(words) >= 2 and len(set(words)) == 1):
+            break
+        monotone.append(index)
+    return monotone
+
+
+def clean_unit(text):
+    """Unit without the special characters at its ends: "(_ml)*" -> "ml". "mS/cm" and "%B" stay."""
+    return re.sub(r'^(?:[^\w%]|_)+|(?:[^\w%]|_)+$', '', text)
+
+
+def drop_empty_columns(df, columns):
+    """The DataFrame and the columns (tuples of header cells) without the empty column at the end.
+
+    Some exports end every line with a tab, which adds a column with no header ("Unnamed" in
+    every cell). It is dropped only if it is also empty, so no data is lost.
+    """
+    kept = [i for i, col in enumerate(columns)
+            if not (all('Unnamed' in cell for cell in col) and df.iloc[:, i].isna().all())]
+    return df.iloc[:, kept], [columns[i] for i in kept]
+
+
+def new_column_names(columns):
+    """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
+
+    The cells that are not "Unnamed" are joined and the last word is the unit. A column with only
+    the unit (the value of a pair) takes the name of the one before it. A unit equal to the end
+    of the name becomes "num" (e.g. Fraction/Fraction). A column with data but no header is "Unnamed".
+    """
+    new_columns = []
+    ref_x = ''
+    for i, col in enumerate(columns):
+        words = ' '.join(cell for cell in col if 'Unnamed' not in cell).split()
+        if not words:
+            new_columns.append(f"Unnamed: {i}")
+            continue
+        unit = clean_unit(words[-1])
+        name = ' '.join(words[:-1]) or ref_x
+        ref_x = name
+        if name.split()[-1:] == [unit]:
+            unit = 'num'
+        new_columns.append(f"{name} ({unit})".strip())
+    return new_columns
 
 
 def read_unicorn_file(file_path, nrows=None):
@@ -10,34 +95,30 @@ def read_unicorn_file(file_path, nrows=None):
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
 
-    The file has two header lines (curve name and unit). Each curve takes two
+    The header goes from the first line to the line before the first one with a number
+    (see find_header_end), without the first lines that only repeat a word (see
+    exclude_monotone_line): usually the curve name and the unit, but there may be only one line.
+    The cells of each column are joined and the last word is the unit. Each curve takes two
     columns: the x axis (ml) and the value. The columns become, for example,
-    'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. When the second column has the same
-    unit as the name (e.g. Fraction/Fraction), it becomes 'Fraction (num)'.
+    'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. When the unit is the same as the end of the name
+    (e.g. Fraction/Fraction), it becomes 'Fraction (num)'.
     Also reads older exports (.asc, not UTF-16, with decimal comma).
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
     with open(file_path, 'rb') as file:
         encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
+    with open(file_path, encoding=encoding) as file:
+        first_lines = list(islice(file, HEADER_SEARCH_LINES))
+    header_end = find_header_end(first_lines)
+    header_lines = [line.rstrip('\r\n').split('\t') for line in first_lines[:header_end + 1]]
+    first_header_line = len(exclude_monotone_line(header_lines))
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(file_path, header=[1, 2], encoding=encoding, skipinitialspace=True, nrows=nrows)
-    # Some exports end every line with a tab, which adds an empty column with no unit
-    # ("Unnamed"). Drop it; only columns that are also empty, so no data is lost.
-    trailing_columns = [col for col in df.columns if 'Unnamed' in col[1] and df[col].isna().all()]
-    df = df.drop(columns=trailing_columns)
-    df.columns = df.columns.to_flat_index()
-
-    new_columns = []
-    ref_x = ''
-    for col in df.columns:
-        if ref_x == col[1]:
-            new_columns.append(ref_x + ' (num)')
-        elif 'Unnamed' in col[0]:
-            new_columns.append(ref_x + ' (' + col[1] + ')')
-        else:
-            new_columns.append(col[0] + ' (' + col[1] + ')')
-            ref_x = col[0]
-    df.columns = new_columns
+    df = pd.read_table(file_path, header=list(range(first_header_line, header_end + 1)), encoding=encoding,
+                       skipinitialspace=True, nrows=nrows)
+    # Several header lines give each column as a tuple of cells; a single one gives text.
+    columns = [col if isinstance(col, tuple) else (col,) for col in df.columns]
+    df, columns = drop_empty_columns(df, columns)
+    df.columns = new_column_names(columns)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.

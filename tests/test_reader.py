@@ -1,13 +1,187 @@
 import reader
 from reader import (read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths, find_elution_unit,
-                    curve_patterns, columns_by_pattern)
+                    curve_patterns, columns_by_pattern, is_number, find_header_end, exclude_monotone_line,
+                    clean_unit, new_column_names, drop_empty_columns)
 import glob
+import pandas as pd
 import pytest
 
 EXAMPLE_FILE = "examples/Desalting HiPrep.txt"
 EXAMPLE_FILES = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
 # "frac only" has fractions and no absorbance, so it is left out of the UV test.
 EXAMPLE_FILES_WITH_UV = [path for path in EXAMPLE_FILES if "frac only" not in path]
+
+
+@pytest.mark.parametrize("cell", ["-0,048302", "15.83", "1e-05", " 3 ", "0"])
+def test_is_number_accepts_whole_cells_that_are_numbers(cell):
+    # Decimal comma or point; spaces around the value (older exports) do not matter.
+    assert is_number(cell)
+
+
+@pytest.mark.parametrize("cell", ["UV 1_280", "ml", "mAU", "", '"3"', "nan", "inf"])
+def test_is_number_rejects_text_even_with_digits_and_empty_cells(cell):
+    # "UV 1_280" has digits but is a curve name; an empty cell is not a number either.
+    assert not is_number(cell)
+
+
+def test_find_header_end_with_chromatogram_name_and_unit_lines():
+    lines = ["Chrom.1\tChrom.1", "UV 1_280\t", "ml\tmAU", "0,1\t2,5", "0,2\t2,6"]
+    assert find_header_end(lines) == 2
+
+
+def test_find_header_end_ignores_numbers_in_the_first_line():
+    # Older exports have numbers in line 1: the search for the data starts at line 2.
+    lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t", "ml\t mAU\tml\t mS/cm", "1,0\t10,0\t1,0\t15,1"]
+    assert find_header_end(lines) == 2
+
+
+def test_find_header_end_with_only_fractions_uses_the_numeric_x_column():
+    # The fraction names are text, but the x column (volume) is a number.
+    lines = ["Chrom.1\tChrom.1", "Fraction\t", "ml\tFraction", '1,5\t"A1"', '2,5\t"A2"']
+    assert find_header_end(lines) == 2
+
+
+def test_find_header_end_with_a_single_header_line_is_zero():
+    # Line 2 is already data: the header is only the first line.
+    lines = ["UV 1_280 ml\tmAU", "0,1\t2,5", "0,2\t2,6"]
+    assert find_header_end(lines) == 0
+
+
+def test_find_header_end_without_any_data_is_an_error():
+    lines = ["Chrom.1\tChrom.1", "UV 1_280\t", "ml\tmAU"]
+    with pytest.raises(ValueError, match="no data"):
+        find_header_end(lines)
+
+
+def test_exclude_monotone_line_gives_the_index_of_the_line_with_the_same_word_repeated():
+    header = [["Chrom.1", "", "Chrom.1", ""], ["UV 1_280", "", "Cond", ""], ["ml", "mAU", "ml", "mS/cm"]]
+    assert exclude_monotone_line(header) == [0]
+
+
+def test_exclude_monotone_line_ignores_a_line_with_a_single_word():
+    # A file with one curve: the only word of the line is not a repetition.
+    header = [["Chrom.1", "", ""], ["UV 1_280", "", ""], ["ml", "mAU", ""]]
+    assert exclude_monotone_line(header) == []
+
+
+def test_exclude_monotone_line_ignores_a_line_with_different_words():
+    header = [["10", "", "Chrom.1", ""], ["UV 1_280", "", "Cond", ""], ["ml", "mAU", "ml", "mS/cm"]]
+    assert exclude_monotone_line(header) == []
+
+
+def test_exclude_monotone_line_stops_at_the_first_line_that_is_not_monotone():
+    header = [["A", "A"], ["B", "C"], ["D", "D"], ["ml", "mAU"]]
+    assert exclude_monotone_line(header) == [0]
+
+
+def test_exclude_monotone_line_never_takes_the_last_header_line():
+    assert exclude_monotone_line([["ml", "ml"]]) == []
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("(_ml)*", "ml"),       # parentheses, "_" and "*" at the ends are removed
+    (" mAU", "mAU"),
+    ("(Fractions)", "Fractions"),
+    ("mS/cm", "mS/cm"),     # special characters inside the unit stay
+    ("%B", "%B"),
+    ("µS/cm", "µS/cm"),
+])
+def test_clean_unit_removes_only_the_special_characters_at_the_ends(text, expected):
+    assert clean_unit(text) == expected
+
+
+def test_new_column_names_join_the_cells_and_the_value_column_takes_the_name_before_it():
+    # Each column is a tuple with a cell per header line; the blank one comes as "Unnamed".
+    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "mAU")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
+
+
+def test_new_column_names_with_a_single_cell_take_the_unit_from_its_end():
+    assert new_column_names([("UV 1_280 (_ml)*",)]) == ["UV 1_280 (ml)"]
+
+
+def test_new_column_names_of_a_column_with_data_and_no_header_is_unnamed():
+    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "Unnamed: 1"]
+
+
+def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
+    data = pd.DataFrame({0: [1, 2], 1: [None, None]})
+    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
+
+    data, columns = drop_empty_columns(data, columns)
+
+    assert list(data.columns) == [0]
+    assert columns == [("UV 1_280", "ml")]
+
+
+def test_drop_empty_columns_keeps_the_column_with_no_header_but_with_data():
+    data = pd.DataFrame({0: [1, 2], 1: [3, 4]})
+    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
+
+    data, columns = drop_empty_columns(data, columns)
+
+    assert list(data.columns) == [0, 1]
+
+
+def write_header_file(path, header_lines, rows):
+    """File with the header lines and the data rows, cells separated by a tab."""
+    lines = ["\t".join(line) for line in header_lines] + ["\t".join(row) for row in rows]
+    path.write_text("\n".join(lines), encoding="latin-1")
+    return path
+
+
+def test_column_names_join_the_header_lines_and_end_with_the_unit(tmp_path):
+    # The repeated "Chrom.1" line is left out, the value columns take the name of the column before
+    # them, and the empty column that the tab at the end of every line creates is dropped.
+    path = write_header_file(
+        tmp_path / "names.asc",
+        [["Chrom.1", "", "Chrom.1", "", ""], ["UV 1_280", "", "Cond", "", ""], ["ml", "mAU", "ml", "mS/cm", ""]],
+        [["1,0", "2,0", "1,0", "3,0", ""], ["2,0", "2,5", "2,0", "3,5", ""]])
+    assert list(read_unicorn_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)"]
+
+
+def test_column_names_with_the_unit_equal_to_the_end_of_the_name_end_in_num(tmp_path):
+    path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
+    assert list(read_unicorn_file(path).columns) == ["Fraction (ml)", "Fraction (num)"]
+
+
+def test_column_names_of_a_column_with_only_the_unit_take_the_name_of_the_previous_one(tmp_path):
+    path = write_header_file(tmp_path / "log.asc", [["Run Log", ""], ["ml", "Logbook"]], [["1,5", '"x"']])
+    assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Run Log (Logbook)"]
+
+
+def test_file_without_the_units_line_keeps_every_data_row(tmp_path):
+    # Without the units line, the first data row used to be read as the units and lost.
+    lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t"] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(1, 11)]
+    path = tmp_path / "no_units.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+
+    assert len(read_unicorn_file(path)) == 10
+
+
+def test_file_with_only_the_first_line_as_header_is_read(tmp_path):
+    # One header line: each cell has the name and the unit at the end, e.g. "UV 1_280 (_ml)*".
+    lines = ["UV 1_280 (_ml)*\tUV 1_280 (_mAU)*"] + [f"{i},5\t{i * 10},5" for i in range(1, 11)]
+    path = tmp_path / "one_line_header.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+
+    df = read_unicorn_file(path)
+
+    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
+    assert len(df) == 10
+    assert df.iloc[0, 0] == pytest.approx(1.5)
+
+
+def test_file_with_one_curve_keeps_the_chromatogram_name_in_the_column_names():
+    # With one curve the first line has a single "Chrom.1", which is not a repetition: it stays.
+    columns = read_unicorn_file("examples/Superdex 75.asc").columns
+    assert list(columns) == ["Chrom.1 UV 1_280 (ml)", "Chrom.1 UV 1_280 (mAU)"]
+
+
+def test_file_with_many_curves_leaves_the_repeated_chromatogram_name_out_of_the_column_names():
+    columns = read_unicorn_file(EXAMPLE_FILE).columns
+    assert not [column for column in columns if "Chrom.1" in column]
 
 
 def test_example_files_are_found():
