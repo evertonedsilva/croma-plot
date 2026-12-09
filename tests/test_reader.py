@@ -32,30 +32,31 @@ def test_is_number_rejects_text_even_with_digits_and_empty_cells(cell):
 
 
 def test_find_header_size_with_chromatogram_name_and_unit_lines():
-    lines = ["Chrom.1\tChrom.1", "UV 1_280\t", "ml\tmAU", "0,1\t2,5", "0,2\t2,6"]
+    lines = [["Chrom.1", "Chrom.1"], ["UV 1_280", ""], ["ml", "mAU"], ["0,1", "2,5"], ["0,2", "2,6"]]
     assert find_header_size(lines) == 3
 
 
 def test_find_header_size_ignores_numbers_in_the_first_line():
     # Older exports have numbers in line 1: the search for the data starts at line 2.
-    lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t", "ml\t mAU\tml\t mS/cm", "1,0\t10,0\t1,0\t15,1"]
+    lines = [["10", "", "10", ""], ["Run:10_UV1_280nm", "", "Run:10_Cond", ""], ["ml", " mAU", "ml", " mS/cm"],
+             ["1,0", "10,0", "1,0", "15,1"]]
     assert find_header_size(lines) == 3
 
 
 def test_find_header_size_with_only_fractions_uses_the_numeric_x_column():
     # The fraction names are text, but the x column (volume) is a number.
-    lines = ["Chrom.1\tChrom.1", "Fraction\t", "ml\tFraction", '1,5\t"A1"', '2,5\t"A2"']
+    lines = [["Chrom.1", "Chrom.1"], ["Fraction", ""], ["ml", "Fraction"], ["1,5", '"A1"'], ["2,5", '"A2"']]
     assert find_header_size(lines) == 3
 
 
 def test_find_header_size_with_a_single_header_line_is_one():
     # Line 2 is already data: the header is only the first line.
-    lines = ["UV 1_280 ml\tmAU", "0,1\t2,5", "0,2\t2,6"]
+    lines = [["UV 1_280 ml", "mAU"], ["0,1", "2,5"], ["0,2", "2,6"]]
     assert find_header_size(lines) == 1
 
 
 def test_find_header_size_without_any_data_is_an_error():
-    lines = ["Chrom.1\tChrom.1", "UV 1_280\t", "ml\tmAU"]
+    lines = [["Chrom.1", "Chrom.1"], ["UV 1_280", ""], ["ml", "mAU"]]
     with pytest.raises(ValueError, match="no data"):
         find_header_size(lines)
 
