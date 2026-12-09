@@ -1,6 +1,6 @@
 import reader
 from reader import (read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths, find_elution_unit,
-                    curve_patterns, columns_by_pattern, is_number, find_header_end, exclude_monotone_line,
+                    curve_patterns, columns_by_pattern, is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
 import pandas as pd
@@ -31,33 +31,33 @@ def test_is_number_rejects_text_even_with_digits_and_empty_cells(cell):
     assert not is_number(cell)
 
 
-def test_find_header_end_with_chromatogram_name_and_unit_lines():
+def test_find_header_size_with_chromatogram_name_and_unit_lines():
     lines = ["Chrom.1\tChrom.1", "UV 1_280\t", "ml\tmAU", "0,1\t2,5", "0,2\t2,6"]
-    assert find_header_end(lines) == 2
+    assert find_header_size(lines) == 3
 
 
-def test_find_header_end_ignores_numbers_in_the_first_line():
+def test_find_header_size_ignores_numbers_in_the_first_line():
     # Older exports have numbers in line 1: the search for the data starts at line 2.
     lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t", "ml\t mAU\tml\t mS/cm", "1,0\t10,0\t1,0\t15,1"]
-    assert find_header_end(lines) == 2
+    assert find_header_size(lines) == 3
 
 
-def test_find_header_end_with_only_fractions_uses_the_numeric_x_column():
+def test_find_header_size_with_only_fractions_uses_the_numeric_x_column():
     # The fraction names are text, but the x column (volume) is a number.
     lines = ["Chrom.1\tChrom.1", "Fraction\t", "ml\tFraction", '1,5\t"A1"', '2,5\t"A2"']
-    assert find_header_end(lines) == 2
+    assert find_header_size(lines) == 3
 
 
-def test_find_header_end_with_a_single_header_line_is_zero():
+def test_find_header_size_with_a_single_header_line_is_one():
     # Line 2 is already data: the header is only the first line.
     lines = ["UV 1_280 ml\tmAU", "0,1\t2,5", "0,2\t2,6"]
-    assert find_header_end(lines) == 0
+    assert find_header_size(lines) == 1
 
 
-def test_find_header_end_without_any_data_is_an_error():
+def test_find_header_size_without_any_data_is_an_error():
     lines = ["Chrom.1\tChrom.1", "UV 1_280\t", "ml\tmAU"]
     with pytest.raises(ValueError, match="no data"):
-        find_header_end(lines)
+        find_header_size(lines)
 
 
 def test_exclude_monotone_line_gives_the_index_of_the_line_with_the_same_word_repeated():

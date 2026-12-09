@@ -21,8 +21,8 @@ def is_number(cell):
         return False
 
 
-def find_header_end(lines):
-    """Index of the last header line: the line before the first line of data.
+def find_header_size(lines):
+    """Number of header lines: the lines before the first line of data.
 
     lines are the first lines of the file, tab-separated. A line is data if any of its cells
     is a number (the x axis column always is, even in a file with only fractions).
@@ -31,7 +31,7 @@ def find_header_end(lines):
     """
     for index in range(1, len(lines)):
         if any(is_number(cell) for cell in lines[index].split('\t')):
-            return index - 1
+            return index
     raise ValueError("no data found at the start of the file")
 
 
@@ -96,7 +96,7 @@ def read_unicorn_file(file_path, nrows=None):
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
 
     The header goes from the first line to the line before the first one with a number
-    (see find_header_end), without the first lines that only repeat a word (see
+    (see find_header_size), without the first lines that only repeat a word (see
     exclude_monotone_line): usually the curve name and the unit, but there may be only one line.
     The cells of each column are joined and the last word is the unit. Each curve takes two
     columns: the x axis (ml) and the value. The columns become, for example,
@@ -109,11 +109,11 @@ def read_unicorn_file(file_path, nrows=None):
         encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
     with open(file_path, encoding=encoding) as file:
         first_lines = list(islice(file, HEADER_SEARCH_LINES))
-    header_end = find_header_end(first_lines)
-    header_lines = [line.rstrip('\r\n').split('\t') for line in first_lines[:header_end + 1]]
+    header_size = find_header_size(first_lines)
+    header_lines = [line.rstrip('\r\n').split('\t') for line in first_lines[:header_size]]
     first_header_line = len(exclude_monotone_line(header_lines))
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(file_path, header=list(range(first_header_line, header_end + 1)), encoding=encoding,
+    df = pd.read_table(file_path, header=list(range(first_header_line, header_size)), encoding=encoding,
                        skipinitialspace=True, nrows=nrows)
     # Several header lines give each column as a tuple of cells; a single one gives text.
     columns = [col if isinstance(col, tuple) else (col,) for col in df.columns]
