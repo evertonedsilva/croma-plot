@@ -57,8 +57,59 @@ def test_find_header_size_with_a_single_header_line_is_one():
 
 def test_find_header_size_without_any_data_is_an_error():
     lines = [["Chrom.1", "Chrom.1"], ["UV 1_280", ""], ["ml", "mAU"]]
-    with pytest.raises(ValueError, match="no data"):
+    with pytest.raises(ValueError, match=f"no data found in the first {reader.HEADER_SEARCH_LINES} lines"):
         find_header_size(lines)
+
+
+def test_read_data_lines_gives_the_lines_after_the_header_with_their_line_numbers(tmp_path):
+    header = [["Chrom.1", "Chrom.1"], ["UV 1_280", ""], ["ml", "mAU"]]
+    path = write_header_file(tmp_path / "data.asc", header, [["0,1", "2,5"], ["0,2", "2,6"]])
+    assert reader.read_data_lines(path, "latin-1", 3) == [(4, ["0,1", "2,5"]), (5, ["0,2", "2,6"])]
+
+
+def test_read_data_lines_stops_at_the_limit(tmp_path):
+    rows = [[f"{i},0", "1,0"] for i in range(30)]
+    path = write_header_file(tmp_path / "long.asc", [["UV 1_280", ""], ["ml", "mAU"]], rows)
+    assert len(reader.read_data_lines(path, "latin-1", 2)) == reader.DATA_CHECK_LINES
+
+
+def test_read_data_lines_of_a_short_file_gives_the_lines_that_exist(tmp_path):
+    # Only 12 lines of data: no error, the 12 are given.
+    rows = [[f"{i},0", "1,0"] for i in range(12)]
+    path = write_header_file(tmp_path / "short.asc", [["UV 1_280", ""], ["ml", "mAU"]], rows)
+    assert len(reader.read_data_lines(path, "latin-1", 2)) == 12
+
+
+def test_read_data_lines_takes_the_lines_after_a_long_header(tmp_path):
+    # The limit counts the lines after the header, not from the start of the file.
+    header = [[f"header {i}", ""] for i in range(19)]
+    rows = [[f"{i},0", "1,0"] for i in range(30)]
+    path = write_header_file(tmp_path / "long_header.asc", header, rows)
+    data_lines = reader.read_data_lines(path, "latin-1", 19)
+    assert len(data_lines) == reader.DATA_CHECK_LINES
+    assert data_lines[0][0] == 20
+
+
+def test_check_first_column_accepts_lines_that_start_with_a_number():
+    reader.check_first_column([(4, ["0,1", "2,5"]), (5, [" 0.2", '"A1"'])])
+
+
+def test_check_first_column_ignores_empty_lines():
+    # The plot ignores them too: pandas skips blank lines.
+    reader.check_first_column([(4, [""]), (5, ["0,1", "2,5"]), (6, ["", ""])])
+
+
+def test_check_first_column_reports_the_line_that_does_not_start_with_a_number():
+    # Not only the first line: the problem may be in the 12th.
+    lines = [(number, [f"{number},0", "1,0"]) for number in range(4, 12)] + [(12, ["> (conj [1 2 3])", ""])]
+    with pytest.raises(ValueError, match=r"invalid char \(line 12\)"):
+        reader.check_first_column(lines)
+
+
+def test_read_unicorn_file_rejects_a_file_that_is_not_a_chromatography_export():
+    # A text file with notes: it has a line with a number, but the first column is not numeric.
+    with pytest.raises(ValueError, match=r"invalid char \(line \d+\)"):
+        read_unicorn_file("fail examples/Invalid file.txt")
 
 
 def test_exclude_monotone_line_gives_the_index_of_the_line_with_the_same_word_repeated():
@@ -313,6 +364,15 @@ def test_find_folder_wavelengths_counts_the_txt_and_asc_files(tmp_path):
 def test_find_folder_wavelengths_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
     assert find_folder_wavelengths(tmp_path) == ([], [], 0)
+
+
+def test_find_folder_wavelengths_gives_a_text_file_as_unreadable():
+    # The folder with the example of a file that is not a chromatography export.
+    wavelengths, unreadable, file_count = find_folder_wavelengths("fail examples")
+    assert wavelengths == []
+    assert [name for name, _ in unreadable] == ["Invalid file.txt"]
+    assert "invalid char" in unreadable[0][1]
+    assert file_count == 1
 
 
 def test_find_folder_wavelengths_with_only_readable_files_has_no_unreadable(tmp_path):

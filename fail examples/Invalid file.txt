@@ -1,0 +1,79 @@
+Divisão
+> (/ 1 2)
+
+Macros
+-> : realiza uma cadeia de ações
+*macro/macroexpressão: # padrão no código que é traduzida em comando(s) específicos 
+--- exemplos:
+> (nth '(1 2 3) 1) ;;sem macro
+2
+>(-> '(1 2 3) (nth 1)) ;; com macro
+2
+> (-> 5 (+ 1) vector (conj  [7.5])) ;; outro exemplo
+[6 [7.5]]
+
+Função anônima #
+> (filter (fn [number] (= (mod number 2) 0)) [1 2 3 4])
+(2 4)
+>(filter #(= (mod % 2) 0) [1 2 3 4])
+(2 4)
+
+Conj
+> (conj [1 2 3] "oi")
+[1 2 3 "oi"]
+
+First
+> (first {:a "hotel" :b "casa"})
+[:a "hotel"]
+> (first {"a" "hotel" "b" "casa"})
+["a" "hotel"]
+
+Get
+> (get {"a" "hotel" "b" "casa"} "a")
+"hotel"
+
+> (get "c" {"a" "hotel" "b" "casa"} "não tem")
+"não tem"
+
+> (get "c" {"a" "hotel" "b" "casa"})
+nil
+
+Assoc
+> (assoc {"a" "hotel" "b" "casa"} "c" "predio")
+{"a" "hotel", "b" "casa", "c" "predio"}
+
+Map
+> (map #(* 2 %) [1 2 3 4])
+(2 4 6 8)
+
+Case
+>(defn fncase [arg] 
+    (case arg 
+      1 "um" 
+      2 "dois" 
+     "não sei"))
+> (fncase 1) -> "um"
+
+Cond
+>(defn condtest [valor]
+      (cond
+      (= valor 1) "um"
+      (= valor 2) "dois"
+      :else "não sei"))
+> (condtest 1) -> "um"
+
+Macro #{}
+> (#{"www" "oi"} 1) -> nil
+> (#{"www" "oi"} "oi") -> "oi"
+> (if (#{"www" "oi"} "oi") "hello" "bye") -> "hello"
+
+Assoc-in
+> (def ages {:boys {:Ruy 27} :girls {:Mary 34}})
+> (assoc-in ages [:boys :Ruy] 28) -> {:boys {:Ruy 28} :girls {:Mary 34}}
+
+Update-in 
+> (def ages {:boys {:Ruy 27} :girls {:Mary 34}})
+> (update-in ages [:boys] assoc :Macaroni 17 :Spaguetti 30) -> {:boys {:Macaroni 17 :Ruy 27 :Spaguetti 30} :girls {:Mary 34}}
+
+
+

@@ -7,6 +7,8 @@ import pandas as pd
 
 # How many lines at the start of a file are looked at to find where the header ends.
 HEADER_SEARCH_LINES = 20
+# How many lines of data, after the header, are checked to see if the file is a chromatography export.
+DATA_CHECK_LINES = 20
 
 # A number with decimal comma or point and an optional exponent: "-0,048", "15.83", "1e-05".
 NUMBER_PATTERN = re.compile(r'[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?')
@@ -31,7 +33,29 @@ def find_header_size(lines):
     for index in range(1, len(lines)):
         if any(is_number(cell) for cell in lines[index]):
             return index
-    raise ValueError("no data found at the start of the file")
+    raise ValueError(f"no data found in the first {HEADER_SEARCH_LINES} lines")
+
+
+def read_data_lines(file_path, encoding, header_size):
+    """The first DATA_CHECK_LINES lines after the header, as (line number, cells).
+
+    The line number counts from 1 at the start of the file, header included. A file with fewer
+    lines of data gives only the lines it has.
+    """
+    with open(file_path, encoding=encoding) as file:
+        lines = islice(file, header_size, header_size + DATA_CHECK_LINES)
+        return [(number, line.rstrip('\r\n').split('\t')) for number, line in enumerate(lines, start=header_size + 1)]
+
+
+def check_first_column(data_lines):
+    """Raise ValueError if a line of data does not start with a number (the x axis column).
+
+    data_lines are (line number, cells), as read_data_lines gives. Lines with no text at all are
+    ignored, as the plot does.
+    """
+    for number, cells in data_lines:
+        if any(cell.strip() for cell in cells) and not is_number(cells[0]):
+            raise ValueError(f"invalid char (line {number})")
 
 
 def exclude_monotone_line(header_lines):
@@ -102,6 +126,9 @@ def read_unicorn_file(file_path, nrows=None):
     'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. When the unit is the same as the end of the name
     (e.g. Fraction/Fraction), it becomes 'Fraction (num)'.
     Also reads older exports (.asc, not UTF-16, with decimal comma).
+
+    Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
+    header that does not start with a number (see check_first_column) is "invalid char (line N)".
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
     with open(file_path, 'rb') as file:
@@ -109,6 +136,7 @@ def read_unicorn_file(file_path, nrows=None):
     with open(file_path, encoding=encoding) as file:
         first_lines = [line.rstrip('\r\n').split('\t') for line in islice(file, HEADER_SEARCH_LINES)]
     header_size = find_header_size(first_lines)
+    check_first_column(read_data_lines(file_path, encoding, header_size))
     header_lines = first_lines[:header_size]
     first_header_line = len(exclude_monotone_line(header_lines))
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
