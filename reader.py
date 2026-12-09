@@ -54,32 +54,59 @@ def read_unicorn_file(file_path, nrows=None):
 # (^|:\d+_): the curve name starts the column name ("UV 1_280") or follows the run
 # prefix of older exports ("Run:10_UV1_280nm"), so text in the run name is not taken.
 # (?!\d): 280 must not match 2800.
+#
+# The last pattern of each curve is the loosest, tried only when the others find nothing: the
+# name can be anywhere in the column name, but with no special character (anything that is not
+# a letter, digit, "_" or space) next to it, and for the wavelength no digit either (280 is not 2800).
 CURVE_PATTERNS = {
     # Second UV pattern: the wavelength alone (e.g. "280 (mAU)"),
     # only when no "UV<number>_280" column exists.
-    'UV': [r'(^|:\d+_)UV ?\d+_{wavelength}(?!\d)', r'(^|:\d+_){wavelength}(?!\d)'],
-    'Cond': [r'(^|:\d+_)Cond'],
-    'Conc': [r'(^|:\d+_)Conc'],
-    'Fraction': [r'(^|:\d+_)Fraction'],
+    'UV': [r'(^|:\d+_)UV ?\d+_{wavelength}(?!\d)', r'(^|:\d+_){wavelength}(?!\d)',
+           r'(?<![^\w ]|\d){wavelength}(?![^\w ]|\d)'],
+    'Cond': [r'(^|:\d+_)Cond', r'Cond(?![^\w ])'],
+    'Conc': [r'(^|:\d+_)Conc', r'Conc(?![^\w ])'],
+    'Fraction': [r'(^|:\d+_)Fraction', r'Fraction(?![^\w ])'],
 }
+
+
+def curve_patterns(curve, wavelength=None):
+    """Regex patterns of a curve, in the order they are tried, with the wavelength put in."""
+    # replace, not format: regex patterns may have other braces, e.g. \d{3}.
+    return [pattern.replace('{wavelength}', str(wavelength)) for pattern in CURVE_PATTERNS[curve]]
+
+
+def columns_by_pattern(columns, patterns):
+    """For each pattern, in order, yield (pattern, columns that match it), in file order.
+
+    Patterns that match no column are left out.
+    """
+    for pattern in patterns:
+        matching = [column for column in columns if re.search(pattern, column)]
+        if matching:
+            yield pattern, matching
 
 
 def find_elution_unit(columns, curves=None):
     """Return the unit of the x axis, e.g. "ml" or "min", or None if it is not found.
 
-    curves are the wanted curves, e.g. [("UV", "330"), ("Cond", None)]. The unit is taken
-    from the first column, in file order, that belongs to one of them: each curve starts
-    with its x axis column, e.g. 'UV 1_330 (min)' -> "min".
+    curves are the wanted curves, e.g. [("UV", "330"), ("Cond", None)]. For each curve, its
+    column is the first one, in file order, that matches its first pattern that finds anything
+    (the same patterns, in the same order, as find_columns). The unit is taken from the first of
+    these columns in the file: each curve starts with its x axis column, e.g. 'UV 1_330 (min)' -> "min".
     Without curves, any curve counts: the first x axis column (1st, 3rd, 5th...) with a unit.
     """
+    columns = list(columns)
     if curves is None:
         # Columns come in pairs (x axis, value); a missing unit is read as "Unnamed".
         x_columns = [column for column in columns[::2] if 'Unnamed' not in column]
     else:
-        patterns = [pattern.replace('{wavelength}', str(wavelength))
-                    for curve, wavelength in curves for pattern in CURVE_PATTERNS[curve]]
-        x_columns = [column for column in columns
-                     if any(re.search(pattern, column) for pattern in patterns)]
+        x_columns = []
+        for curve, wavelength in curves:
+            # The first column of the first pattern that finds the curve.
+            for _, matching in columns_by_pattern(columns, curve_patterns(curve, wavelength)):
+                x_columns.append(matching[0])
+                break
+        x_columns.sort(key=columns.index)
     if not x_columns:
         return None
     # read_unicorn_file always ends the name with the unit in parentheses.
@@ -98,11 +125,9 @@ def find_columns(columns, curve, wavelength=None, user_pattern=None, elution_uni
     if user_pattern is not None:
         patterns = [re.escape(user_pattern)]
     else:
-        # replace, not format: regex patterns may have other braces, e.g. \d{3}.
-        patterns = [pattern.replace('{wavelength}', str(wavelength)) for pattern in CURVE_PATTERNS[curve]]
+        patterns = curve_patterns(curve, wavelength)
 
-    for pattern in patterns:
-        matching = [column for column in columns if re.search(pattern, column)]
+    for pattern, matching in columns_by_pattern(columns, patterns):
         # Look only at the unit at the end: the run name may also contain "ml" (e.g. "5ml").
         volume_columns = [column for column in matching if column.endswith(f'({elution_unit})')]
         value_columns = [column for column in matching if not column.endswith(f'({elution_unit})')]

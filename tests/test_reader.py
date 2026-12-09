@@ -1,5 +1,6 @@
 import reader
-from reader import read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths, find_elution_unit
+from reader import (read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths, find_elution_unit,
+                    curve_patterns, columns_by_pattern)
 import glob
 import pytest
 
@@ -245,3 +246,39 @@ def test_find_elution_unit_without_curves_takes_the_first_x_axis_with_a_unit():
     ]
     assert find_elution_unit(columns) == "min"
     assert find_elution_unit(["Run Log (Unnamed: 0_level_1)", "Run Log (Logbook)"]) is None
+
+
+def test_curve_patterns_put_the_wavelength_in_the_patterns():
+    # No "{wavelength}" is left in the patterns, and they all have the wavelength.
+    patterns = curve_patterns("UV", "280")
+    assert patterns
+    assert not any('{wavelength}' in pattern for pattern in patterns)
+    assert all('280' in pattern for pattern in patterns)
+    # A curve without wavelength gets its patterns as they are.
+    assert curve_patterns("Cond") == reader.CURVE_PATTERNS['Cond']
+
+
+def test_columns_by_pattern_gives_the_matching_columns_of_each_pattern_in_order():
+    # The first UV pattern finds "UV 1_280 (ml)", the second one finds "280 (min)".
+    columns = ["280 (min)", "UV 1_280 (ml)", "Cond (ml)"]
+    first, second = curve_patterns("UV", "280")[:2]
+    assert list(columns_by_pattern(columns, [first, second])) == [(first, ["UV 1_280 (ml)"]), (second, ["280 (min)"])]
+
+
+def test_find_columns_finds_a_curve_with_the_chromatogram_name_in_front():
+    # "Chrom.1" before the curve name: the strict patterns (name at the start) do not find it,
+    # the last, loose one does.
+    columns = ["Chrom.1 UV 1_280 (ml)", "Chrom.1 UV 1_280 (mAU)"]
+    assert find_columns(columns, "UV", "280") == ("Chrom.1 UV 1_280 (ml)", "Chrom.1 UV 1_280 (mAU)")
+
+
+def test_columns_by_pattern_leaves_out_the_patterns_that_find_nothing():
+    assert list(columns_by_pattern(["Cond (ml)", "Cond (mS/cm)"], curve_patterns("UV", "280"))) == []
+
+
+def test_find_elution_unit_takes_the_column_of_the_first_pattern_like_find_columns():
+    # "280 (min)" only matches the second UV pattern; "UV 1_280 (ml)" matches the first one,
+    # which comes first in the list. find_columns uses the "ml" curve, so the unit must be "ml" too.
+    columns = ["280 (min)", "280 (mAU)", "UV 1_280 (ml)", "UV 1_280 (mAU)"]
+    assert find_columns(columns, "UV", "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
+    assert find_elution_unit(columns, [("UV", "280")]) == "ml"
