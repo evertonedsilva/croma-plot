@@ -340,6 +340,22 @@ def test_find_columns_finds_every_curve_in_both_formats():
     assert find_columns(columns, "Fraction") == ("Fractions (ml)", "Fractions ((Fractions))")
 
 
+def test_find_columns_finds_the_fraction_named_only_frac():
+    # "Frac" alone is found too; "Fraction" and "Fractions" still are (see the test above).
+    columns = ["Frac (ml)", "Frac (num)"]
+    assert find_columns(columns, "Fraction") == ("Frac (ml)", "Frac (num)")
+
+
+@pytest.mark.parametrize("curve, name, unit", [
+    ("Cond", "Conductivity", "mS/cm"),
+    ("Conc", "Concentration B", "%"),
+])
+def test_find_columns_finds_the_curve_with_the_full_word_in_the_name(curve, name, unit):
+    # "Cond" and "Conc" are the start of the word: "Conductivity" and "Concentration" are found too.
+    columns = [f"{name} (ml)", f"{name} ({unit})"]
+    assert find_columns(columns, curve) == (f"{name} (ml)", f"{name} ({unit})")
+
+
 def test_find_columns_uses_the_user_pattern_as_plain_text():
     # The user's text is searched as it is: "Conc C" finds the C gradient, not "Conc B",
     # and a "." is a dot, not "any character" as in regex.

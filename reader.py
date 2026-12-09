@@ -140,7 +140,7 @@ CURVE_PATTERNS = {
            r'(?<![^\w ]|\d){wavelength}(?![^\w ]|\d)'],
     'Cond': [r'Cond(?![^\w ])'],
     'Conc': [r'Conc(?![^\w ])'],
-    'Fraction': [r'Fraction(?![^\w ])'],
+    'Fraction': [r'Frac(?![^\w ])'],
 }
 
 
