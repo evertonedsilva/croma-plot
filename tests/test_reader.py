@@ -159,8 +159,8 @@ def test_clean_unit_removes_only_the_special_characters_at_the_ends(text, expect
 
 
 def test_new_column_names_join_the_cells_and_the_value_column_takes_the_name_before_it():
-    # Each column is a tuple with a cell per header line; the blank one comes as "Unnamed".
-    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "mAU")]
+    # Each column is a tuple with a cell per header line; a blank cell is an empty text.
+    columns = [("UV 1_280", "ml"), ("", "mAU")]
     assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
 
 
@@ -169,34 +169,124 @@ def test_new_column_names_with_a_single_cell_take_the_unit_from_its_end():
 
 
 def test_new_column_names_of_a_column_with_data_and_no_header_is_untitled():
-    # No name and no unit: "Untitled (NaN)".
-    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
-    assert new_column_names(columns) == ["UV 1_280 (ml)", "Untitled (NaN)"]
+    # An x axis column with no name and no unit: "Untitled (NaN)".
+    columns = [("UV 1_280", "ml"), ("", "mAU"),
+               ("", "")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
 
 
 def test_new_column_names_of_several_untitled_columns_are_all_different():
     # Equal names would make df[name] give several columns.
-    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1"),
-               ("Unnamed: 2_level_0", "Unnamed: 2_level_1")]
-    assert new_column_names(columns) == ["UV 1_280 (ml)", "Untitled (NaN)", "Untitled (NaN).2"]
+    columns = [("UV 1_280", "ml"), ("", "mAU"),
+               ("", ""), ("", "")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled (NaN).3"]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("corrida1CV091226", "CV"),      # glued to digits
+    ("corrida1MIN", "MIN"),          # as written in the text
+    ("minutes", "minutes"),
+    ("corrida1minuto", "minuto"),
+    ("volume", "volume"),
+])
+def test_find_unit_in_vocabulary_finds_an_entry_with_no_letter_next_to_it(text, expected):
+    assert reader.find_unit_in_vocabulary(text) == expected
+
+
+@pytest.mark.parametrize("text", ["minimum", "admin", "html", "H2O", "10s", "Fraction", "1_280"])
+def test_find_unit_in_vocabulary_ignores_entries_glued_to_letters_and_single_letters(text):
+    # "min" in "minimum" and "ml" in "html" are not units; single letters are not in the vocabulary.
+    assert reader.find_unit_in_vocabulary(text) is None
+
+
+@pytest.mark.parametrize("words, expected", [
+    (["UV", "1_280", "ml"], ("UV 1_280", "ml")),
+    (["Elution", "CV"], ("Elution", "CV")),
+    (["Time", "bar"], ("Time", "bar")),                  # exactly 3 characters is accepted
+    (["Time", "s"], ("Time", "s")),                      # a single letter is accepted
+    (["Velocity", "m/s^2"], ("Velocity", "m/s^2")),      # with "/" or "^": any length
+    (["UV", "1_280", "(_ml)*"], ("UV 1_280", "ml")),     # special characters at the ends are cleaned
+    (["Elution", "minutes"], ("Elution", "minutes")),    # the whole last word is the entry
+    (["column", "volume"], ("column", "volume")),
+    (["ml"], ("", "ml")),                                # only the unit: no name
+])
+def test_split_x_name_and_unit_takes_the_last_word_as_the_unit_when_it_is_one(words, expected):
+    assert reader.split_x_name_and_unit(words) == expected
+
+
+@pytest.mark.parametrize("words, expected", [
+    # The unit is inside a longer word: it stays in the name; only a unit that is the whole word leaves it.
+    (["Proteina", "X", "corrida1CV091226"], ("Proteina X corrida1CV091226", "CV")),
+    (["corrida1CV091226"], ("corrida1CV091226", "CV")),
+    (["Proteina", "X", "CV"], ("Proteina X", "CV")),
+])
+def test_split_x_name_and_unit_keeps_in_the_name_a_unit_found_inside_a_word(words, expected):
+    assert reader.split_x_name_and_unit(words) == expected
+
+
+@pytest.mark.parametrize("words", [
+    ["Run:10_UV1_280nm"],        # long and not in the vocabulary
+    ["UV", "1_280"],
+    ["Cond"],                    # 4 characters: a name, not a unit
+    ["UV", "10"],                # only digits is never a unit
+    ["UV", "()"],                # nothing left after cleaning
+])
+def test_split_x_name_and_unit_without_a_unit_uses_ml_and_keeps_all_the_words_in_the_name(words):
+    assert reader.split_x_name_and_unit(words) == (" ".join(words), "ml")
+
+
+def test_new_column_names_a_value_column_with_no_header_only_has_the_name_of_the_x_column():
+    # A file without the units line: the value columns have a blank header, no unit to show.
+    columns = [("UV 1_280", "ml"), ("", "")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280"]
+
+
+def test_new_column_names_without_the_units_line_use_ml_for_the_x_axis():
+    columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
+    assert new_column_names(columns) == ["Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm", "Run:10_Cond (ml)", "Run:10_Cond"]
+
+
+def test_new_column_names_a_value_column_that_repeats_the_name_of_the_x_column_ends_in_num():
+    # With only one header line, pandas gives a repeated name a ".1" at the end ("UV 1_280.1").
+    columns = [("UV 1_280",), ("UV 1_280.1",), ("Cond",), ("Cond.1",)]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (num)", "Cond (ml)", "Cond (num)"]
+
+
+def test_read_unicorn_file_with_a_single_header_line_of_names_finds_the_curves(tmp_path):
+    # The header is only "UV 1_280 UV 1_280 Cond Cond": no units line, each column with its name.
+    path = write_header_file(tmp_path / "names_only.asc", [["UV 1_280", "UV 1_280", "Cond", "Cond"]],
+                             [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
+    columns = read_unicorn_file(path).columns
+    assert list(columns) == ["UV 1_280 (ml)", "UV 1_280 (num)", "Cond (ml)", "Cond (num)"]
+    assert find_columns(columns, "UV", "280") == ("UV 1_280 (ml)", "UV 1_280 (num)")
+
+
+def test_read_unicorn_file_without_the_units_line_finds_the_curves(tmp_path):
+    # Old format with no units line: the curves were not found (the last word of the name was the unit).
+    path = write_header_file(tmp_path / "no_units.asc",
+                             [["10", "", "10", ""], ["Run:10_UV1_280nm", "", "Run:10_Cond", ""]],
+                             [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
+    columns = read_unicorn_file(path).columns
+    assert find_columns(columns, "UV", "280") == ("Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm")
+    assert find_columns(columns, "Cond") == ("Run:10_Cond (ml)", "Run:10_Cond")
 
 
 def test_new_column_names_an_x_column_with_only_the_unit_does_not_take_the_name_before_it():
     # Only the value columns (2nd, 4th...) take a name. The 3rd column is an x axis: it has no name
     # of its own, and the name of the curve before it was already used by the 2nd column.
-    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "mAU"),
-               ("Unnamed: 2_level_0", "ml"), ("Unnamed: 3_level_0", "mS/cm")]
+    columns = [("UV 1_280", "ml"), ("", "mAU"),
+               ("", "ml"), ("", "mS/cm")]
     assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (ml)", "Untitled (mS/cm)"]
 
 
 def test_new_column_names_a_value_column_after_an_untitled_x_column_has_no_name_to_take():
-    columns = [("Unnamed: 0_level_0", "Unnamed: 0_level_1"), ("Unnamed: 1_level_0", "mAU")]
+    columns = [("", ""), ("", "mAU")]
     assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)"]
 
 
 def test_new_column_names_of_untitled_columns_with_the_same_unit_are_all_different():
-    blank = ("Unnamed: 0_level_0", "Unnamed: 0_level_1")
-    columns = [blank, ("Unnamed: 1_level_0", "mAU"), blank, ("Unnamed: 3_level_0", "mAU")]
+    blank = ("", "")
+    columns = [blank, ("", "mAU"), blank, ("", "mAU")]
     assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)", "Untitled (NaN).2", "Untitled (mAU).3"]
 
 
@@ -215,9 +305,37 @@ def test_read_unicorn_file_names_a_column_with_data_and_no_header_untitled(tmp_p
     assert list(read_unicorn_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
 
 
+def test_header_columns_gives_the_cells_of_each_column_trimmed():
+    header = [["Chrom.1", "", "Chrom.1"], ["UV 1_280", "", "Cond"], ["ml", " mAU", "ml"]]
+    assert reader.header_columns(header, 3) == [("Chrom.1", "UV 1_280", "ml"), ("", "", "mAU"), ("Chrom.1", "Cond", "ml")]
+
+
+def test_header_columns_follows_the_width_of_the_data():
+    # A header with fewer cells than the data: the missing cells are blank. With more, the extra ones are left out.
+    header = [["UV 1_280", ""], ["ml", "mAU"]]
+    assert reader.header_columns(header, 3) == [("UV 1_280", "ml"), ("", "mAU"), ("", "")]
+    assert reader.header_columns(header, 1) == [("UV 1_280", "ml")]
+
+
+def test_new_column_names_keeps_a_header_text_that_has_the_word_unnamed():
+    # "Unnamed" was the name that pandas gave to blank cells; now a blank cell is an empty text.
+    assert new_column_names([("Unnamed run", "ml"), ("", "mAU")]) == ["Unnamed run (ml)", "Unnamed run (mAU)"]
+
+
+def test_read_unicorn_file_with_data_wider_than_the_header_keeps_the_x_axis_values(tmp_path):
+    # Without the right care, pandas takes the first column as the index and moves the values over.
+    path = write_header_file(tmp_path / "wide.asc", [["UV 1_280", ""], ["ml", "mAU"]],
+                             [["1,0", "10,0", ""], ["2,0", "20,0", ""], ["3,0", "30,0", ""]])
+    df = read_unicorn_file(path)
+    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
+    assert df["UV 1_280 (ml)"].tolist() == [1.0, 2.0, 3.0]
+    assert df["UV 1_280 (mAU)"].tolist() == [10.0, 20.0, 30.0]
+    assert list(df.index) == [0, 1, 2]
+
+
 def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
     data = pd.DataFrame({0: [1, 2], 1: [None, None]})
-    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
+    columns = [("UV 1_280", "ml"), ("", "")]
 
     data, columns = drop_empty_columns(data, columns)
 
@@ -227,7 +345,7 @@ def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
 
 def test_drop_empty_columns_keeps_the_column_with_no_header_but_with_data():
     data = pd.DataFrame({0: [1, 2], 1: [3, 4]})
-    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
+    columns = [("UV 1_280", "ml"), ("", "")]
 
     data, columns = drop_empty_columns(data, columns)
 

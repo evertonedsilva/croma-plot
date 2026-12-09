@@ -17,6 +17,23 @@ NUMBER_PATTERN = re.compile(r'[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?'
 UNTITLED_NAME = "Untitled"
 UNTITLED_COLUMN = f"{UNTITLED_NAME} (NaN)"
 
+# The unit of the x axis: what the last word of its header can be.
+# Up to this many characters, or with "/" or "^" (m/s^2), it is accepted as it is.
+SHORT_UNIT_MAX_LENGTH = 3
+# Used when the header has no unit.
+DEFAULT_UNIT = 'ml'
+# Longer units, searched in the last word (not inside other words: "min" is not in "minimum").
+# Units of one letter (s, h, l) are not here: they are short, so they are accepted as they are.
+UNIT_VOCABULARY = (
+    'ml', 'milliliters', 'milliliter', 'mililitros', 'mililitro', 'millilitres', 'millilitre',
+    'min', 'minutes', 'minute', 'minutos', 'minuto',
+    'CV',
+    'liters', 'liter', 'litros', 'litro', 'litres', 'litre',
+    'sec', 'seconds', 'second', 'segundos', 'segundo',
+    'hr', 'hours', 'hour', 'horas', 'hora',
+    'volumes', 'volume',
+)
+
 
 def is_number(cell):
     """True if the whole cell is a number, with decimal comma or point, e.g. "-0,048" or "15.83".
@@ -83,45 +100,96 @@ def clean_unit(text):
     return re.sub(r'^(?:[^\w%]|_)+|(?:[^\w%]|_)+$', '', text)
 
 
-def drop_empty_columns(df, columns):
-    """The DataFrame and the columns (tuples of header cells) without the empty column at the end.
+def header_columns(header_lines, width):
+    """The cells of each of the width columns, as tuples with a cell per header line, without spaces.
 
-    Some exports end every line with a tab, which adds a column with no header ("Unnamed" in
-    every cell). It is dropped only if it is also empty, so no data is lost.
+    header_lines are lists of cells. The width is the one of the data: a header line with fewer
+    cells gives blank cells (""), and the extra cells of a longer one are left out.
     """
-    kept = [i for i, col in enumerate(columns)
-            if not (all('Unnamed' in cell for cell in col) and df.iloc[:, i].isna().all())]
+    return [tuple(line[j].strip() if j < len(line) else '' for line in header_lines) for j in range(width)]
+
+
+def drop_empty_columns(df, columns):
+    """The DataFrame and the columns (tuples of header cells) without the empty columns.
+
+    Some exports end every line with a tab, which adds a column with no header (all cells blank).
+    It is dropped only if it is also empty, so no data is lost.
+    """
+    kept = [i for i, col in enumerate(columns) if any(col) or df.iloc[:, i].notna().any()]
     return df.iloc[:, kept], [columns[i] for i in kept]
+
+
+def find_unit_in_vocabulary(text):
+    """The first entry of UNIT_VOCABULARY found in text, as written there, or None.
+
+    An entry counts only with no letter right before or after it (digits and symbols may be
+    there): "corrida1CV091226" has "CV", but "minimum" has no "min". Upper or lower case.
+    """
+    for entry in UNIT_VOCABULARY:
+        match = re.search(rf'(?<![^\W\d_]){re.escape(entry)}(?![^\W\d_])', text, re.IGNORECASE)
+        if match:
+            return match.group()
+    return None
+
+
+def split_x_name_and_unit(words):
+    """(name, unit) of an x axis column, from the words of its header (the last word has the unit).
+
+    The last word, without the special characters at its ends, is the unit when it is: not only
+    digits, and short (see SHORT_UNIT_MAX_LENGTH) or with "/" or "^", or an entry of the vocabulary.
+    The unit leaves the name only when it is the whole last word; one found inside a longer word
+    ("corrida1CV091226") stays in the name. If there is no unit, it is DEFAULT_UNIT and the name has
+    all the words.
+    """
+    last_word = clean_unit(words[-1])
+    if last_word and not is_number(last_word):
+        if len(last_word) <= SHORT_UNIT_MAX_LENGTH or '/' in last_word or '^' in last_word:
+            return ' '.join(words[:-1]), last_word
+        unit = find_unit_in_vocabulary(last_word)
+        if unit == last_word:
+            return ' '.join(words[:-1]), unit
+        if unit:
+            return ' '.join(words), unit
+    return ' '.join(words), DEFAULT_UNIT
 
 
 def new_column_names(columns):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
-    The cells that are not "Unnamed" are joined and the last word is the unit. Columns come in
-    pairs (x axis, value): a value column (2nd, 4th...) with only the unit takes the name of the x
-    axis column right before it, and only that one. Any other column with no name is "Untitled".
-    A unit equal to the end of the name becomes "num" (e.g. Fraction/Fraction). A column with no
-    name and no unit is "Untitled (NaN)". The names "Untitled ..." that repeat get ".<position>"
-    at the end, so every name stays different.
+    The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
+    column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
+    (2nd, 4th...) the last word is the unit, and with no name of its own it takes the name of the
+    x axis column right before it, and only that one; with a blank header it is only that name,
+    with no unit. A value column that only repeats the name of the x axis column has no unit: it
+    ends in "num". Any other column with no name is "Untitled". A unit equal to the end of the name
+    becomes "num" (e.g. Fraction/Fraction). A column with no name and no unit is "Untitled (NaN)".
+    The names "Untitled ..." that repeat get ".<position>" at the end, so every name stays different.
     """
     new_columns = []
-    ref_x = ''  # name that the column before leaves for this one; forgotten right after
+    ref_x = ''  # name that the x axis column leaves for the value column; forgotten right after
     for i, col in enumerate(columns):
         borrowed_name, ref_x = ref_x, ''
-        words = ' '.join(cell for cell in col if 'Unnamed' not in cell).split()
-        if not words:
+        words = ' '.join(col).split()
+        unit = None
+        if i % 2 == 1:
+            if words:
+                unit = clean_unit(words[-1])
+            name = ' '.join(words[:-1]) or borrowed_name
+            # The header repeats the name of the x axis column: no unit (pandas adds ".1" to a repeat).
+            if borrowed_name and re.sub(r'\.\d+$', '', ' '.join(words)) == borrowed_name:
+                name, unit = borrowed_name, 'num'
+        elif words:
+            name, unit = split_x_name_and_unit(words)
+            ref_x = name
+        else:
+            name = ''
+        if not name and unit is None:
             column = UNTITLED_COLUMN
         else:
-            unit = clean_unit(words[-1])
-            name = ' '.join(words[:-1])
-            if name:
-                ref_x = name
-            else:
-                is_value_column = i % 2 == 1
-                name = borrowed_name if is_value_column and borrowed_name else UNTITLED_NAME
+            name = name or UNTITLED_NAME
             if name.split()[-1:] == [unit]:
                 unit = 'num'
-            column = f"{name} ({unit})".strip()
+            column = name if unit is None else f"{name} ({unit})"
         if column.startswith(UNTITLED_NAME) and column in new_columns:
             column = f"{column}.{i}"
         new_columns.append(column)
@@ -156,11 +224,13 @@ def read_unicorn_file(file_path, nrows=None):
     check_first_x_column(take_data_lines(first_lines, header_size))
     header_lines = first_lines[:header_size]
     first_header_line = len(exclude_monotone_line(header_lines))
+    # The data only: pandas does not read the header, so the width is the one of the data (with a
+    # header it could take the first column as the index when the data is wider) and a repeated
+    # name gets no ".1". The names come from the header cells read above.
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(file_path, header=list(range(first_header_line, header_size)), encoding=encoding,
+    df = pd.read_table(file_path, header=None, skiprows=header_size, encoding=encoding,
                        skipinitialspace=True, nrows=nrows)
-    # Several header lines give each column as a tuple of cells; a single one gives text.
-    columns = [col if isinstance(col, tuple) else (col,) for col in df.columns]
+    columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)
     df.columns = new_column_names(columns)
 
