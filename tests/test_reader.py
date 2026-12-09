@@ -61,33 +61,37 @@ def test_find_header_size_without_any_data_is_an_error():
         find_header_size(lines)
 
 
-def test_read_data_lines_gives_the_lines_after_the_header_with_their_line_numbers(tmp_path):
-    header = [["Chrom.1", "Chrom.1"], ["UV 1_280", ""], ["ml", "mAU"]]
-    path = write_header_file(tmp_path / "data.asc", header, [["0,1", "2,5"], ["0,2", "2,6"]])
-    assert reader.read_data_lines(path, "latin-1", 3) == [(4, ["0,1", "2,5"]), (5, ["0,2", "2,6"])]
+def test_take_data_lines_gives_the_lines_after_the_header_with_their_line_numbers():
+    lines = [["Chrom.1", "Chrom.1"], ["UV 1_280", ""], ["ml", "mAU"], ["0,1", "2,5"], ["0,2", "2,6"]]
+    assert reader.take_data_lines(lines, 3) == [(4, ["0,1", "2,5"]), (5, ["0,2", "2,6"])]
 
 
-def test_read_data_lines_stops_at_the_limit(tmp_path):
-    rows = [[f"{i},0", "1,0"] for i in range(30)]
-    path = write_header_file(tmp_path / "long.asc", [["UV 1_280", ""], ["ml", "mAU"]], rows)
-    assert len(reader.read_data_lines(path, "latin-1", 2)) == reader.DATA_CHECK_LINES
+def test_take_data_lines_stops_at_the_limit():
+    lines = [["UV 1_280", ""], ["ml", "mAU"]] + [[f"{i},0", "1,0"] for i in range(30)]
+    assert len(reader.take_data_lines(lines, 2)) == reader.DATA_CHECK_LINES
 
 
-def test_read_data_lines_of_a_short_file_gives_the_lines_that_exist(tmp_path):
+def test_take_data_lines_of_a_short_file_gives_the_lines_that_exist():
     # Only 12 lines of data: no error, the 12 are given.
-    rows = [[f"{i},0", "1,0"] for i in range(12)]
-    path = write_header_file(tmp_path / "short.asc", [["UV 1_280", ""], ["ml", "mAU"]], rows)
-    assert len(reader.read_data_lines(path, "latin-1", 2)) == 12
+    lines = [["UV 1_280", ""], ["ml", "mAU"]] + [[f"{i},0", "1,0"] for i in range(12)]
+    assert len(reader.take_data_lines(lines, 2)) == 12
 
 
-def test_read_data_lines_takes_the_lines_after_a_long_header(tmp_path):
+def test_take_data_lines_takes_the_lines_after_a_long_header():
     # The limit counts the lines after the header, not from the start of the file.
-    header = [[f"header {i}", ""] for i in range(19)]
-    rows = [[f"{i},0", "1,0"] for i in range(30)]
-    path = write_header_file(tmp_path / "long_header.asc", header, rows)
-    data_lines = reader.read_data_lines(path, "latin-1", 19)
+    lines = [[f"header {i}", ""] for i in range(19)] + [[f"{i},0", "1,0"] for i in range(30)]
+    data_lines = reader.take_data_lines(lines, 19)
     assert len(data_lines) == reader.DATA_CHECK_LINES
     assert data_lines[0][0] == 20
+
+
+def test_read_unicorn_file_checks_the_data_lines_after_a_long_header(tmp_path):
+    # Header of 19 lines: the 20 lines of data are the file lines 20 to 39, all of them looked at.
+    header = [[f"header {i}", ""] for i in range(19)]
+    rows = [[f"{i},0", "1,0"] for i in range(19)] + [["text", "1,0"]]
+    path = write_header_file(tmp_path / "long_header.asc", header, rows)
+    with pytest.raises(ValueError, match=r"invalid char \(line 39\)"):
+        read_unicorn_file(path)
 
 
 def test_check_first_column_accepts_lines_that_start_with_a_number():

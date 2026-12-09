@@ -36,21 +36,20 @@ def find_header_size(lines):
     raise ValueError(f"no data found in the first {HEADER_SEARCH_LINES} lines")
 
 
-def read_data_lines(file_path, encoding, header_size):
+def take_data_lines(lines, header_size):
     """The first DATA_CHECK_LINES lines after the header, as (line number, cells).
 
-    The line number counts from 1 at the start of the file, header included. A file with fewer
-    lines of data gives only the lines it has.
+    lines are the first lines of the file, each one a list of cells. The line number counts from 1
+    at the start of the file, header included. With fewer lines of data, only the lines there are.
     """
-    with open(file_path, encoding=encoding) as file:
-        lines = islice(file, header_size, header_size + DATA_CHECK_LINES)
-        return [(number, line.rstrip('\r\n').split('\t')) for number, line in enumerate(lines, start=header_size + 1)]
+    data_lines = lines[header_size:header_size + DATA_CHECK_LINES]
+    return list(enumerate(data_lines, start=header_size + 1))
 
 
 def check_first_column(data_lines):
     """Raise ValueError if a line of data does not start with a number (the x axis column).
 
-    data_lines are (line number, cells), as read_data_lines gives. Lines with no text at all are
+    data_lines are (line number, cells), as take_data_lines gives. Lines with no text at all are
     ignored, as the plot does.
     """
     for number, cells in data_lines:
@@ -134,9 +133,11 @@ def read_unicorn_file(file_path, nrows=None):
     with open(file_path, 'rb') as file:
         encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
     with open(file_path, encoding=encoding) as file:
-        first_lines = [line.rstrip('\r\n').split('\t') for line in islice(file, HEADER_SEARCH_LINES)]
-    header_size = find_header_size(first_lines)
-    check_first_column(read_data_lines(file_path, encoding, header_size))
+        # The lines to find the header and, after it, the lines of data to check: read once.
+        first_lines = [line.rstrip('\r\n').split('\t')
+                       for line in islice(file, HEADER_SEARCH_LINES + DATA_CHECK_LINES)]
+    header_size = find_header_size(first_lines[:HEADER_SEARCH_LINES])
+    check_first_column(take_data_lines(first_lines, header_size))
     header_lines = first_lines[:header_size]
     first_header_line = len(exclude_monotone_line(header_lines))
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
