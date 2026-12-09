@@ -25,7 +25,7 @@ def test_is_number_accepts_whole_cells_that_are_numbers(cell):
     assert is_number(cell)
 
 
-@pytest.mark.parametrize("cell", ["UV 1_280", "ml", "mAU", "", '"3"', "nan", "inf"])
+@pytest.mark.parametrize("cell", ["UV 1_280", "ml", "mAU", "", '"3"', "nan", "inf", "1_0"])
 def test_is_number_rejects_text_even_with_digits_and_empty_cells(cell):
     # "UV 1_280" has digits but is a curve name; an empty cell is not a number either.
     assert not is_number(cell)

@@ -1,5 +1,4 @@
 """Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
-import math
 import os
 import re
 from itertools import islice
@@ -9,16 +8,16 @@ import pandas as pd
 # How many lines at the start of a file are looked at to find where the header ends.
 HEADER_SEARCH_LINES = 20
 
+# A number with decimal comma or point and an optional exponent: "-0,048", "15.83", "1e-05".
+NUMBER_PATTERN = re.compile(r'[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?')
+
 
 def is_number(cell):
     """True if the whole cell is a number, with decimal comma or point, e.g. "-0,048" or "15.83".
 
-    Text with digits ("UV 1_280") and empty cells are not numbers.
+    Text with digits ("UV 1_280"), "nan", "inf" and empty cells are not numbers.
     """
-    try:
-        return math.isfinite(float(cell.strip().replace(',', '.')))
-    except ValueError:
-        return False
+    return NUMBER_PATTERN.fullmatch(cell.strip()) is not None
 
 
 def find_header_size(lines):
