@@ -5,6 +5,8 @@ import pytest
 
 EXAMPLE_FILE = "examples/Desalting HiPrep.txt"
 EXAMPLE_FILES = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
+# "frac only" has fractions and no absorbance, so it is left out of the UV test.
+EXAMPLE_FILES_WITH_UV = [path for path in EXAMPLE_FILES if "frac only" not in path]
 
 
 def test_example_files_are_found():
@@ -29,7 +31,7 @@ def test_values_of_example_file():
     assert first_row["UV 1_280 (mAU)"] == pytest.approx(-0.023458)
     assert first_row["Cond (mS/cm)"] == pytest.approx(16.00425)
 
-@pytest.mark.parametrize("path", EXAMPLE_FILES)
+@pytest.mark.parametrize("path", EXAMPLE_FILES_WITH_UV)
 def test_every_example_file_has_uv_columns_and_data(path):
     df = read_unicorn_file(path)
     # The x axis unit comes from the file: some examples are in minutes.

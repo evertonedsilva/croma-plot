@@ -240,17 +240,28 @@ def test_read_files_returns_the_warnings_of_each_file(tmp_path):
 
 
 def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
-    # Superdex 200 has 254 and 280 nm.
+    # HisTrap 280&254nm has 254 and 280 nm.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
     source.mkdir()
     destination.mkdir()
-    shutil.copy("examples/Superdex 200.asc", source)
+    shutil.copy("examples/HisTrap 280&254nm.asc", source)
 
     failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('280', '254')), source, destination)
 
     assert failures == []
-    assert (destination / "Superdex 200.png").exists()
+    assert (destination / "HisTrap 280&254nm.png").exists()
+
+
+def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path, monkeypatch):
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_cond=0, plot_grad=0, plot_frac=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, "examples/HisTrap 280&254nm.asc", tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes) == 1
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["280 nm", "254 nm"]
+    assert figure.axes[0].get_ylabel() == "Abs. 280/254nm (mAU)"
 
 
 def test_absorbance_axis_label_shows_wavelengths_not_found():
