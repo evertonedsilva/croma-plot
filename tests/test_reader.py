@@ -12,6 +12,13 @@ EXAMPLE_FILES = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
 EXAMPLE_FILES_WITH_UV = [path for path in EXAMPLE_FILES if "frac only" not in path]
 
 
+def write_header_file(path, header_lines, rows):
+    """File with the header lines and the data rows, cells separated by a tab."""
+    lines = ["\t".join(line) for line in header_lines] + ["\t".join(row) for row in rows]
+    path.write_text("\n".join(lines), encoding="latin-1")
+    return path
+
+
 @pytest.mark.parametrize("cell", ["-0,048302", "15.83", "1e-05", " 3 ", "0"])
 def test_is_number_accepts_whole_cells_that_are_numbers(cell):
     # Decimal comma or point; spaces around the value (older exports) do not matter.
@@ -124,13 +131,6 @@ def test_drop_empty_columns_keeps_the_column_with_no_header_but_with_data():
     assert list(data.columns) == [0, 1]
 
 
-def write_header_file(path, header_lines, rows):
-    """File with the header lines and the data rows, cells separated by a tab."""
-    lines = ["\t".join(line) for line in header_lines] + ["\t".join(row) for row in rows]
-    path.write_text("\n".join(lines), encoding="latin-1")
-    return path
-
-
 def test_column_names_join_the_header_lines_and_end_with_the_unit(tmp_path):
     # The repeated "Chrom.1" line is left out, the value columns take the name of the column before
     # them, and the empty column that the tab at the end of every line creates is dropped.
@@ -153,18 +153,17 @@ def test_column_names_of_a_column_with_only_the_unit_take_the_name_of_the_previo
 
 def test_file_without_the_units_line_keeps_every_data_row(tmp_path):
     # Without the units line, the first data row used to be read as the units and lost.
-    lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t"] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(1, 11)]
-    path = tmp_path / "no_units.asc"
-    path.write_text("\n".join(lines), encoding="latin-1")
+    header = [["10", "", "10", ""], ["Run:10_UV1_280nm", "", "Run:10_Cond", ""]]
+    rows = [[f"{i},0", f"{i * 10},0", f"{i},0", f"15,{i}"] for i in range(1, 11)]
+    path = write_header_file(tmp_path / "no_units.asc", header, rows)
 
     assert len(read_unicorn_file(path)) == 10
 
 
 def test_file_with_only_the_first_line_as_header_is_read(tmp_path):
     # One header line: each cell has the name and the unit at the end, e.g. "UV 1_280 (_ml)*".
-    lines = ["UV 1_280 (_ml)*\tUV 1_280 (_mAU)*"] + [f"{i},5\t{i * 10},5" for i in range(1, 11)]
-    path = tmp_path / "one_line_header.asc"
-    path.write_text("\n".join(lines), encoding="latin-1")
+    rows = [[f"{i},5", f"{i * 10},5"] for i in range(1, 11)]
+    path = write_header_file(tmp_path / "one_line_header.asc", [["UV 1_280 (_ml)*", "UV 1_280 (_mAU)*"]], rows)
 
     df = read_unicorn_file(path)
 
