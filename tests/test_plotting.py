@@ -523,6 +523,15 @@ def test_curve_in_another_unit_is_skipped(tmp_path, monkeypatch):
     assert figure.axes[0].get_xlabel() == "Elution (mL)"
 
 
+def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
+    # 280 nm is in ml and 254 nm in min: the plot is in ml, so 254 nm is skipped, but the
+    # warning says it is in another unit; "254 nm missing" would be wrong, it is in the file.
+    path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
+
+    assert akta_ploting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
+
+
 def test_axis_order_with_every_curve_keeps_absorbance_left():
     # Absorbance on the left axis (Y1), then gradient (Y2) and conductivity (Y3), as before.
     assert axis_order({'abs', 'cond', 'grad'}) == ['abs', 'grad', 'cond']

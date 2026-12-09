@@ -406,7 +406,12 @@ def akta_ploting(cfg, file_path, destination_dir):
     for wavelength in requested:
         volume, absorbance = find_columns(columns, "UV", wavelength, elution_unit=elution_unit)
         if volume is None:
-            warn(f"{wavelength} nm missing")
+            # In the file, but in another unit than the x axis: not "missing".
+            wavelength_unit = find_elution_unit(columns, [("UV", wavelength)])
+            if wavelength_unit is None:
+                warn(f"{wavelength} nm missing")
+            else:
+                warn(f"{wavelength} nm is in {wavelength_unit}, not {elution_unit}")
         else:
             curves.append((wavelength, volume, absorbance))
 
