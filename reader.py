@@ -46,14 +46,15 @@ def take_data_lines(lines, header_size):
     return list(enumerate(data_lines, start=header_size + 1))
 
 
-def check_first_column(data_lines):
-    """Raise ValueError if a line of data does not start with a number (the x axis column).
+def check_first_x_column(data_lines):
+    """Raise ValueError if the first cell (the x axis column) of a line of data is not a number.
 
-    data_lines are (line number, cells), as take_data_lines gives. Lines with no text at all are
-    ignored, as the plot does.
+    data_lines are (line number, cells), as take_data_lines gives. A blank cell is accepted, so an
+    empty line is too (the plot ignores it as well): only text proves that the file is not an export.
     """
     for number, cells in data_lines:
-        if any(cell.strip() for cell in cells) and not is_number(cells[0]):
+        x_cell = cells[0].strip()
+        if x_cell and not is_number(x_cell):
             raise ValueError(f"invalid char (line {number})")
 
 
@@ -127,7 +128,7 @@ def read_unicorn_file(file_path, nrows=None):
     Also reads older exports (.asc, not UTF-16, with decimal comma).
 
     Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
-    header that does not start with a number (see check_first_column) is "invalid char (line N)".
+    header that starts with text instead of a number (see check_first_x_column) is "invalid char (line N)".
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
     with open(file_path, 'rb') as file:
@@ -137,7 +138,7 @@ def read_unicorn_file(file_path, nrows=None):
         first_lines = [line.rstrip('\r\n').split('\t')
                        for line in islice(file, HEADER_SEARCH_LINES + DATA_CHECK_LINES)]
     header_size = find_header_size(first_lines[:HEADER_SEARCH_LINES])
-    check_first_column(take_data_lines(first_lines, header_size))
+    check_first_x_column(take_data_lines(first_lines, header_size))
     header_lines = first_lines[:header_size]
     first_header_line = len(exclude_monotone_line(header_lines))
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').

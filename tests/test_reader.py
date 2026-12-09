@@ -94,20 +94,25 @@ def test_read_unicorn_file_checks_the_data_lines_after_a_long_header(tmp_path):
         read_unicorn_file(path)
 
 
-def test_check_first_column_accepts_lines_that_start_with_a_number():
-    reader.check_first_column([(4, ["0,1", "2,5"]), (5, [" 0.2", '"A1"'])])
+def test_check_first_x_column_accepts_lines_that_start_with_a_number():
+    reader.check_first_x_column([(4, ["0,1", "2,5"]), (5, [" 0.2", '"A1"'])])
 
 
-def test_check_first_column_ignores_empty_lines():
+def test_check_first_x_column_ignores_empty_lines():
     # The plot ignores them too: pandas skips blank lines.
-    reader.check_first_column([(4, [""]), (5, ["0,1", "2,5"]), (6, ["", ""])])
+    reader.check_first_x_column([(4, [""]), (5, ["0,1", "2,5"]), (6, ["", ""])])
 
 
-def test_check_first_column_reports_the_line_that_does_not_start_with_a_number():
+def test_check_first_x_column_accepts_a_blank_first_cell_even_with_values_in_the_other_cells():
+    # Only text in the x axis column proves the file is not an export; a blank cell does not.
+    reader.check_first_x_column([(4, ["", "2,5"]), (5, [" ", "2,6", ""])])
+
+
+def test_check_first_x_column_reports_the_line_that_does_not_start_with_a_number():
     # Not only the first line: the problem may be in the 12th.
     lines = [(number, [f"{number},0", "1,0"]) for number in range(4, 12)] + [(12, ["> (conj [1 2 3])", ""])]
     with pytest.raises(ValueError, match=r"invalid char \(line 12\)"):
-        reader.check_first_column(lines)
+        reader.check_first_x_column(lines)
 
 
 def test_read_unicorn_file_rejects_a_file_that_is_not_a_chromatography_export():
