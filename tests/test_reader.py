@@ -258,11 +258,15 @@ def test_curve_patterns_put_the_wavelength_in_the_patterns():
     assert curve_patterns("Cond") == reader.CURVE_PATTERNS['Cond']
 
 
-def test_columns_by_pattern_gives_the_matching_columns_of_each_pattern_in_order():
-    # The first UV pattern finds "UV 1_280 (ml)", the second one finds "280 (min)".
+def test_columns_by_pattern_gives_first_the_columns_of_the_first_pattern_that_finds_something():
+    # As find_columns uses it: the first result is the one that counts. The "UV<number>_280"
+    # pattern finds "UV 1_280 (ml)" first, even with a "280 (min)" column in the file.
     columns = ["280 (min)", "UV 1_280 (ml)", "Cond (ml)"]
-    first, second = curve_patterns("UV", "280")[:2]
-    assert list(columns_by_pattern(columns, [first, second])) == [(first, ["UV 1_280 (ml)"]), (second, ["280 (min)"])]
+    _, matching = next(columns_by_pattern(columns, curve_patterns("UV", "280")))
+    assert matching == ["UV 1_280 (ml)"]
+    # The conductivity is found by its own patterns.
+    _, cond_matching = next(columns_by_pattern(columns, curve_patterns("Cond")))
+    assert cond_matching == ["Cond (ml)"]
 
 
 def test_find_columns_finds_a_curve_with_the_chromatogram_name_in_front():

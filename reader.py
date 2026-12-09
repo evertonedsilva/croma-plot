@@ -51,21 +51,16 @@ def read_unicorn_file(file_path, nrows=None):
 
 # Regex patterns of the column names of each curve, tried in order: the first one that
 # finds the curve is used. {wavelength} is replaced by the wavelength, e.g. 280.
-# (^|:\d+_): the curve name starts the column name ("UV 1_280") or follows the run
-# prefix of older exports ("Run:10_UV1_280nm"), so text in the run name is not taken.
-# (?!\d): 280 must not match 2800.
-#
-# The last pattern of each curve is the loosest, tried only when the others find nothing: the
-# name can be anywhere in the column name, but with no special character (anything that is not
-# a letter, digit, "_" or space) next to it, and for the wavelength no digit either (280 is not 2800).
+# The name can be anywhere in the column name ("UV 1_280", "Chrom.1 UV 1_280", "Run:10_UV1_280nm"),
+# but with no special character (anything that is not a letter, digit, "_" or space) next to it,
+# so text in the run name ("Sample 280:10_Cond") is not taken. For the wavelength, no digit
+# next to it either (280 is not 2800 nor 1280).
 CURVE_PATTERNS = {
-    # Second UV pattern: the wavelength alone (e.g. "280 (mAU)"),
-    # only when no "UV<number>_280" column exists.
-    'UV': [r'(^|:\d+_)UV ?\d+_{wavelength}(?!\d)', r'(^|:\d+_){wavelength}(?!\d)',
+    'UV': [r'(?<![^\w ]|\d)UV ?\d+_{wavelength}(?![^\w ]|\d)',
            r'(?<![^\w ]|\d){wavelength}(?![^\w ]|\d)'],
-    'Cond': [r'(^|:\d+_)Cond', r'Cond(?![^\w ])'],
-    'Conc': [r'(^|:\d+_)Conc', r'Conc(?![^\w ])'],
-    'Fraction': [r'(^|:\d+_)Fraction', r'Fraction(?![^\w ])'],
+    'Cond': [r'Cond(?![^\w ])'],
+    'Conc': [r'Conc(?![^\w ])'],
+    'Fraction': [r'Fraction(?![^\w ])'],
 }
 
 
