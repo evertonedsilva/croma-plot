@@ -532,6 +532,21 @@ def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
     assert akta_ploting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
 
 
+@pytest.mark.parametrize("curve_name, option, expected", [
+    ("Cond", "plot_cond", "conductivity is in min, not ml"),
+    ("Conc", "plot_grad", "gradient is in min, not ml"),
+    ("Fractions", "plot_frac", "fraction is in min, not ml"),
+])
+def test_curve_in_another_unit_is_warned_as_such_not_as_missing(tmp_path, curve_name, option, expected):
+    # The UV is in ml, so the plot is in ml; the other curve is in min and is skipped, but the
+    # warning says it is in another unit: "no ... data" would be wrong, it is in the file.
+    path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), (curve_name, "min", "mS/cm")])
+    options = {"plot_frac": 0, "plot_cond": 0, "plot_grad": 0, option: 1}
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), **options)
+
+    assert akta_ploting(cfg, path, tmp_path) == [expected]
+
+
 def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, monkeypatch):
     # The 280 nm column is in the file but has no values: the warning says "empty" (not
     # "in the given range") and the empty curve stays on the plot, so the user sees it is there.

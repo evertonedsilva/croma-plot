@@ -401,18 +401,21 @@ def akta_ploting(cfg, file_path, destination_dir):
                                                  ("Fraction", cfg.plot_frac)) if plot == 1]
     elution_unit = find_elution_unit(columns, wanted) or find_elution_unit(columns) or 'ml'
 
+    def warn_curve_not_found(curve, wavelength, label, missing_message):
+        # In the file, but in another unit than the x axis: not "missing".
+        curve_unit = find_elution_unit(columns, [(curve, wavelength)])
+        if curve_unit is None:
+            warn(missing_message)
+        else:
+            warn(f"{label} is in {curve_unit}, not {elution_unit}")
+
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
     empty_wavelengths = []
     for wavelength in requested:
         volume, absorbance = find_columns(columns, "UV", wavelength, elution_unit=elution_unit)
         if volume is None:
-            # In the file, but in another unit than the x axis: not "missing".
-            wavelength_unit = find_elution_unit(columns, [("UV", wavelength)])
-            if wavelength_unit is None:
-                warn(f"{wavelength} nm missing")
-            else:
-                warn(f"{wavelength} nm is in {wavelength_unit}, not {elution_unit}")
+            warn_curve_not_found("UV", wavelength, f"{wavelength} nm", f"{wavelength} nm missing")
         else:
             curves.append((wavelength, volume, absorbance))
             # In the file but without any value: still plotted (empty), so the user sees it is there.
@@ -428,15 +431,15 @@ def akta_ploting(cfg, file_path, destination_dir):
     plot_cond = cfg.plot_cond
     plot_grad = cfg.plot_grad
     if frac_X is None and plot_frac == 1:
-        warn("no fraction data")
+        warn_curve_not_found("Fraction", None, "fraction", "no fraction data")
         plot_frac = 0
 
     if cond_X is None and plot_cond == 1:
-        warn("no conductivity data")
+        warn_curve_not_found("Cond", None, "conductivity", "no conductivity data")
         plot_cond = 0
 
     if grad_X is None and plot_grad == 1:
-        warn("no gradient data")
+        warn_curve_not_found("Conc", None, "gradient", "no gradient data")
         plot_grad = 0
     elif plot_grad == 1 and not gradient_leaves_zero(df_data_raw, grad_Y):
         warn("gradient never leaves 0 %")
