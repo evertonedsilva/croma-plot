@@ -13,6 +13,10 @@ DATA_CHECK_LINES = 20
 # A number with decimal comma or point and an optional exponent: "-0,048", "15.83", "1e-05".
 NUMBER_PATTERN = re.compile(r'[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?')
 
+# Name of a column with no name in the header; with no unit either, it is UNTITLED_COLUMN.
+UNTITLED_NAME = "Untitled"
+UNTITLED_COLUMN = f"{UNTITLED_NAME} (NaN)"
+
 
 def is_number(cell):
     """True if the whole cell is a number, with decimal comma or point, e.g. "-0,048" or "15.83".
@@ -93,23 +97,34 @@ def drop_empty_columns(df, columns):
 def new_column_names(columns):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
-    The cells that are not "Unnamed" are joined and the last word is the unit. A column with only
-    the unit (the value of a pair) takes the name of the one before it. A unit equal to the end
-    of the name becomes "num" (e.g. Fraction/Fraction). A column with data but no header is "Unnamed".
+    The cells that are not "Unnamed" are joined and the last word is the unit. Columns come in
+    pairs (x axis, value): a value column (2nd, 4th...) with only the unit takes the name of the x
+    axis column right before it, and only that one. Any other column with no name is "Untitled".
+    A unit equal to the end of the name becomes "num" (e.g. Fraction/Fraction). A column with no
+    name and no unit is "Untitled (NaN)". The names "Untitled ..." that repeat get ".<position>"
+    at the end, so every name stays different.
     """
     new_columns = []
-    ref_x = ''
+    ref_x = ''  # name that the column before leaves for this one; forgotten right after
     for i, col in enumerate(columns):
+        borrowed_name, ref_x = ref_x, ''
         words = ' '.join(cell for cell in col if 'Unnamed' not in cell).split()
         if not words:
-            new_columns.append(f"Unnamed: {i}")
-            continue
-        unit = clean_unit(words[-1])
-        name = ' '.join(words[:-1]) or ref_x
-        ref_x = name
-        if name.split()[-1:] == [unit]:
-            unit = 'num'
-        new_columns.append(f"{name} ({unit})".strip())
+            column = UNTITLED_COLUMN
+        else:
+            unit = clean_unit(words[-1])
+            name = ' '.join(words[:-1])
+            if name:
+                ref_x = name
+            else:
+                is_value_column = i % 2 == 1
+                name = borrowed_name if is_value_column and borrowed_name else UNTITLED_NAME
+            if name.split()[-1:] == [unit]:
+                unit = 'num'
+            column = f"{name} ({unit})".strip()
+        if column.startswith(UNTITLED_NAME) and column in new_columns:
+            column = f"{column}.{i}"
+        new_columns.append(column)
     return new_columns
 
 
@@ -202,8 +217,8 @@ def find_elution_unit(columns, curves=None):
     """
     columns = list(columns)
     if curves is None:
-        # Columns come in pairs (x axis, value); a missing unit is read as "Unnamed".
-        x_columns = [column for column in columns[::2] if 'Unnamed' not in column]
+        # Columns come in pairs (x axis, value); a column with no name and no unit is "Untitled (NaN)".
+        x_columns = [column for column in columns[::2] if not column.startswith(UNTITLED_COLUMN)]
     else:
         x_columns = []
         for curve, wavelength in curves:

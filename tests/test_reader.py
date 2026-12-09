@@ -168,9 +168,51 @@ def test_new_column_names_with_a_single_cell_take_the_unit_from_its_end():
     assert new_column_names([("UV 1_280 (_ml)*",)]) == ["UV 1_280 (ml)"]
 
 
-def test_new_column_names_of_a_column_with_data_and_no_header_is_unnamed():
+def test_new_column_names_of_a_column_with_data_and_no_header_is_untitled():
+    # No name and no unit: "Untitled (NaN)".
     columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1")]
-    assert new_column_names(columns) == ["UV 1_280 (ml)", "Unnamed: 1"]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "Untitled (NaN)"]
+
+
+def test_new_column_names_of_several_untitled_columns_are_all_different():
+    # Equal names would make df[name] give several columns.
+    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "Unnamed: 1_level_1"),
+               ("Unnamed: 2_level_0", "Unnamed: 2_level_1")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "Untitled (NaN)", "Untitled (NaN).2"]
+
+
+def test_new_column_names_an_x_column_with_only_the_unit_does_not_take_the_name_before_it():
+    # Only the value columns (2nd, 4th...) take a name. The 3rd column is an x axis: it has no name
+    # of its own, and the name of the curve before it was already used by the 2nd column.
+    columns = [("UV 1_280", "ml"), ("Unnamed: 1_level_0", "mAU"),
+               ("Unnamed: 2_level_0", "ml"), ("Unnamed: 3_level_0", "mS/cm")]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (ml)", "Untitled (mS/cm)"]
+
+
+def test_new_column_names_a_value_column_after_an_untitled_x_column_has_no_name_to_take():
+    columns = [("Unnamed: 0_level_0", "Unnamed: 0_level_1"), ("Unnamed: 1_level_0", "mAU")]
+    assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)"]
+
+
+def test_new_column_names_of_untitled_columns_with_the_same_unit_are_all_different():
+    blank = ("Unnamed: 0_level_0", "Unnamed: 0_level_1")
+    columns = [blank, ("Unnamed: 1_level_0", "mAU"), blank, ("Unnamed: 3_level_0", "mAU")]
+    assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)", "Untitled (NaN).2", "Untitled (mAU).3"]
+
+
+def test_read_unicorn_file_a_curve_without_name_does_not_take_the_name_of_the_curve_before(tmp_path):
+    # The 2nd curve has no name and no x unit; only its value column has a unit ("mS/cm").
+    path = write_header_file(tmp_path / "anonymous_curve.asc",
+                             [["UV 1_280", "", "", ""], ["ml", "mAU", "", "mS/cm"]],
+                             [["1,0", "2,0", "1,0", "3,0"], ["2,0", "2,5", "2,0", "3,5"]])
+    assert list(read_unicorn_file(path).columns) == [
+        "UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled (mS/cm)"]
+
+
+def test_read_unicorn_file_names_a_column_with_data_and_no_header_untitled(tmp_path):
+    path = write_header_file(tmp_path / "untitled.asc", [["UV 1_280", "", ""], ["ml", "mAU", ""]],
+                             [["1,0", "2,0", "3,0"], ["2,0", "2,5", "3,5"]])
+    assert list(read_unicorn_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
 
 
 def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
@@ -471,8 +513,8 @@ def test_find_columns_tries_the_patterns_in_order(monkeypatch):
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_example_files_have_no_column_without_unit(path):
-    # A tab at the end of each line used to create an extra empty "Unnamed" column.
-    assert not [column for column in read_unicorn_file(path).columns if 'Unnamed' in column]
+    # A tab at the end of each line used to create an extra empty column, with no name and no unit.
+    assert not [column for column in read_unicorn_file(path).columns if column.startswith(reader.UNTITLED_COLUMN)]
 
 
 def test_find_columns_prefers_the_curve_with_less_text_after_the_match():
@@ -529,12 +571,12 @@ def test_find_elution_unit_without_curves_takes_the_first_x_axis_with_a_unit():
     # No wanted curve: any curve gives the unit. Columns come in pairs (x axis, value),
     # so only the 1st, 3rd, 5th... columns are x axes; one without unit is skipped.
     columns = [
-        "Run Log (Unnamed: 0_level_1)", "Run Log (Logbook)",
+        "Untitled (NaN)", "Run Log (Logbook)",
         "Injection (min)", "Injection (num)",
         "UV 1_254 (ml)", "UV 1_254 (mAU)",
     ]
     assert find_elution_unit(columns) == "min"
-    assert find_elution_unit(["Run Log (Unnamed: 0_level_1)", "Run Log (Logbook)"]) is None
+    assert find_elution_unit(["Untitled (NaN)", "Run Log (Logbook)"]) is None
 
 
 def test_curve_patterns_put_the_wavelength_in_the_patterns():
