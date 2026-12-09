@@ -49,6 +49,21 @@ def report_text(failures, warnings):
     return "\n\n".join(parts)
 
 
+def folder_message(unreadable, file_count):
+    """Text of the window shown when the Source folder is chosen.
+
+    The files that could not be read; or, if there are none, that the folder has no .txt/.asc
+    files; or how many files were read (the number helps to notice a wrong folder).
+    """
+    if unreadable:
+        return section_text("Not read", unreadable)
+    if file_count == 0:
+        return "Empty folder: no .txt or .asc files found"
+    if file_count == 1:
+        return "1 file was read successfully"
+    return f"{file_count} files were read successfully"
+
+
 def show_report(text, title="Plot report"):
     """Window with a scroll bar showing the report; it stays open until closed."""
     window = Toplevel()
@@ -61,9 +76,11 @@ def show_report(text, title="Plot report"):
 
 
 def select_directory(path_var):
+    """Ask for a folder and put it in path_var. True if one was chosen, False if the dialog was canceled."""
     directory = filedialog.askdirectory()
     if directory:
         path_var.set(directory)
+    return bool(directory)
 
 def toggle_entries_n(option, entry_list):
     if option == "n":
@@ -122,8 +139,13 @@ def create_interface():
     Label(content_frame, text = 'DIRECTORY:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
     source_dir_var = StringVar(value='C:/')
     
+    def choose_source_directory():
+        # Only a chosen folder updates the boxes; canceling the dialog keeps everything as it was.
+        if select_directory(source_dir_var):
+            update_wavelength_boxes()
+
     # Button to choose the folder
-    Button(content_frame, text="Source :", command=lambda: (select_directory(source_dir_var), update_wavelength_boxes())).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
+    Button(content_frame, text="Source :", command=choose_source_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
     # Label to show the folder path
     # Read-only: the path changes only through the Source button, which also updates the wavelength boxes.
     Entry(content_frame, textvariable=source_dir_var, width=8, state='readonly').grid(column=2, row=row_interface,padx = 4, pady=5, stick='we', columnspan=7)
@@ -193,9 +215,15 @@ def create_interface():
 
     def update_wavelength_boxes():
         """Fill the boxes with the wavelengths of the files in the Source folder."""
-        wavelengths, unreadable = find_folder_wavelengths(source_dir_var.get())
+        wavelengths, unreadable, file_count = find_folder_wavelengths(source_dir_var.get())
+        message = folder_message(unreadable, file_count)
+        # The list of files may be long: the window with a scroll bar. The short messages: a small pop-up.
         if unreadable:
-            show_report(section_text("Not read", unreadable), "Source folder report")
+            show_report(message, "Source folder report")
+        elif file_count == 0:
+            messagebox.showwarning("Source folder", message)
+        else:
+            messagebox.showinfo("Source folder", message)
         # No wavelength found (e.g. empty folder): only the empty option "—".
         first_wavelength_box.config(values=wavelengths or [NO_WAVELENGTH])
         first_wavelength_box.set(first_default_wavelength(wavelengths))

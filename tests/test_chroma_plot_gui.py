@@ -38,12 +38,50 @@ def test_wavelength_missing_only_without_wavelength_and_without_all():
     assert not wavelength_missing(('280',), 0)
 
 
+class FakeVariable:
+    """Stands for a tkinter StringVar, which needs a window."""
+    def __init__(self, value):
+        self.value = value
+
+    def set(self, value):
+        self.value = value
+
+
+def test_select_directory_sets_the_folder_and_says_it_was_chosen(monkeypatch):
+    monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: "C:/runs")
+    variable = FakeVariable("C:/")
+    assert chroma_plot_gui.select_directory(variable) is True
+    assert variable.value == "C:/runs"
+
+
+def test_select_directory_canceled_keeps_the_folder_and_says_it_was_not_chosen(monkeypatch):
+    # Canceling the dialog gives an empty text: the window must not read the folder again.
+    monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: "")
+    variable = FakeVariable("C:/")
+    assert chroma_plot_gui.select_directory(variable) is False
+    assert variable.value == "C:/"
+
+
 def test_section_text_has_the_title_and_one_line_per_file():
     # Same format as the plot report; also used by the window about files that could not be read.
     assert chroma_plot_gui.section_text("Not read", [("a.txt", "bad file"), ("b.asc", "no data")]) == (
         "Not read\n"
         "  a.txt: bad file\n"
         "  b.asc: no data")
+
+
+def test_folder_message_says_the_folder_has_no_txt_or_asc_files():
+    assert chroma_plot_gui.folder_message([], 0) == "Empty folder: no .txt or .asc files found"
+
+
+def test_folder_message_says_how_many_files_were_read():
+    # The number helps to notice a wrong folder.
+    assert chroma_plot_gui.folder_message([], 1) == "1 file was read successfully"
+    assert chroma_plot_gui.folder_message([], 12) == "12 files were read successfully"
+
+
+def test_folder_message_lists_the_files_that_could_not_be_read():
+    assert chroma_plot_gui.folder_message([("c.txt", "bad file")], 3) == "Not read\n  c.txt: bad file"
 
 
 def test_report_text_lists_files_not_plotted_then_warnings():

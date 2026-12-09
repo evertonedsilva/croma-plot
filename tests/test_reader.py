@@ -287,7 +287,7 @@ def test_find_folder_wavelengths_joins_every_file_and_skips_bad_ones(tmp_path):
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    wavelengths, _ = find_folder_wavelengths(tmp_path)
+    wavelengths, _, _ = find_folder_wavelengths(tmp_path)
     assert wavelengths == ["254", "280"]
 
 
@@ -296,9 +296,23 @@ def test_find_folder_wavelengths_gives_the_files_that_could_not_be_read(tmp_path
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    _, unreadable = find_folder_wavelengths(tmp_path)
+    _, unreadable, _ = find_folder_wavelengths(tmp_path)
     assert [name for name, _ in unreadable] == ["c.txt"]
     assert unreadable[0][1]  # the error message is not empty
+
+
+def test_find_folder_wavelengths_counts_the_txt_and_asc_files(tmp_path):
+    # Readable or not; other extensions are not counted. The window uses it to say how many
+    # files were read, or that the folder has none.
+    write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
+    (tmp_path / "c.txt").write_text("not a chromatography file")
+    (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
+    assert find_folder_wavelengths(tmp_path)[2] == 2
+
+
+def test_find_folder_wavelengths_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
+    (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
+    assert find_folder_wavelengths(tmp_path) == ([], [], 0)
 
 
 def test_find_folder_wavelengths_with_only_readable_files_has_no_unreadable(tmp_path):
@@ -329,7 +343,7 @@ def test_find_folder_wavelengths_reads_only_the_header(tmp_path, monkeypatch):
 def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
-    assert find_folder_wavelengths(tmp_path / "missing") == ([], [])
+    assert find_folder_wavelengths(tmp_path / "missing") == ([], [], 0)
 
 
 def test_find_columns_ignores_wavelength_in_run_name():

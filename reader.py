@@ -232,22 +232,25 @@ def find_wavelengths(columns):
 
 
 def find_folder_wavelengths(folder):
-    """Return (wavelengths, unreadable) of the .txt/.asc files in folder.
+    """Return (wavelengths, unreadable, file_count) of the .txt/.asc files in folder.
 
     wavelengths are the UV wavelengths of every file, e.g. ["254", "280"]. unreadable are the
     files that could not be read, as (file name, error message); they do not stop the others.
-    A missing folder gives ([], []).
+    file_count is how many .txt/.asc files the folder has, readable or not.
+    A missing folder gives ([], [], 0).
     """
     if not os.path.isdir(folder):
-        return [], []
+        return [], [], 0
     wavelengths = set()
     unreadable = []
+    file_count = 0
     for name in os.listdir(folder):
         if name.endswith(('.txt', '.asc')):
+            file_count += 1
             try:
                 # Only the header: reading whole files could freeze the window.
                 columns = read_unicorn_file(os.path.join(folder, name), nrows=0).columns
                 wavelengths.update(find_wavelengths(columns))
             except Exception as error:
                 unreadable.append((name, str(error)))
-    return sorted(wavelengths, key=int), unreadable
+    return sorted(wavelengths, key=int), unreadable, file_count
