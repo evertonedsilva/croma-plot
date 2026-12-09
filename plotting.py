@@ -9,6 +9,7 @@ import re
 import os
 import math
 from dataclasses import dataclass
+from functools import partial
 from reader import read_unicorn_file, find_columns, find_wavelengths, find_elution_unit
 
 # Texts shown in the plot, by language.
@@ -375,6 +376,24 @@ def draw(cfg, file, labels, curve, axes, y_axis):
     return [plot_gradient(cfg, file.data, *file.grad, labels, file.x_axis, y_axis, axes)]
 
 
+def add_warning(file_warnings, file_name, message):
+    """Add the message to the warnings of the file; it is also printed, for who runs it from the terminal."""
+    print(f"{file_name}: {message}")
+    file_warnings.append(message)
+
+
+def not_found_message(columns, curve, wavelength, label, missing_message, elution_unit):
+    """Warning for a wanted curve that was not found with the unit of the x axis.
+
+    If the curve is in the file, but in another unit, it is not "missing": the message says
+    the unit it is in, e.g. "conductivity is in min, not ml". Otherwise it is missing_message.
+    """
+    curve_unit = find_elution_unit(columns, [(curve, wavelength)])
+    if curve_unit is None:
+        return missing_message
+    return f"{label} is in {curve_unit}, not {elution_unit}"
+
+
 def akta_ploting(cfg, file_path, destination_dir):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
@@ -384,11 +403,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     df_data_raw = read_unicorn_file(file_path)
 
     file_warnings = []
-
-    def warn(message):
-        # Also printed, for who runs it from the terminal.
-        print(f"{file_name}: {message}")
-        file_warnings.append(message)
+    warn = partial(add_warning, file_warnings, file_name)
 
     columns = df_data_raw.columns
     requested = wavelengths_to_plot(cfg, columns)
@@ -401,21 +416,14 @@ def akta_ploting(cfg, file_path, destination_dir):
                                                  ("Fraction", cfg.plot_frac)) if plot == 1]
     elution_unit = find_elution_unit(columns, wanted) or find_elution_unit(columns) or 'ml'
 
-    def warn_curve_not_found(curve, wavelength, label, missing_message):
-        # In the file, but in another unit than the x axis: not "missing".
-        curve_unit = find_elution_unit(columns, [(curve, wavelength)])
-        if curve_unit is None:
-            warn(missing_message)
-        else:
-            warn(f"{label} is in {curve_unit}, not {elution_unit}")
-
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
     empty_wavelengths = []
     for wavelength in requested:
         volume, absorbance = find_columns(columns, "UV", wavelength, elution_unit=elution_unit)
         if volume is None:
-            warn_curve_not_found("UV", wavelength, f"{wavelength} nm", f"{wavelength} nm missing")
+            warn(not_found_message(columns, "UV", wavelength, f"{wavelength} nm",
+                                   f"{wavelength} nm missing", elution_unit))
         else:
             curves.append((wavelength, volume, absorbance))
             # In the file but without any value: still plotted (empty), so the user sees it is there.
@@ -431,15 +439,15 @@ def akta_ploting(cfg, file_path, destination_dir):
     plot_cond = cfg.plot_cond
     plot_grad = cfg.plot_grad
     if frac_X is None and plot_frac == 1:
-        warn_curve_not_found("Fraction", None, "fraction", "no fraction data")
+        warn(not_found_message(columns, "Fraction", None, "fraction", "no fraction data", elution_unit))
         plot_frac = 0
 
     if cond_X is None and plot_cond == 1:
-        warn_curve_not_found("Cond", None, "conductivity", "no conductivity data")
+        warn(not_found_message(columns, "Cond", None, "conductivity", "no conductivity data", elution_unit))
         plot_cond = 0
 
     if grad_X is None and plot_grad == 1:
-        warn_curve_not_found("Conc", None, "gradient", "no gradient data")
+        warn(not_found_message(columns, "Conc", None, "gradient", "no gradient data", elution_unit))
         plot_grad = 0
     elif plot_grad == 1 and not gradient_leaves_zero(df_data_raw, grad_Y):
         warn("gradient never leaves 0 %")
