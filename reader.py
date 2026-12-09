@@ -227,8 +227,11 @@ def read_unicorn_file(file_path, nrows=None):
     # The data only: pandas does not read the header, so the width is the one of the data (with a
     # header it could take the first column as the index when the data is wider) and a repeated
     # name gets no ".1". The names come from the header cells read above.
+    # The width is the widest line read, not only the first of data: a later line with one more
+    # field would stop the reading. Extra columns with no header and no data are dropped below.
+    width = max(len(cells) for cells in first_lines[header_size:])
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(file_path, header=None, skiprows=header_size, encoding=encoding,
+    df = pd.read_table(file_path, header=None, names=range(width), skiprows=header_size, encoding=encoding,
                        skipinitialspace=True, nrows=nrows)
     columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)

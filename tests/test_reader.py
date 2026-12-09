@@ -333,6 +333,18 @@ def test_read_unicorn_file_with_data_wider_than_the_header_keeps_the_x_axis_valu
     assert list(df.index) == [0, 1, 2]
 
 
+def test_read_unicorn_file_with_a_later_data_line_wider_than_the_first_is_read(tmp_path):
+    # Used to stop with a ParserError: the width came from the first line of data.
+    header = [["UV 1_280", "", ""], ["ml", "mAU", ""]]
+    rows = [[f"{i},0", f"{i * 10},0", ""] for i in range(1, 6)] + [["6,0", "60,0", "", "99,0"]]
+    path = write_header_file(tmp_path / "ragged.asc", header, rows)
+    df = read_unicorn_file(path)
+    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
+    assert len(df) == 6
+    assert df["UV 1_280 (mAU)"].tolist() == [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
+    assert df["Untitled (NaN)"].iloc[-1] == 99.0
+
+
 def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
     data = pd.DataFrame({0: [1, 2], 1: [None, None]})
     columns = [("UV 1_280", "ml"), ("", "")]
