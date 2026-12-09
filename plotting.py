@@ -403,6 +403,7 @@ def akta_ploting(cfg, file_path, destination_dir):
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
+    empty_wavelengths = []
     for wavelength in requested:
         volume, absorbance = find_columns(columns, "UV", wavelength, elution_unit=elution_unit)
         if volume is None:
@@ -414,6 +415,10 @@ def akta_ploting(cfg, file_path, destination_dir):
                 warn(f"{wavelength} nm is in {wavelength_unit}, not {elution_unit}")
         else:
             curves.append((wavelength, volume, absorbance))
+            # In the file but without any value: still plotted (empty), so the user sees it is there.
+            if df_data_raw[absorbance].isna().all():
+                warn(f"{wavelength} nm empty")
+                empty_wavelengths.append(wavelength)
 
     cond_X, cond_Y = find_columns(columns, "Cond", elution_unit=elution_unit)
     grad_X, grad_Y = find_columns(columns, "Conc", elution_unit=elution_unit)
@@ -458,7 +463,9 @@ def akta_ploting(cfg, file_path, destination_dir):
     # have no y value.
     y1_automatic = automatic_axis(file, order[0])
     if y1_automatic is None:
-        warn("no absorbance values in the given range")
+        # Only when some curve has values: if all are empty, "empty" was already warned.
+        if len(empty_wavelengths) < len(curves):
+            warn("no absorbance values in the given range")
         y1_automatic = Axis(0, 1, axis_step(0, 1, 7))
     y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits(cfg, y1_automatic)
 

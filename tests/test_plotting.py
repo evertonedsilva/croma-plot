@@ -532,6 +532,40 @@ def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
     assert akta_ploting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
 
 
+def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, monkeypatch):
+    # The 280 nm column is in the file but has no values: the warning says "empty" (not
+    # "in the given range") and the empty curve stays on the plot, so the user sees it is there.
+    lines = ["10\t", "Run:10_UV1_280nm\t", "ml\t mAU"] + [f"{i},0\t" for i in range(10)]
+    path = tmp_path / "empty_280.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes[0].get_lines()) == 1
+    assert akta_ploting(cfg, path, tmp_path) == ["280 nm empty"]
+
+
+def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path):
+    lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_UV2_254nm\t", "ml\t mAU\tml\t mAU"] \
+        + [f"{i},0\t\t{i},0\t{i * 10},0" for i in range(10)]
+    path = tmp_path / "empty_280_with_254.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
+
+    assert akta_ploting(cfg, path, tmp_path) == ["280 nm empty"]
+
+
+def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_range(tmp_path):
+    # The column has values (0 to 9 ml), but the x range chosen (20 to 30 ml) has none of them.
+    path = write_asc(tmp_path, "data_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0,
+                     x_min_auto='n', xmin=20, x_max_auto='n', xmax=30)
+
+    assert akta_ploting(cfg, path, tmp_path) == ["no absorbance values in the given range"]
+
+
 def test_axis_order_with_every_curve_keeps_absorbance_left():
     # Absorbance on the left axis (Y1), then gradient (Y2) and conductivity (Y3), as before.
     assert axis_order({'abs', 'cond', 'grad'}) == ['abs', 'grad', 'cond']
