@@ -11,7 +11,7 @@ from config import PlotConfig
 
 # Option of the second wavelength box meaning "no second wavelength".
 NO_WAVELENGTH = '—'
-# What the "File X Unit" box and the field of "Custom X Unit" show when there is no unit.
+# What the "Detected X Unit(s)" box and the field of "Manual X Unit" show when there is no unit.
 NO_X_UNIT = '—'
 # Default of the first box: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
@@ -36,34 +36,34 @@ def x_unit_state(units):
     """How the fields of the x unit are after the Source folder is chosen, given its units.
 
     units are the units of the files, as find_folder_wavelengths gives them. With units, they fill
-    the "File X Unit" box and the "Custom X Unit" button is free (not marked, with its field off).
+    the "Detected X Unit(s)" box and the "Manual X Unit" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
     field holding the default unit.
     """
     if units:
-        return {"file_units": list(units), "file_unit": units[0], "file_locked": False,
-                "custom_checked": False, "custom_locked": False, "custom_text": NO_X_UNIT}
-    return {"file_units": [NO_X_UNIT], "file_unit": NO_X_UNIT, "file_locked": True,
-            "custom_checked": True, "custom_locked": True, "custom_text": NO_UNIT}
+        return {"detected_units": list(units), "detected_unit": units[0], "detected_locked": False,
+                "manual_checked": False, "manual_locked": False, "manual_text": NO_X_UNIT}
+    return {"detected_units": [NO_X_UNIT], "detected_unit": NO_X_UNIT, "detected_locked": True,
+            "manual_checked": True, "manual_locked": True, "manual_text": NO_UNIT}
 
 
-def x_unit_settings(file_unit, custom_checked, custom_text, convert_checked, convert_to_text, factor_text):
+def x_unit_settings(detected_unit, manual_checked, manual_text, convert_checked, convert_to_text, factor_text):
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
-    The unit is the one typed in the Custom field when its button is marked (it replaces the unit
-    of the files, unless the conversion is on), else the one of the File X Unit box (NO_X_UNIT is no
+    The unit is the one typed in the Manual field when its button is marked (it replaces the unit
+    of the files, unless the conversion is on), else the one of the Detected X Unit(s) box (NO_X_UNIT is no
     unit: automatic). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
     notes = []
-    if custom_checked:
-        unit = custom_text.strip()
+    if manual_checked:
+        unit = manual_text.strip()
         if not unit:
             unit = NO_UNIT
             notes.append(f"X unit was empty: set to {NO_UNIT}")
     else:
-        unit = '' if file_unit == NO_X_UNIT else file_unit
-    parameters = {"x_unit": unit, "x_unit_override": int(custom_checked and not convert_checked),
+        unit = '' if detected_unit == NO_X_UNIT else detected_unit
+    parameters = {"x_unit": unit, "x_unit_override": int(manual_checked and not convert_checked),
                   "convert_x_unit": int(convert_checked)}
     if not convert_checked:
         return parameters, None, notes
@@ -308,7 +308,7 @@ def create_interface():
         # With a single wavelength, the second box only has the empty option.
         second_wavelength_box.config(values=[NO_WAVELENGTH] + (wavelengths if len(wavelengths) > 1 else []))
         second_wavelength_box.set(NO_WAVELENGTH)
-        # The units of the files fill the File X Unit box (or lock the fields if there is none).
+        # The units of the files fill the Detected X Unit(s) box (or lock the fields if there is none).
         apply_x_unit_state(units)
 
     # Row with the curves to plot.
@@ -365,25 +365,25 @@ def create_interface():
     # Row with the unit of the x axis of the files, and its conversion.
     x_unit_row = Frame(plot_options)
     x_unit_row.grid(column=1, row=4, columnspan=9, sticky='w', pady=(6, 1))
-    Label(x_unit_row, text="File X Unit:").pack(side=LEFT, padx=(5, 2))
+    Label(x_unit_row, text="Detected X Unit(s):").pack(side=LEFT, padx=(5, 2))
     # The units of the files of the Source folder, filled when the folder is chosen.
-    file_x_unit_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
-    file_x_unit_box.set(NO_X_UNIT)
-    file_x_unit_box.pack(side=LEFT, padx=(2, 15))
-    # "Custom X Unit": the user types the unit, and it replaces the one of the files.
-    custom_x_unit = IntVar(value=0)
-    custom_x_unit_button = Checkbutton(x_unit_row, text="Custom X Unit", variable=custom_x_unit,
-                                       command=lambda: toggle_custom_x_unit())
-    custom_x_unit_button.pack(side=LEFT)
-    custom_x_unit_text = StringVar(value=NO_X_UNIT)
-    custom_x_unit_field = Entry(x_unit_row, textvariable=custom_x_unit_text, width=8, state=DISABLED)
-    custom_x_unit_field.pack(side=LEFT, padx=(2, 5))
+    detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
+    detected_x_units_box.set(NO_X_UNIT)
+    detected_x_units_box.pack(side=LEFT, padx=(2, 15))
+    # "Manual X Unit": the user types the unit, and it replaces the one of the files.
+    manual_x_unit = IntVar(value=0)
+    manual_x_unit_button = Checkbutton(x_unit_row, text="Manual X Unit", variable=manual_x_unit,
+                                       command=lambda: toggle_manual_x_unit())
+    manual_x_unit_button.pack(side=LEFT)
+    manual_x_unit_text = StringVar(value=NO_X_UNIT)
+    manual_x_unit_field = Entry(x_unit_row, textvariable=manual_x_unit_text, width=8, state=DISABLED)
+    manual_x_unit_field.pack(side=LEFT, padx=(2, 5))
 
     # Conversion, in the same row: the files are in the unit above and go to "Convert To".
     conversion_row = x_unit_row
     conversion_on = IntVar(value=0)
-    Checkbutton(conversion_row, text="Conversion X Unit", variable=conversion_on,
-                command=lambda: toggle_conversion()).pack(side=LEFT, padx=(25, 5))
+    Checkbutton(conversion_row, text="Convert X Unit", variable=conversion_on,
+                command=lambda: toggle_conversion()).pack(side=LEFT, padx=(100, 5))
     Label(conversion_row, text="Convert To:").pack(side=LEFT, padx=(5, 2))
     convert_to_text = StringVar(value='min')
     convert_to_field = Entry(conversion_row, textvariable=convert_to_text, width=8, state=DISABLED)
@@ -393,14 +393,14 @@ def create_interface():
     conversion_factor_field = Entry(conversion_row, textvariable=conversion_factor_text, width=8, state=DISABLED)
     conversion_factor_field.pack(side=LEFT, padx=(2, 5))
 
-    def toggle_custom_x_unit():
-        # The field of the Custom X Unit is on only while its button is marked.
-        if custom_x_unit.get():
-            if custom_x_unit_text.get() == NO_X_UNIT:
-                custom_x_unit_text.set('')
-            custom_x_unit_field.config(state=NORMAL)
+    def toggle_manual_x_unit():
+        # The field of the Manual X Unit is on only while its button is marked.
+        if manual_x_unit.get():
+            if manual_x_unit_text.get() == NO_X_UNIT:
+                manual_x_unit_text.set('')
+            manual_x_unit_field.config(state=NORMAL)
         else:
-            custom_x_unit_field.config(state=DISABLED)
+            manual_x_unit_field.config(state=DISABLED)
 
     def toggle_conversion():
         # The fields of the conversion are on only while its button is marked.
@@ -411,13 +411,13 @@ def create_interface():
     def apply_x_unit_state(units):
         """Put the fields of the x unit in the state that x_unit_state gives for the units of the folder."""
         state = x_unit_state(units)
-        file_x_unit_box.config(values=state['file_units'])
-        file_x_unit_box.set(state['file_unit'])
-        file_x_unit_box.config(state='disabled' if state['file_locked'] else 'readonly')
-        custom_x_unit.set(int(state['custom_checked']))
-        custom_x_unit_button.config(state=DISABLED if state['custom_locked'] else NORMAL)
-        custom_x_unit_text.set(state['custom_text'])
-        custom_x_unit_field.config(state=NORMAL if state['custom_checked'] else DISABLED)
+        detected_x_units_box.config(values=state['detected_units'])
+        detected_x_units_box.set(state['detected_unit'])
+        detected_x_units_box.config(state='disabled' if state['detected_locked'] else 'readonly')
+        manual_x_unit.set(int(state['manual_checked']))
+        manual_x_unit_button.config(state=DISABLED if state['manual_locked'] else NORMAL)
+        manual_x_unit_text.set(state['manual_text'])
+        manual_x_unit_field.config(state=NORMAL if state['manual_checked'] else DISABLED)
     row_interface +=1
 
     
@@ -683,15 +683,15 @@ def create_interface():
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
-            file_x_unit_box.get(), bool(custom_x_unit.get()), custom_x_unit_text.get(),
+            detected_x_units_box.get(), bool(manual_x_unit.get()), manual_x_unit_text.get(),
             bool(conversion_on.get()), convert_to_text.get(), conversion_factor_text.get())
         if x_unit_problem:
             messagebox.showwarning("X unit", x_unit_problem[0].upper() + x_unit_problem[1:])
             return
         parameters.update(x_unit_parameters)
-        if custom_x_unit.get():
+        if manual_x_unit.get():
             # Shows in the field the unit that is used (the default one, if the field was empty).
-            custom_x_unit_text.set(x_unit_parameters['x_unit'])
+            manual_x_unit_text.set(x_unit_parameters['x_unit'])
 
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()

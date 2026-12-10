@@ -40,66 +40,66 @@ def test_wavelength_missing_only_without_wavelength_and_without_all():
     assert not wavelength_missing(('280',), 0)
 
 
-def test_x_unit_state_with_units_from_the_folder_fills_the_file_x_unit_box():
+def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box():
     # ml first, then min: the order that find_folder_wavelengths gives. The "—" option is gone.
     state = chroma_plot_gui.x_unit_state(["ml", "min"])
-    assert state["file_units"] == ["ml", "min"]
-    assert state["file_unit"] == "ml"
-    assert not state["file_locked"]
-    # The Custom X Unit button stays free for the user: not marked, with its field off.
-    assert not state["custom_checked"]
-    assert not state["custom_locked"]
-    assert state["custom_text"] == chroma_plot_gui.NO_X_UNIT
+    assert state["detected_units"] == ["ml", "min"]
+    assert state["detected_unit"] == "ml"
+    assert not state["detected_locked"]
+    # The Manual X Unit button stays free for the user: not marked, with its field off.
+    assert not state["manual_checked"]
+    assert not state["manual_locked"]
+    assert state["manual_text"] == chroma_plot_gui.NO_X_UNIT
 
 
-def test_x_unit_state_without_units_locks_the_box_and_marks_the_custom_button_with_ml():
+def test_x_unit_state_without_units_locks_the_box_and_marks_the_manual_button_with_ml():
     state = chroma_plot_gui.x_unit_state([])
-    assert state["file_units"] == [chroma_plot_gui.NO_X_UNIT]
-    assert state["file_unit"] == chroma_plot_gui.NO_X_UNIT
-    assert state["file_locked"]
-    assert state["custom_checked"] and state["custom_locked"]
-    assert state["custom_text"] == "NaN"  # no unit
+    assert state["detected_units"] == [chroma_plot_gui.NO_X_UNIT]
+    assert state["detected_unit"] == chroma_plot_gui.NO_X_UNIT
+    assert state["detected_locked"]
+    assert state["manual_checked"] and state["manual_locked"]
+    assert state["manual_text"] == "NaN"  # no unit
 
 
 def settings(**changes):
     """Arguments of x_unit_settings with the starting values of the window; changes replace some."""
-    arguments = dict(file_unit="ml", custom_checked=False, custom_text="—", convert_checked=False,
+    arguments = dict(detected_unit="ml", manual_checked=False, manual_text="—", convert_checked=False,
                      convert_to_text="min", factor_text="0.5")
     arguments.update(changes)
     return chroma_plot_gui.x_unit_settings(**arguments)
 
 
-def test_x_unit_settings_uses_the_file_x_unit_when_the_custom_button_is_off():
-    parameters, problem, notes = settings(file_unit="min")
+def test_x_unit_settings_uses_the_detected_x_unit_when_the_manual_button_is_off():
+    parameters, problem, notes = settings(detected_unit="min")
     assert parameters == {"x_unit": "min", "x_unit_override": 0, "convert_x_unit": 0}
     assert problem is None and notes == []
 
 
 def test_x_unit_settings_without_a_unit_leaves_the_unit_automatic():
-    parameters, _, _ = settings(file_unit=chroma_plot_gui.NO_X_UNIT)
+    parameters, _, _ = settings(detected_unit=chroma_plot_gui.NO_X_UNIT)
     assert parameters["x_unit"] == ""
 
 
-def test_x_unit_settings_with_the_custom_button_replaces_the_unit_of_the_files():
-    parameters, problem, _ = settings(custom_checked=True, custom_text=" CV ")
+def test_x_unit_settings_with_the_manual_button_replaces_the_unit_of_the_files():
+    parameters, problem, _ = settings(manual_checked=True, manual_text=" CV ")
     assert parameters == {"x_unit": "CV", "x_unit_override": 1, "convert_x_unit": 0}
     assert problem is None
 
 
-def test_x_unit_settings_with_the_custom_field_empty_sets_nan_and_says_so():
-    parameters, problem, notes = settings(custom_checked=True, custom_text="  ")
+def test_x_unit_settings_with_the_manual_field_empty_sets_nan_and_says_so():
+    parameters, problem, notes = settings(manual_checked=True, manual_text="  ")
     assert parameters["x_unit"] == "NaN"
     assert problem is None
     assert notes == ["X unit was empty: set to NaN"]
 
 
 def test_x_unit_settings_does_not_convert_from_a_unit_that_is_nan():
-    _, problem, _ = settings(custom_checked=True, custom_text="NaN", convert_checked=True)
+    _, problem, _ = settings(manual_checked=True, manual_text="NaN", convert_checked=True)
     assert "NaN" in problem
 
 
 def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_the_factor():
-    parameters, problem, _ = settings(custom_checked=True, custom_text="ml", convert_checked=True,
+    parameters, problem, _ = settings(manual_checked=True, manual_text="ml", convert_checked=True,
                                       convert_to_text="min", factor_text="0,5")
     assert parameters == {"x_unit": "ml", "x_unit_override": 0, "convert_x_unit": 1,
                           "convert_to_unit": "min", "conversion_factor": 0.5}
@@ -107,7 +107,7 @@ def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_th
 
 
 @pytest.mark.parametrize("changes, expected", [
-    (dict(file_unit="—"), "unit to convert from"),
+    (dict(detected_unit="—"), "unit to convert from"),
     (dict(convert_to_text="  "), "unit to convert to"),
     (dict(factor_text="abc"), "must be a number"),
     (dict(factor_text=""), "must be a number"),
