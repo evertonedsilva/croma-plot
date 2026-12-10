@@ -12,7 +12,7 @@ class PlotConfig:
     fig_height_cm: float = 10
     lang: str = 'en'  # 'en' or 'pt'
 
-    # Unit of the x axis ("" = the one of the files, "ml" for a file with no unit): when set, it is
+    # Unit of the x axis ("" = the one of the files, "NaN" for a file with no unit): when set, it is
     # the unit of the plot and the unit of the files with no unit
     x_unit: str = ""
     x_unit_override: int = 0  # 1 = x_unit replaces the unit that the files have (they are in x_unit)

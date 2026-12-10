@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass
 from functools import partial
 from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, replace_x_unit,
-                    convert_x_unit, DEFAULT_UNIT)
+                    convert_x_unit, NO_UNIT)
 
 # Texts shown in the plot, by language.
 LABELS = {
@@ -404,7 +404,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     """
     file_name = os.path.basename(file_path).split('.')[0]
     # The unit chosen in the config is the one of the files that have no unit.
-    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or DEFAULT_UNIT)
+    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     if converting:
         # The files are in x_unit and the user wants convert_to_unit.
@@ -428,7 +428,7 @@ def akta_ploting(cfg, file_path, destination_dir):
     # The unit chosen in the config, if any, is the one of the plot (the one converted to, with the
     # conversion): the curves in another unit are skipped.
     elution_unit = ((cfg.convert_to_unit if converting else cfg.x_unit) or find_elution_unit(columns, wanted)
-                    or find_elution_unit(columns) or DEFAULT_UNIT)
+                    or find_elution_unit(columns) or NO_UNIT)
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
@@ -540,10 +540,13 @@ def settings_problem(cfg):
     """Why the settings cannot be used to plot, or None if they can.
 
     With the conversion of the x unit on, the x axis is divided by the factor, so it has to be
-    greater than zero.
+    greater than zero, and there is nothing to convert from or to when the unit is NO_UNIT ("NaN").
     """
-    if cfg.x_unit and cfg.convert_x_unit and not cfg.conversion_factor > 0:
-        return "the conversion factor must be greater than zero"
+    if cfg.x_unit and cfg.convert_x_unit:
+        if NO_UNIT in (cfg.x_unit, cfg.convert_to_unit):
+            return f"there is no unit to convert from or to ({NO_UNIT})"
+        if not cfg.conversion_factor > 0:
+            return "the conversion factor must be greater than zero"
     return None
 
 

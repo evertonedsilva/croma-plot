@@ -20,8 +20,9 @@ UNTITLED_COLUMN = f"{UNTITLED_NAME} (NaN)"
 # The unit of the x axis: what the last word of its header can be.
 # Up to this many characters, or with "/" or "^" (m/s^2), it is accepted as it is.
 SHORT_UNIT_MAX_LENGTH = 3
-# Used when the header has no unit.
-DEFAULT_UNIT = 'ml'
+# The text that means "no unit": used when the header has no unit and the user did not give one.
+# It is shown in the plot, as "Elution (NaN)", like the "Untitled (NaN)" columns.
+NO_UNIT = 'NaN'
 # Longer units, searched in the last word (not inside other words: "min" is not in "minimum").
 # Units of one letter (s, h, l) are not here: they are short, so they are accepted as they are.
 UNIT_VOCABULARY = (
@@ -132,14 +133,14 @@ def find_unit_in_vocabulary(text):
     return None
 
 
-def split_x_name_and_unit(words, default_unit=DEFAULT_UNIT):
+def split_x_name_and_unit(words, default_unit=NO_UNIT):
     """(name, unit) of an x axis column, from the words of its header (the last word has the unit).
 
     The last word, without the special characters at its ends, is the unit when it is: not only
     digits, and short (see SHORT_UNIT_MAX_LENGTH) or with "/" or "^", or an entry of the vocabulary.
     The unit leaves the name only when it is the whole last word; one found inside a longer word
     ("corrida1CV091226") stays in the name. If there is no unit, it is default_unit (the user's
-    choice; DEFAULT_UNIT if none) and the name has all the words.
+    choice; NO_UNIT if none) and the name has all the words.
     """
     last_word = clean_unit(words[-1])
     if last_word and not is_number(last_word):
@@ -153,7 +154,7 @@ def split_x_name_and_unit(words, default_unit=DEFAULT_UNIT):
     return ' '.join(words), default_unit
 
 
-def new_column_names(columns, default_unit=DEFAULT_UNIT):
+def new_column_names(columns, default_unit=NO_UNIT):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
     default_unit is the unit of an x axis column whose header has no unit.
@@ -230,7 +231,7 @@ def convert_x_unit(df, source_unit, target_unit, factor):
     return converted.rename(columns=renamed)
 
 
-def read_unicorn_file(file_path, nrows=None, default_unit=DEFAULT_UNIT):
+def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT):
     """Read a Unicorn file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
@@ -412,7 +413,7 @@ def find_folder_wavelengths(folder):
             file_count += 1
             try:
                 # Only the header: reading whole files could freeze the window.
-                # default_unit "": a file with no unit is not counted as "ml"; when plotting it gets
+                # default_unit "": a file with no unit is not counted as "NaN"; when plotting it gets
                 # the unit that the user chose.
                 columns = read_unicorn_file(os.path.join(folder, name), nrows=0, default_unit="").columns
                 wavelengths.update(find_wavelengths(columns))

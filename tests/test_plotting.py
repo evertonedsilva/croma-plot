@@ -673,6 +673,13 @@ def test_settings_problem_is_the_conversion_factor_that_is_not_greater_than_zero
     assert "greater than zero" in settings_problem(PlotConfig(x_unit="ml", convert_x_unit=1, conversion_factor=factor))
 
 
+@pytest.mark.parametrize("x_unit, convert_to_unit", [("NaN", "min"), ("ml", "NaN")])
+def test_settings_problem_is_converting_from_or_to_no_unit(x_unit, convert_to_unit):
+    # "NaN" means no unit: there is nothing to convert from or to.
+    cfg = PlotConfig(x_unit=x_unit, convert_x_unit=1, convert_to_unit=convert_to_unit, conversion_factor=0.5)
+    assert "NaN" in settings_problem(cfg)
+
+
 def test_settings_problem_is_none_with_a_good_factor_or_without_conversion():
     assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=1, conversion_factor=0.5)) is None
     # With the conversion off the factor does not matter.
@@ -702,9 +709,10 @@ def test_x_unit_of_the_config_is_the_unit_of_a_file_without_unit(tmp_path, monke
     plt.close(figure)
     assert figure.axes[0].get_xlabel() == "Elution (min)"
 
+    # No unit chosen and none in the file: the plot goes without unit, shown as "NaN".
     figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0, plot_frac=0), path, tmp_path)
     plt.close(figure)
-    assert figure.axes[0].get_xlabel() == "Elution (mL)"
+    assert figure.axes[0].get_xlabel() == "Elution (NaN)"
 
 
 def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, monkeypatch):

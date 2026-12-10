@@ -58,7 +58,7 @@ def test_x_unit_state_without_units_locks_the_box_and_marks_the_custom_button_wi
     assert state["file_unit"] == chroma_plot_gui.NO_X_UNIT
     assert state["file_locked"]
     assert state["custom_checked"] and state["custom_locked"]
-    assert state["custom_text"] == "ml"
+    assert state["custom_text"] == "NaN"  # no unit
 
 
 def settings(**changes):
@@ -86,11 +86,16 @@ def test_x_unit_settings_with_the_custom_button_replaces_the_unit_of_the_files()
     assert problem is None
 
 
-def test_x_unit_settings_with_the_custom_field_empty_sets_ml_and_says_so():
+def test_x_unit_settings_with_the_custom_field_empty_sets_nan_and_says_so():
     parameters, problem, notes = settings(custom_checked=True, custom_text="  ")
-    assert parameters["x_unit"] == "ml"
+    assert parameters["x_unit"] == "NaN"
     assert problem is None
-    assert notes == ["X unit was empty: set to ml"]
+    assert notes == ["X unit was empty: set to NaN"]
+
+
+def test_x_unit_settings_does_not_convert_from_a_unit_that_is_nan():
+    _, problem, _ = settings(custom_checked=True, custom_text="NaN", convert_checked=True)
+    assert "NaN" in problem
 
 
 def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_the_factor():

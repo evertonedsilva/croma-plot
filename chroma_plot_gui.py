@@ -6,7 +6,7 @@ from tkinter import scrolledtext
 from tkinter import ttk
 
 from plotting import read_files, settings_problem
-from reader import find_folder_wavelengths, DEFAULT_UNIT
+from reader import find_folder_wavelengths, NO_UNIT
 from config import PlotConfig
 
 # Option of the second wavelength box meaning "no second wavelength".
@@ -44,7 +44,7 @@ def x_unit_state(units):
         return {"file_units": list(units), "file_unit": units[0], "file_locked": False,
                 "custom_checked": False, "custom_locked": False, "custom_text": NO_X_UNIT}
     return {"file_units": [NO_X_UNIT], "file_unit": NO_X_UNIT, "file_locked": True,
-            "custom_checked": True, "custom_locked": True, "custom_text": DEFAULT_UNIT}
+            "custom_checked": True, "custom_locked": True, "custom_text": NO_UNIT}
 
 
 def x_unit_settings(file_unit, custom_checked, custom_text, convert_checked, convert_to_text, factor_text):
@@ -59,8 +59,8 @@ def x_unit_settings(file_unit, custom_checked, custom_text, convert_checked, con
     if custom_checked:
         unit = custom_text.strip()
         if not unit:
-            unit = DEFAULT_UNIT
-            notes.append(f"X unit was empty: set to {DEFAULT_UNIT}")
+            unit = NO_UNIT
+            notes.append(f"X unit was empty: set to {NO_UNIT}")
     else:
         unit = '' if file_unit == NO_X_UNIT else file_unit
     parameters = {"x_unit": unit, "x_unit_override": int(custom_checked and not convert_checked),

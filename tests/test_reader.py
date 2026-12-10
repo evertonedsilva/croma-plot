@@ -231,8 +231,10 @@ def test_split_x_name_and_unit_keeps_in_the_name_a_unit_found_inside_a_word(word
     ["UV", "10"],                # only digits is never a unit
     ["UV", "()"],                # nothing left after cleaning
 ])
-def test_split_x_name_and_unit_without_a_unit_uses_ml_and_keeps_all_the_words_in_the_name(words):
-    assert reader.split_x_name_and_unit(words) == (" ".join(words), "ml")
+def test_split_x_name_and_unit_without_a_unit_uses_nan_and_keeps_all_the_words_in_the_name(words):
+    # "NaN" is the text that means "no unit": the plot shows it, as "Elution (NaN)".
+    assert reader.NO_UNIT == "NaN"
+    assert reader.split_x_name_and_unit(words) == (" ".join(words), "NaN")
 
 
 def test_new_column_names_a_value_column_with_no_header_only_has_the_name_of_the_x_column():
@@ -256,19 +258,19 @@ def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_give
 def test_read_unicorn_file_without_the_units_line_uses_the_default_unit_it_is_given(tmp_path):
     path = write_header_file(tmp_path / "no_units.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"], ["2,0", "20,0"]])
     assert list(read_unicorn_file(path, default_unit="min").columns) == ["Run:10_UV1_280nm (min)", "Run:10_UV1_280nm"]
-    # Without the parameter it is still "ml".
-    assert list(read_unicorn_file(path).columns) == ["Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm"]
+    # Without the parameter there is no unit: "NaN".
+    assert list(read_unicorn_file(path).columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm"]
 
 
-def test_new_column_names_without_the_units_line_use_ml_for_the_x_axis():
+def test_new_column_names_without_the_units_line_use_nan_for_the_x_axis():
     columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
-    assert new_column_names(columns) == ["Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm", "Run:10_Cond (ml)", "Run:10_Cond"]
+    assert new_column_names(columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm", "Run:10_Cond (NaN)", "Run:10_Cond"]
 
 
 def test_new_column_names_a_value_column_that_repeats_the_name_of_the_x_column_ends_in_num():
     # With only one header line, pandas gives a repeated name a ".1" at the end ("UV 1_280.1").
     columns = [("UV 1_280",), ("UV 1_280.1",), ("Cond",), ("Cond.1",)]
-    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (num)", "Cond (ml)", "Cond (num)"]
+    assert new_column_names(columns) == ["UV 1_280 (NaN)", "UV 1_280 (num)", "Cond (NaN)", "Cond (num)"]
 
 
 def test_read_unicorn_file_with_a_single_header_line_of_names_finds_the_curves(tmp_path):
@@ -276,8 +278,8 @@ def test_read_unicorn_file_with_a_single_header_line_of_names_finds_the_curves(t
     path = write_header_file(tmp_path / "names_only.asc", [["UV 1_280", "UV 1_280", "Cond", "Cond"]],
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
     columns = read_unicorn_file(path).columns
-    assert list(columns) == ["UV 1_280 (ml)", "UV 1_280 (num)", "Cond (ml)", "Cond (num)"]
-    assert find_columns(columns, "UV", "280") == ("UV 1_280 (ml)", "UV 1_280 (num)")
+    assert list(columns) == ["UV 1_280 (NaN)", "UV 1_280 (num)", "Cond (NaN)", "Cond (num)"]
+    assert find_columns(columns, "UV", "280", elution_unit="NaN") == ("UV 1_280 (NaN)", "UV 1_280 (num)")
 
 
 def test_read_unicorn_file_without_the_units_line_finds_the_curves(tmp_path):
@@ -286,8 +288,8 @@ def test_read_unicorn_file_without_the_units_line_finds_the_curves(tmp_path):
                              [["10", "", "10", ""], ["Run:10_UV1_280nm", "", "Run:10_Cond", ""]],
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
     columns = read_unicorn_file(path).columns
-    assert find_columns(columns, "UV", "280") == ("Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm")
-    assert find_columns(columns, "Cond") == ("Run:10_Cond (ml)", "Run:10_Cond")
+    assert find_columns(columns, "UV", "280", elution_unit="NaN") == ("Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm")
+    assert find_columns(columns, "Cond", elution_unit="NaN") == ("Run:10_Cond (NaN)", "Run:10_Cond")
 
 
 def test_new_column_names_an_x_column_with_only_the_unit_does_not_take_the_name_before_it():
