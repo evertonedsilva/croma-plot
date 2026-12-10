@@ -247,10 +247,18 @@ def create_interface():
     dpi_field = Entry(destination_row, textvariable=plot_resolution, width=5)
     dpi_field.pack(side=LEFT, padx=(2, 5))
 
+    # Empty row that separates the rows above from the next block.
+    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=2, stick='e')
     row_interface +=1
-   
-    # Row with the width and the height of the figure, in cm.
-    Label(content_frame, text = 'GRAPHIC GENERAL:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
+
+    # PLOT OPTIONS block in its own frame, with fixed column widths (PLOT_OPTIONS_COLUMN_WIDTHS),
+    # so its spacing does not depend on the other rows.
+    Label(content_frame, text = 'PLOT OPTIONS:').grid(column=0, row=row_interface,padx = 2, pady = 1, stick='ne')
+    plot_options = Frame(content_frame)
+    plot_options.grid(column=1, row=row_interface+1, pady=1, sticky='nw', columnspan=20)
+    for column, width in PLOT_OPTIONS_COLUMN_WIDTHS.items():
+        plot_options.columnconfigure(column, minsize=width)
+
     # Figure width.
     Label(content_frame, text="Weight (cm):").grid(column=2, row=row_interface, padx=(5, 2), pady=1, stick='e')
     weight_default = StringVar(value=18)
@@ -262,19 +270,8 @@ def create_interface():
     fig_height_cm_field = Entry(content_frame, textvariable=height_default, width=5)
     fig_height_cm_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
 
-    
     row_interface +=1
-    # Empty row that separates the rows above from the next block.
-    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=2, stick='e')
     row_interface +=1
-
-    # PLOT OPTIONS block in its own frame, with fixed column widths (PLOT_OPTIONS_COLUMN_WIDTHS),
-    # so its spacing does not depend on the other rows.
-    Label(content_frame, text = 'PLOT OPTIONS:').grid(column=0, row=row_interface,padx = 2, pady = 1, stick='ne')
-    plot_options = Frame(content_frame)
-    plot_options.grid(column=1, row=row_interface, pady=1, sticky='nw', columnspan=20)
-    for column, width in PLOT_OPTIONS_COLUMN_WIDTHS.items():
-        plot_options.columnconfigure(column, minsize=width)
 
     # row with the wavelengths
     Label(plot_options, text=" Wavelength (nm):").grid(column=3, row=0, padx=(5, 2), pady=1, stick='e')
