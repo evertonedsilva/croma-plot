@@ -10,3 +10,5 @@ __pycache__/
 .venv/
 # Imagens de referência dos testes (estas devem ir para o Git)
 !tests/reference/*.png
+# Imagens do README (estas também devem ir para o Git)
+!docs/*.png
