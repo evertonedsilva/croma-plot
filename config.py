@@ -26,7 +26,7 @@ class PlotConfig:
     fraction_names_auto: str = 'y'  # 'y' = all fractions, 'n' = only selected_fractions
     only_selected_frac_bars: int = 1
     emphasize_selected_frac_bars: int = 1
-    tick_label_size: float = 8
+    fraction_label_size: float = 8  # largest size of the names of the fractions
     bar_width: float = 0.8
     bar_height: float = 0.2
     selected_bar_width: float = 0.8
@@ -48,6 +48,7 @@ class PlotConfig:
     # Graph text, legend and line
     font: str = 'Arial'
     font_size: int = 10
+    tick_label_size: float = 8  # the numbers of the axes
     font_weight: str = 'bold'
     legend_columns: int = 4
     legend_font_size: int = 8

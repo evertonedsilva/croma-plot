@@ -305,11 +305,11 @@ def create_interface():
     
     row_interface +=1
     #spacing row
-    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=2, stick='e')
-    
+    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=5, stick='e')
+    row_interface +=1
 
     #rows with layout and formatting options--------------------------------------------------------
-    Label(content_frame, text = 'FORMAT:').grid(column=0, row=row_interface,padx = 2, pady=30, stick='e')
+    Label(content_frame, text = 'FORMAT:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
     # title font options--------------------------------------------------
     Label(content_frame, text="Title Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
     title_font = StringVar(value='Arial') #default input
@@ -358,14 +358,22 @@ def create_interface():
     graphic_font_user_field.grid(column=6, row=row_interface, sticky="we", columnspan=2)
     
     # Plot text font size field
-    Label(content_frame, text="Graphic Font Size:").grid(column=9, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    Label(content_frame, text="Label XY Size:").grid(column=9, row=row_interface, padx=(5, 2), pady=1, stick='e')
     graphic_font_size = IntVar(value=10)
     graphic_font_size_field = Entry(content_frame, textvariable=graphic_font_size, width=5)
-    graphic_font_size_field.grid(column=10, row=row_interface, padx=(2, 5), pady=1, stick='w') 
+    graphic_font_size_field.grid(column=10, row=row_interface, padx=(2, 5), pady=1, stick='w')
     # button to make the plot text bold
     graphic_bold = IntVar(value=1)
     graphic_bold_opt = Checkbutton(content_frame, text="Graphic Bold", variable=graphic_bold)
     graphic_bold_opt.grid(column=11, row=row_interface, sticky="we")
+    row_interface +=1
+
+    # Size of the numbers of the axes, in a row below "Graphic Font", with the field in the same
+    # column as the other size fields ("Line Signals Size", "Legend Font Size")
+    Label(content_frame, text="Ticks Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    tick_label_size = DoubleVar(value=8)
+    tick_label_size_field = Entry(content_frame, textvariable=tick_label_size, width=5)
+    tick_label_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
     row_interface +=1
 
    
@@ -498,9 +506,9 @@ def create_interface():
     Label(content_frame, text = 'FRAC LABELS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
     # font size
     Label(content_frame, text="Label Frac Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
-    marker_size = DoubleVar(value=8)
-    marker_size_field = Entry(content_frame, textvariable=marker_size, width=5)
-    marker_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    fraction_label_size = DoubleVar(value=8)
+    fraction_label_size_field = Entry(content_frame, textvariable=fraction_label_size, width=5)
+    fraction_label_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
 
     Label(content_frame, text="Label Frac Size Relative to Bar Weight (%):").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
     label_frac_perc = DoubleVar(value=100)
@@ -619,7 +627,8 @@ def create_interface():
 
 
         #markers/fraction names
-        parameters['tick_label_size'] = marker_size.get()
+        parameters['fraction_label_size'] = fraction_label_size.get()
+        parameters['tick_label_size'] = tick_label_size.get()
 
         parameters['bar_width'] = percBar_width.get()/100
 

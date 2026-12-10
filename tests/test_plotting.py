@@ -357,6 +357,26 @@ def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path
     assert all(bar.get_y() == y1.get_ylim()[0] for bar in y1.patches)
 
 
+def test_fraction_labels_and_axis_numbers_have_each_one_size(tmp_path, monkeypatch):
+    # "Label Frac Size" (fraction_label_size) is only for the names of the fractions; the numbers
+    # of the axes have their own size (tick_label_size).
+    lines = [
+        "10\t\t10\t",
+        "Run:10_Cond\t\tRun:10_Fraction\t",
+        "ml\t mS/cm\tml\t Fraction",
+    ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "cond_and_frac.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0, tick_label_size=6, fraction_label_size=3)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1 = figure.axes[0]
+    assert {text.get_fontsize() for text in y1.texts} == {3}
+    assert {label.get_fontsize() for label in y1.get_xticklabels() + y1.get_yticklabels()} == {6}
+
+
 def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monkeypatch):
     # No absorbance, conductivity or gradient: the bars go on Y1, from 0 to 1, and the x
     # axis follows the fractions. Typed Y limits are ignored: the fractions have no y value.

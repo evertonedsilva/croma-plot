@@ -298,7 +298,7 @@ def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
                 if cfg.plot_frac_names == 1:
                     # The label size follows the bar width.
                     bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
-                    fontsize = min(cfg.label_size_ratio * bar_width_mean * 500 / delta_x, cfg.tick_label_size)
+                    fontsize = min(cfg.label_size_ratio * bar_width_mean * 500 / delta_x, cfg.fraction_label_size)
 
                     sumup = (delta_y / delta_x) * cfg.label_bar_distance
                     updown = fontsize * cfg.label_height_offset * delta_y * 0.005
