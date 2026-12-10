@@ -357,6 +357,50 @@ def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path
     assert all(bar.get_y() == y1.get_ylim()[0] for bar in y1.patches)
 
 
+def test_without_absorbance_the_fraction_names_are_above_the_bars_inside_y1(tmp_path, monkeypatch):
+    # The conductivity on Y1 starts far from zero (here 14): the names go above the top of the bars,
+    # which start at the bottom of the axis. Counted from zero, they fell outside the plot.
+    lines = [
+        "10\t\t10\t",
+        "Run:10_Cond\t\tRun:10_Fraction\t",
+        "ml\t mS/cm\tml\t Fraction",
+    ] + [f"{i},0\t{15 + i},0\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "cond_far_from_zero.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1 = figure.axes[0]
+    y_bottom, y_top = y1.get_ylim()
+    bars_top = max(bar.get_y() + bar.get_height() for bar in y1.patches)
+    assert y_bottom > 10  # the base of the axis is not zero
+    assert len(y1.texts) > 0
+    assert all(max(bars_top, y_bottom) <= text.get_position()[1] <= y_top for text in y1.texts)
+
+
+def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monkeypatch):
+    # "Label Bar Distance (% Bar Height)": with 0.5, the lowest name is half of the height of a bar
+    # above the top of the bars.
+    lines = [
+        "10\t\t10\t",
+        "Run:10_Cond\t\tRun:10_Fraction\t",
+        "ml\t mS/cm\tml\t Fraction",
+    ] + [f"{i},0\t{15 + i},0\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "cond_far_from_zero.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0, label_bar_distance=0.5)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1 = figure.axes[0]
+    bar = y1.patches[0]
+    bars_top = bar.get_y() + bar.get_height()
+    assert min(text.get_position()[1] for text in y1.texts) == pytest.approx(bars_top + 0.5 * bar.get_height())
+
+
 def test_fraction_labels_and_axis_numbers_have_each_one_size(tmp_path, monkeypatch):
     # "Label Frac Size" (fraction_label_size) is only for the names of the fractions; the numbers
     # of the axes have their own size (tick_label_size).

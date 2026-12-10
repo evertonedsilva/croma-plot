@@ -300,9 +300,11 @@ def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
                     bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
                     fontsize = min(cfg.label_size_ratio * bar_width_mean * 500 / delta_x, cfg.fraction_label_size)
 
-                    sumup = (delta_y / delta_x) * cfg.label_bar_distance
+                    # Distance between the top of the bars and the names: a percentage of the bar height.
+                    sumup = delta_y * cfg.selected_bar_height * cfg.label_bar_distance
                     updown = fontsize * cfg.label_height_offset * delta_y * 0.005
-                    label_position_fix = delta_y * cfg.selected_bar_height + sumup
+                    # The bars start at the bottom of the axis, which is not always zero.
+                    label_position_fix = y_axis.min + delta_y * cfg.selected_bar_height + sumup
                     label_position = label_position_fix
                     label_center = cfg.label_center * bar_width_mean / 2
                     # Labels alternate between two heights so neighbours don't overlap.
