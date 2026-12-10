@@ -10,7 +10,7 @@ from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, p
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
-                      axis_order)
+                      axis_order, settings_problem)
 from config import PlotConfig
 
 
@@ -609,6 +609,102 @@ def test_curve_in_another_unit_is_warned_as_such_not_as_missing(tmp_path, curve_
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), **options)
 
     assert akta_ploting(cfg, path, tmp_path) == [expected]
+
+
+def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is_in_another(tmp_path):
+    # Without x_unit, the unit of the first curve (280 nm, in ml) would be the one. With x_unit "min",
+    # the 280 nm curve is the one that is skipped, and the warning says so.
+    path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min")
+
+    assert akta_ploting(cfg, path, tmp_path) == ["280 nm is in ml, not min"]
+
+
+def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeypatch):
+    # The file says "ml" but the user knows it is in "min": the typed unit replaces the one read.
+    path = write_asc(tmp_path, "wrong_unit.asc", [("UV1_280nm", "ml", "mAU")])
+    # Without the override, the curve in "ml" does not fit the unit "min" of the plot: nothing to plot.
+    plain = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min")
+    with pytest.raises(ValueError, match="no absorbance data"):
+        akta_ploting(plain, path, tmp_path)
+
+    override = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min", x_unit_override=1)
+    figure = plot_and_keep_figure(monkeypatch, override, path, tmp_path)
+    plt.close(figure)
+    assert figure.axes[0].get_xlabel() == "Elution (min)"
+    assert len(figure.axes[0].get_lines()) == 1
+
+
+def test_conversion_of_the_x_unit_divides_the_x_axis_by_the_factor(tmp_path, monkeypatch):
+    # The files are in "ml" (x_unit); they are plotted in "min" with a flow of 0.5 ml/min: 9 ml are 18 min.
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="ml",
+                     convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    line = figure.axes[0].get_lines()[0]
+    assert figure.axes[0].get_xlabel() == "Elution (min)"
+    assert line.get_xdata().max() == pytest.approx(18.0)
+
+
+def test_conversion_of_the_x_unit_keeps_a_file_that_is_already_in_the_unit_to_convert_to(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "in_min.asc", [("UV1_280nm", "min", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="ml",
+                     convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_lines()[0].get_xdata().max() == pytest.approx(9.0)
+
+
+def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
+    path = write_asc(tmp_path, "in_cv.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "CV", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0,
+                     x_unit="ml", convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
+
+    assert akta_ploting(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
+
+
+@pytest.mark.parametrize("factor", [0, -0.5])
+def test_settings_problem_is_the_conversion_factor_that_is_not_greater_than_zero(factor):
+    assert "greater than zero" in settings_problem(PlotConfig(x_unit="ml", convert_x_unit=1, conversion_factor=factor))
+
+
+def test_settings_problem_is_none_with_a_good_factor_or_without_conversion():
+    assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=1, conversion_factor=0.5)) is None
+    # With the conversion off the factor does not matter.
+    assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=0, conversion_factor=-1)) is None
+
+
+def test_read_files_plots_nothing_when_the_conversion_factor_is_not_valid(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    write_asc(source, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=0, x_unit="ml", convert_x_unit=1, conversion_factor=-1)
+
+    failures, warnings = read_files(cfg, source, tmp_path)
+
+    assert failures == [("Settings", "the conversion factor must be greater than zero")]
+    assert warnings == []
+    assert not list(tmp_path.glob("*.png"))
+
+
+def test_x_unit_of_the_config_is_the_unit_of_a_file_without_unit(tmp_path, monkeypatch):
+    # An old export with no units line: the unit is the one of the config, not always "ml".
+    lines = ["10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t"] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(1, 11)]
+    path = tmp_path / "no_units.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+
+    figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0, plot_frac=0, x_unit="min"), path, tmp_path)
+    plt.close(figure)
+    assert figure.axes[0].get_xlabel() == "Elution (min)"
+
+    figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0, plot_frac=0), path, tmp_path)
+    plt.close(figure)
+    assert figure.axes[0].get_xlabel() == "Elution (mL)"
 
 
 def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, monkeypatch):

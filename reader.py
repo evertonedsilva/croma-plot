@@ -132,14 +132,14 @@ def find_unit_in_vocabulary(text):
     return None
 
 
-def split_x_name_and_unit(words):
+def split_x_name_and_unit(words, default_unit=DEFAULT_UNIT):
     """(name, unit) of an x axis column, from the words of its header (the last word has the unit).
 
     The last word, without the special characters at its ends, is the unit when it is: not only
     digits, and short (see SHORT_UNIT_MAX_LENGTH) or with "/" or "^", or an entry of the vocabulary.
     The unit leaves the name only when it is the whole last word; one found inside a longer word
-    ("corrida1CV091226") stays in the name. If there is no unit, it is DEFAULT_UNIT and the name has
-    all the words.
+    ("corrida1CV091226") stays in the name. If there is no unit, it is default_unit (the user's
+    choice; DEFAULT_UNIT if none) and the name has all the words.
     """
     last_word = clean_unit(words[-1])
     if last_word and not is_number(last_word):
@@ -150,11 +150,13 @@ def split_x_name_and_unit(words):
             return ' '.join(words[:-1]), unit
         if unit:
             return ' '.join(words), unit
-    return ' '.join(words), DEFAULT_UNIT
+    return ' '.join(words), default_unit
 
 
-def new_column_names(columns):
+def new_column_names(columns, default_unit=DEFAULT_UNIT):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
+
+    default_unit is the unit of an x axis column whose header has no unit.
 
     The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
     column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
@@ -179,7 +181,7 @@ def new_column_names(columns):
             if borrowed_name and re.sub(r'\.\d+$', '', ' '.join(words)) == borrowed_name:
                 name, unit = borrowed_name, 'num'
         elif words:
-            name, unit = split_x_name_and_unit(words)
+            name, unit = split_x_name_and_unit(words, default_unit)
             ref_x = name
         else:
             name = ''
@@ -196,10 +198,43 @@ def new_column_names(columns):
     return new_columns
 
 
-def read_unicorn_file(file_path, nrows=None):
+def replace_x_unit(df, unit):
+    """A copy of df with the unit of its x axis columns (the 1st, 3rd...) changed to unit.
+
+    The names end with the unit in parentheses ("UV 1_280 (ml)" -> "UV 1_280 (min)"). A column with
+    no unit ("Untitled (NaN)") and the value columns are left as they are; the values do not change.
+    """
+    renamed = {}
+    for position, column in enumerate(df.columns):
+        if position % 2 == 0 and column != UNTITLED_COLUMN:
+            renamed[column] = re.sub(r'\([^()]*\)$', f'({unit})', column)
+    return df.rename(columns=renamed)
+
+
+def convert_x_unit(df, source_unit, target_unit, factor):
+    """A copy of df with the x axis columns in source_unit converted to target_unit.
+
+    The factor is a flow (source units per target unit, e.g. 0.5 ml/min), so the values of those
+    columns are divided by it (10 ml are 20 min) and their names end with target_unit. An x axis column
+    (the 1st, 3rd...) already in target_unit, or in any other unit, is left as it is, and so are the
+    value columns. Raises ValueError if the factor is not greater than zero.
+    """
+    if not factor > 0:
+        raise ValueError("the conversion factor must be greater than zero")
+    converted = df.copy()
+    renamed = {}
+    for position, column in enumerate(df.columns):
+        if position % 2 == 0 and column.endswith(f'({source_unit})'):
+            converted[column] = df[column] / factor
+            renamed[column] = column[:-len(f'({source_unit})')] + f'({target_unit})'
+    return converted.rename(columns=renamed)
+
+
+def read_unicorn_file(file_path, nrows=None, default_unit=DEFAULT_UNIT):
     """Read a Unicorn file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
+    default_unit: the unit of the x axis of a column whose header has no unit.
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -235,7 +270,7 @@ def read_unicorn_file(file_path, nrows=None):
                        skipinitialspace=True, nrows=nrows)
     columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)
-    df.columns = new_column_names(columns)
+    df.columns = new_column_names(columns, default_unit)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.
@@ -349,17 +384,27 @@ def find_wavelengths(columns):
     return sorted(wavelengths, key=int)
 
 
+def sort_units(units):
+    """The units as a list: "ml" first, then "min", then the others in alphabetical order."""
+    first = [unit for unit in ('ml', 'min') if unit in units]
+    others = sorted((unit for unit in units if unit not in first), key=str.lower)
+    return first + others
+
+
 def find_folder_wavelengths(folder):
-    """Return (wavelengths, unreadable, file_count) of the .txt/.asc files in folder.
+    """Return (wavelengths, unreadable, file_count, units) of the .txt/.asc files in folder.
 
     wavelengths are the UV wavelengths of every file, e.g. ["254", "280"]. unreadable are the
     files that could not be read, as (file name, error message); they do not stop the others.
-    file_count is how many .txt/.asc files the folder has, readable or not.
-    A missing folder gives ([], [], 0).
+    file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
+    the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
+    of a file is the one find_elution_unit gives; a file with no unit has none.
+    A missing folder gives ([], [], 0, []).
     """
     if not os.path.isdir(folder):
-        return [], [], 0
+        return [], [], 0, []
     wavelengths = set()
+    units = set()
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
@@ -367,8 +412,13 @@ def find_folder_wavelengths(folder):
             file_count += 1
             try:
                 # Only the header: reading whole files could freeze the window.
-                columns = read_unicorn_file(os.path.join(folder, name), nrows=0).columns
+                # default_unit "": a file with no unit is not counted as "ml"; when plotting it gets
+                # the unit that the user chose.
+                columns = read_unicorn_file(os.path.join(folder, name), nrows=0, default_unit="").columns
                 wavelengths.update(find_wavelengths(columns))
+                unit = find_elution_unit(columns)
+                if unit:
+                    units.add(unit)
             except Exception as error:
                 unreadable.append((name, str(error)))
-    return sorted(wavelengths, key=int), unreadable, file_count
+    return sorted(wavelengths, key=int), unreadable, file_count, sort_units(units)

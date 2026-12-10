@@ -241,6 +241,25 @@ def test_new_column_names_a_value_column_with_no_header_only_has_the_name_of_the
     assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280"]
 
 
+def test_split_x_name_and_unit_without_a_unit_uses_the_default_unit_it_is_given():
+    assert reader.split_x_name_and_unit(["Run:10_UV1_280nm"], "min") == ("Run:10_UV1_280nm", "min")
+    # A unit that is found is not replaced by the default.
+    assert reader.split_x_name_and_unit(["UV", "1_280", "ml"], "min") == ("UV 1_280", "ml")
+
+
+def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_given():
+    columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
+    assert new_column_names(columns, "min") == [
+        "Run:10_UV1_280nm (min)", "Run:10_UV1_280nm", "Run:10_Cond (min)", "Run:10_Cond"]
+
+
+def test_read_unicorn_file_without_the_units_line_uses_the_default_unit_it_is_given(tmp_path):
+    path = write_header_file(tmp_path / "no_units.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"], ["2,0", "20,0"]])
+    assert list(read_unicorn_file(path, default_unit="min").columns) == ["Run:10_UV1_280nm (min)", "Run:10_UV1_280nm"]
+    # Without the parameter it is still "ml".
+    assert list(read_unicorn_file(path).columns) == ["Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm"]
+
+
 def test_new_column_names_without_the_units_line_use_ml_for_the_x_axis():
     columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
     assert new_column_names(columns) == ["Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm", "Run:10_Cond (ml)", "Run:10_Cond"]
@@ -519,7 +538,7 @@ def test_find_folder_wavelengths_joins_every_file_and_skips_bad_ones(tmp_path):
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    wavelengths, _, _ = find_folder_wavelengths(tmp_path)
+    wavelengths, _, _, _ = find_folder_wavelengths(tmp_path)
     assert wavelengths == ["254", "280"]
 
 
@@ -528,7 +547,7 @@ def test_find_folder_wavelengths_gives_the_files_that_could_not_be_read(tmp_path
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    _, unreadable, _ = find_folder_wavelengths(tmp_path)
+    _, unreadable, _, _ = find_folder_wavelengths(tmp_path)
     assert [name for name, _ in unreadable] == ["c.txt"]
     assert unreadable[0][1]  # the error message is not empty
 
@@ -544,21 +563,110 @@ def test_find_folder_wavelengths_counts_the_txt_and_asc_files(tmp_path):
 
 def test_find_folder_wavelengths_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    assert find_folder_wavelengths(tmp_path) == ([], [], 0)
+    assert find_folder_wavelengths(tmp_path) == ([], [], 0, [])
 
 
 def test_find_folder_wavelengths_gives_a_text_file_as_unreadable():
     # The folder with the example of a file that is not a chromatography export.
-    wavelengths, unreadable, file_count = find_folder_wavelengths("fail examples")
+    wavelengths, unreadable, file_count, units = find_folder_wavelengths("fail examples")
     assert wavelengths == []
     assert [name for name, _ in unreadable] == ["Invalid file.txt"]
     assert "invalid char" in unreadable[0][1]
     assert file_count == 1
+    assert units == []
 
 
 def test_find_folder_wavelengths_with_only_readable_files_has_no_unreadable(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     assert find_folder_wavelengths(tmp_path)[1] == []
+
+
+def write_x_unit_file(path, x_unit):
+    """Small file with one absorbance curve whose x axis is in x_unit."""
+    write_header_file(path, [["UV 1_280", ""], [x_unit, "mAU"]], [["1,0", "10,0"], ["2,0", "20,0"]])
+
+
+def test_replace_x_unit_changes_only_the_unit_of_the_x_axis_columns():
+    # The columns come in pairs (x axis, value): the 1st, 3rd... are x axes. The values do not change.
+    data = pd.DataFrame([[1.0, 10.0, 2.0, 3.0]], columns=["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)"])
+    changed = reader.replace_x_unit(data, "min")
+    assert list(changed.columns) == ["UV 1_280 (min)", "UV 1_280 (mAU)", "Cond (min)", "Cond (mS/cm)"]
+    assert changed.iloc[0].tolist() == [1.0, 10.0, 2.0, 3.0]
+    assert list(data.columns)[0] == "UV 1_280 (ml)"  # the original is not changed
+
+
+def test_replace_x_unit_leaves_alone_a_column_with_no_unit():
+    data = pd.DataFrame([[1.0, 2.0]], columns=["Untitled (NaN)", "Untitled (mAU)"])
+    assert list(reader.replace_x_unit(data, "min").columns) == ["Untitled (NaN)", "Untitled (mAU)"]
+
+
+def test_convert_x_unit_divides_by_the_factor_the_x_columns_in_the_source_unit():
+    # The factor is a flow (0.5 ml/min): the time is the volume divided by it, so 10 ml are 20 min.
+    # A column already in the target unit stays as it is; one in another unit is not touched.
+    data = pd.DataFrame([[10.0, 5.0, 3.0, 7.0, 4.0, 1.0]], columns=[
+        "UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (min)", "Cond (mS/cm)", "Conc (CV)", "Conc (%)"])
+    converted = reader.convert_x_unit(data, "ml", "min", 0.5)
+    assert list(converted.columns) == [
+        "UV 1_280 (min)", "UV 1_280 (mAU)", "Cond (min)", "Cond (mS/cm)", "Conc (CV)", "Conc (%)"]
+    assert converted.iloc[0].tolist() == [20.0, 5.0, 3.0, 7.0, 4.0, 1.0]
+    assert data.iloc[0, 0] == 10.0  # the original is not changed
+
+
+def test_convert_x_unit_always_divides_so_the_user_gives_the_factor_that_fits_the_units():
+    # From min to ml with 2: the factor is the one that the user needs for those units, still a division.
+    data = pd.DataFrame([[10.0, 5.0]], columns=["UV 1_280 (min)", "UV 1_280 (mAU)"])
+    converted = reader.convert_x_unit(data, "min", "ml", 2)
+    assert list(converted.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
+    assert converted.iloc[0].tolist() == [5.0, 5.0]
+
+
+@pytest.mark.parametrize("factor", [0, -1, 0.0])
+def test_convert_x_unit_needs_a_factor_greater_than_zero(factor):
+    data = pd.DataFrame([[10.0, 5.0]], columns=["UV 1_280 (ml)", "UV 1_280 (mAU)"])
+    with pytest.raises(ValueError, match="greater than zero"):
+        reader.convert_x_unit(data, "ml", "min", factor)
+
+
+def test_sort_units_puts_ml_first_then_min_then_the_others_alphabetically():
+    assert reader.sort_units({"s", "CV", "min", "ml"}) == ["ml", "min", "CV", "s"]
+    assert reader.sort_units({"min"}) == ["min"]
+    assert reader.sort_units(set()) == []
+
+
+def test_find_folder_wavelengths_gives_the_x_axis_units_of_the_files(tmp_path):
+    # The window fills the "File X Unit" box with them: ml first, then min, then the others.
+    write_x_unit_file(tmp_path / "a.asc", "min")
+    write_x_unit_file(tmp_path / "b.asc", "ml")
+    write_x_unit_file(tmp_path / "c.asc", "CV")
+    assert find_folder_wavelengths(tmp_path)[3] == ["ml", "min", "CV"]
+
+
+def test_find_folder_wavelengths_gives_each_x_axis_unit_once(tmp_path):
+    write_x_unit_file(tmp_path / "a.asc", "ml")
+    write_x_unit_file(tmp_path / "b.asc", "ml")
+    assert find_folder_wavelengths(tmp_path)[3] == ["ml"]
+
+
+def test_find_folder_wavelengths_does_not_count_a_file_without_unit_in_the_units(tmp_path):
+    # The file with no unit gets the unit that the user chooses when plotting, so it is not "ml" here.
+    rows = [["1,0", "10,0"], ["2,0", "20,0"]]
+    write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], rows)
+    write_x_unit_file(tmp_path / "in_min.asc", "min")
+    wavelengths, _, file_count, units = find_folder_wavelengths(tmp_path)
+    assert units == ["min"]
+    assert wavelengths == ["280"]  # its wavelength is still found
+    assert file_count == 2
+
+
+def test_find_folder_wavelengths_of_files_without_unit_has_no_units(tmp_path):
+    write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"]])
+    assert find_folder_wavelengths(tmp_path)[3] == []
+
+
+def test_find_folder_wavelengths_does_not_take_units_from_unreadable_files(tmp_path):
+    write_x_unit_file(tmp_path / "a.asc", "min")
+    (tmp_path / "c.txt").write_text("not a chromatography file")
+    assert find_folder_wavelengths(tmp_path)[3] == ["min"]
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
@@ -578,13 +686,14 @@ def test_find_folder_wavelengths_reads_only_the_header(tmp_path, monkeypatch):
     monkeypatch.setattr(reader, "read_unicorn_file",
                         lambda path, **kwargs: calls.append(kwargs) or original(path, **kwargs))
     assert find_folder_wavelengths(tmp_path)[0] == ["280"]
-    assert calls == [{"nrows": 0}]
+    # default_unit "": a file with no unit is not given the unit "ml" here, so it is not in the units.
+    assert calls == [{"nrows": 0, "default_unit": ""}]
 
 
 def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
-    assert find_folder_wavelengths(tmp_path / "missing") == ([], [], 0)
+    assert find_folder_wavelengths(tmp_path / "missing") == ([], [], 0, [])
 
 
 def test_find_columns_ignores_wavelength_in_run_name():

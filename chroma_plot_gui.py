@@ -247,7 +247,7 @@ def create_interface():
 
     def update_wavelength_boxes():
         """Fill the boxes with the wavelengths of the files in the Source folder."""
-        wavelengths, unreadable, file_count = find_folder_wavelengths(source_dir_var.get())
+        wavelengths, unreadable, file_count, _ = find_folder_wavelengths(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # The list of files may be long: the window with a scroll bar. The short messages: a small pop-up.
         if unreadable:

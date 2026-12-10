@@ -10,7 +10,8 @@ import os
 import math
 from dataclasses import dataclass
 from functools import partial
-from reader import read_unicorn_file, find_columns, find_wavelengths, find_elution_unit
+from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, replace_x_unit,
+                    convert_x_unit, DEFAULT_UNIT)
 
 # Texts shown in the plot, by language.
 LABELS = {
@@ -402,7 +403,15 @@ def akta_ploting(cfg, file_path, destination_dir):
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.basename(file_path).split('.')[0]
-    df_data_raw = read_unicorn_file(file_path)
+    # The unit chosen in the config is the one of the files that have no unit.
+    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or DEFAULT_UNIT)
+    converting = bool(cfg.x_unit and cfg.convert_x_unit)
+    if converting:
+        # The files are in x_unit and the user wants convert_to_unit.
+        df_data_raw = convert_x_unit(df_data_raw, cfg.x_unit, cfg.convert_to_unit, cfg.conversion_factor)
+    elif cfg.x_unit and cfg.x_unit_override:
+        # The user says that the units read are wrong and the files are in x_unit.
+        df_data_raw = replace_x_unit(df_data_raw, cfg.x_unit)
 
     file_warnings = []
     warn = partial(add_warning, file_warnings, file_name)
@@ -416,7 +425,10 @@ def akta_ploting(cfg, file_path, destination_dir):
     wanted = [("UV", wavelength) for wavelength in requested]
     wanted += [(curve, None) for curve, plot in (("Cond", cfg.plot_cond), ("Conc", cfg.plot_grad),
                                                  ("Fraction", cfg.plot_frac)) if plot == 1]
-    elution_unit = find_elution_unit(columns, wanted) or find_elution_unit(columns) or 'ml'
+    # The unit chosen in the config, if any, is the one of the plot (the one converted to, with the
+    # conversion): the curves in another unit are skipped.
+    elution_unit = ((cfg.convert_to_unit if converting else cfg.x_unit) or find_elution_unit(columns, wanted)
+                    or find_elution_unit(columns) or DEFAULT_UNIT)
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
@@ -524,7 +536,22 @@ def akta_ploting(cfg, file_path, destination_dir):
     return file_warnings
 
 
+def settings_problem(cfg):
+    """Why the settings cannot be used to plot, or None if they can.
+
+    With the conversion of the x unit on, the x axis is divided by the factor, so it has to be
+    greater than zero.
+    """
+    if cfg.x_unit and cfg.convert_x_unit and not cfg.conversion_factor > 0:
+        return "the conversion factor must be greater than zero"
+    return None
+
+
 def  read_files(cfg,source_dir, destination_dir):
+    # Settings that cannot be used: no file is plotted, and the problem is reported as a failure.
+    problem = settings_problem(cfg)
+    if problem:
+        return [("Settings", problem)], []
     #options-------------------------------------------------------------------------
     # Get the list of files in the folder
     file_list = os.listdir(source_dir)

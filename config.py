@@ -12,6 +12,16 @@ class PlotConfig:
     fig_height_cm: float = 10
     lang: str = 'en'  # 'en' or 'pt'
 
+    # Unit of the x axis ("" = the one of the files, "ml" for a file with no unit): when set, it is
+    # the unit of the plot and the unit of the files with no unit
+    x_unit: str = ""
+    x_unit_override: int = 0  # 1 = x_unit replaces the unit that the files have (they are in x_unit)
+    # Conversion: the files are in x_unit and are plotted in convert_to_unit, dividing the x axis by
+    # the factor (a flow, e.g. 0.5 ml/min). A file already in convert_to_unit is not converted.
+    convert_x_unit: int = 0
+    convert_to_unit: str = "min"
+    conversion_factor: float = 0.5
+
     # Curves
     wavelengths: tuple = ('280',)  # chosen wavelengths (nm)
     all_wavelengths: int = 0  # 1 = plot every wavelength of the file
