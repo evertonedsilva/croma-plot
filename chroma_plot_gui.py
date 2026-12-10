@@ -19,8 +19,8 @@ PREFERRED_WAVELENGTHS = ('280', '220', '254')
 FOLDER_FIELD_WIDTH = 60
 # Width (in characters) of the field to type the selected fractions, e.g. "2,3,4,5".
 SELECTED_FRACTIONS_FIELD_WIDTH = 35
-# Widths (pixels) of the columns of the plot options rows, as they were laid out in the window.
-# The column 1 is left out: it was only empty space, and without it the options start more to the left.
+# Width (pixels) of each column of the PLOT OPTIONS block: it keeps the spacing the block had before.
+# Column 1 is left out (it was empty space), so the block starts further to the left.
 PLOT_OPTIONS_COLUMN_WIDTHS = {2: 110, 3: 111, 4: 127, 5: 125, 6: 131, 7: 105, 8: 107, 9: 101}
 
 
@@ -166,11 +166,11 @@ def create_interface():
     main_window.title('Chromatography Plot Generator')
     main_window.geometry("1650x700")  # the size is set at the end, from the content
 
-    # Main frame
+    # Outer frame that holds the canvas and the scroll bars.
     main_frame = Frame(main_window)
     main_frame.grid(row=0, column=0, sticky="nsew")
 
-    # Setting up the canvas and the scrollbars
+    # The canvas is what scrolls: the content frame (below) goes inside it.
     canvas = Canvas(main_frame)
     canvas.grid(row=0, column=0, sticky="nsew")
 
@@ -182,7 +182,7 @@ def create_interface():
     scrollbar_x.grid(row=1, column=0, sticky="ew")
     canvas.configure(xscrollcommand=scrollbar_x.set)
 
-    # Frame that holds the widgets
+    # Frame with all the fields and buttons; it is placed inside the canvas.
     content_frame = Frame(canvas)
     canvas.create_window((0, 0), window=content_frame, anchor="nw")
 
@@ -191,14 +191,14 @@ def create_interface():
 
     #Label(win, text= "New Line Text", font= ('Helvetica 15 underline'),background="gray74").pack(pady=10, side= TOP, anchor="w")
     row_interface = 1
-    # authorship
+    # Instruction shown at the top of the window.
 
     Label(content_frame, text = "Only choose your directories and press PLOT if you don't know what to do.", 
           font= ('Helvetica 10 bold')).grid(column=0, row=row_interface,padx = 2, pady=5, stick='we',  columnspan=20)
     
     row_interface +=1
 
-     #row with the source and destination folders of the data and plots
+    # Source row: the folder with the files to plot. The Destination folder is in the next row.
     Label(content_frame, text = 'DIRECTORY:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
     source_dir_var = StringVar(value='C:/')
     # True once a folder was chosen with the button: the "C:/" at the start is only a hint.
@@ -212,8 +212,7 @@ def create_interface():
 
     # Button to choose the folder
     Button(content_frame, text="Source :", command=choose_source_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
-    # Label to show the folder path
-    # Read-only: the path changes only through the Source button, which also updates the wavelength boxes.
+    # Read-only field with the path: it changes only through the Source button, which also fills the boxes.
     Entry(content_frame, textvariable=source_dir_var, width=FOLDER_FIELD_WIDTH, state='readonly').grid(column=2, row=row_interface,padx = 4, pady=5, stick='w', columnspan=7)
 
     row_interface += 1
@@ -228,12 +227,11 @@ def create_interface():
     # Button to choose the folder
     Button(content_frame, text="Destination :", command=choose_destination_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
 
-    # The Destination field and the output options are in one frame, so the options stay right after the field.
+    # Destination field and output options in one frame, so the options stay right after the field.
     destination_row = Frame(content_frame)
     destination_row.grid(column=2, row=row_interface, padx=4, pady=5, sticky='w', columnspan=20)
 
-    # Label to show the folder path
-    # Read-only, like Source: the path changes only through the Destination button.
+    # Read-only field with the path: it changes only through the Destination button.
     Entry(destination_row, textvariable=destination_dir_var, width=FOLDER_FIELD_WIDTH, state='readonly').pack(side=LEFT)
 
     Label(destination_row, text = 'Output format:').pack(side=LEFT, padx=(25, 2))
@@ -251,14 +249,14 @@ def create_interface():
 
     row_interface +=1
    
-    #row with the plot size options
+    # Row with the width and the height of the figure, in cm.
     Label(content_frame, text = 'GRAPHIC GENERAL:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
-    #plot width field------------------------------------------------------------------------------
+    # Figure width.
     Label(content_frame, text="Weight (cm):").grid(column=2, row=row_interface, padx=(5, 2), pady=1, stick='e')
     weight_default = StringVar(value=18)
     fig_width_cm_field = Entry(content_frame, textvariable=weight_default, width=5)
     fig_width_cm_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
-    #plot height field
+    # Figure height.
     Label(content_frame, text="Height (cm):").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
     height_default = StringVar(value=10)
     fig_height_cm_field = Entry(content_frame, textvariable=height_default, width=5)
@@ -266,12 +264,12 @@ def create_interface():
 
     
     row_interface +=1
-    #spacing row
+    # Empty row that separates the rows above from the next block.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=2, stick='e')
     row_interface +=1
-    
-    #rows with the plot options, in one frame: its columns keep the widths these rows had in the window,
-    #without the first one (only empty space), so the options are further to the left and the spacing is the same
+
+    # PLOT OPTIONS block in its own frame, with fixed column widths (PLOT_OPTIONS_COLUMN_WIDTHS),
+    # so its spacing does not depend on the other rows.
     Label(content_frame, text = 'PLOT OPTIONS:').grid(column=0, row=row_interface,padx = 2, pady = 1, stick='ne')
     plot_options = Frame(content_frame)
     plot_options.grid(column=1, row=row_interface, pady=1, sticky='nw', columnspan=20)
@@ -300,7 +298,7 @@ def create_interface():
         """Fill the boxes with the wavelengths of the files in the Source folder."""
         wavelengths, unreadable, file_count, units = find_folder_wavelengths(source_dir_var.get())
         message = folder_message(unreadable, file_count)
-        # The list of files may be long: the window with a scroll bar. The short messages: a small pop-up.
+        # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
             show_report(message, "Source folder report")
         elif file_count == 0:
@@ -316,45 +314,45 @@ def create_interface():
         # The units of the files fill the File X Unit box (or lock the fields if there is none).
         apply_x_unit_state(units)
 
-    # row with the curves to plot
-    # #Create gradient option button
+    # Row with the curves to plot.
+    # Plot the gradient (Conc) curve.
     plot_grad = IntVar(value=1)
     Checkbutton(plot_options, text="Plot Gradient", variable=plot_grad).grid(column=1, row=1, sticky="e", columnspan=3)
-     #Create conductivity option button
+    # Plot the conductivity curve.
     plot_cond = IntVar(value=1)
     Checkbutton(plot_options, text="Plot Condutance", variable=plot_cond).grid(column=3, row=1, sticky="e", columnspan=3)
-     #Create fractions option button
+    # Plot the bars of the fractions.
     plot_frac = IntVar(value=1)
     Checkbutton(plot_options, text="Plot Fractions", variable=plot_frac).grid(column=5, row=1, sticky="e", columnspan=3)
-    #Create fraction names option button
+    # Plot the names of the fractions.
     plot_frac_names = IntVar(value=1)
     Checkbutton(plot_options, text="Plot Fractions Names", variable=plot_frac_names).grid(column=7, row=1, sticky="e", columnspan=3)
 
-    # row with the distance of the right axes and the fraction names
+    # Row with the distance of the right axes and the choice of the fraction names to show.
     Label(plot_options, text="Second-Third Y Axes (Right) Distance:").grid(column=1, row=2, padx=(5, 2), pady=1, stick='e', columnspan=3)
     second_y_axes_dist = DoubleVar(value=50)
     Entry(plot_options, textvariable=second_y_axes_dist, width=5).grid(column=4, row=2, padx=(2, 5), pady=1, stick='w', columnspan=3)
 
-    # fractions names ----------------------------------------------------
+    # Which fraction names to show: all of them, or only the ones typed in the field.
     Label(plot_options, text="Show Fraction Names:").grid(column=6, row=2, padx=(5, 2), pady=1, stick='w')
     fraction_names_aut = StringVar(value='y')
-    # button to choose the title
+    # "All": show the names of every fraction.
     fraction_names_name_aut_button = Radiobutton(plot_options, text="All", variable=fraction_names_aut, value="y", command=lambda: toggle_entries_n("All", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_aut_button.grid(column=7, row=2, sticky="w")
     fraction_names_name_user_button = Radiobutton(plot_options, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_user_button.grid(column=8, row=2, sticky="w")
-    # user input field
-    fraction_names_user = StringVar(value='2,3,4,5') #user input
+    # Fractions typed by the user, separated by commas (on only with "Selected:").
+    fraction_names_user = StringVar(value='2,3,4,5')
     fraction_names_field = Entry(plot_options, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
     fraction_names_field.grid(column=9, row=2, padx=(2, 5), pady=1, stick='w',columnspan=3)
 
-    # row with the options of the selected fractions and the language
-    #show only highlighted fractions
+    # Row with the options of the selected fractions and the language.
+    # Show only the bars of the selected fractions.
     only_selected_frac_bars = IntVar(value=1)
     only_selected_frac_bars_button = Checkbutton(plot_options, text="Show Only Bars Selected", variable=only_selected_frac_bars, state = DISABLED)
     only_selected_frac_bars_button.grid(column=4, row=3, sticky="e", columnspan=3)
 
-    #show highlighted bars for the selected fractions
+    # Highlight the bars of the selected fractions.
     emphasize_selected_frac_bars = IntVar(value=1)
     emphasize_selected_frac_bars_button = Checkbutton(plot_options, text="Emphatize Selected Frac(s)", variable=emphasize_selected_frac_bars, state = DISABLED)
     emphasize_selected_frac_bars_button.grid(column=6, row=3, sticky="e", columnspan=3)
@@ -362,12 +360,12 @@ def create_interface():
     Label(plot_options, text="Language:").grid(column=1, row=3, padx=(5, 2), pady=1, stick='e', columnspan=2)
 
     lang = StringVar(value='en')
-    # button to choose the left position
+    # Language of the texts of the plot: English.
     Radiobutton(plot_options, text="English", variable=lang, value='en').grid(column=3, row=3, sticky="w")
-    # button to choose the center position
+    # Language of the texts of the plot: Portuguese.
     Radiobutton(plot_options, text="Português", variable=lang, value='pt').grid(column=4, row=3, sticky="w")
 
-    # row with the unit of the x axis of the files
+    # Row with the unit of the x axis of the files, and its conversion.
     x_unit_row = Frame(plot_options)
     x_unit_row.grid(column=1, row=4, columnspan=9, sticky='w', pady=(6, 1))
     Label(x_unit_row, text="File X Unit:").pack(side=LEFT, padx=(5, 2))
@@ -384,7 +382,7 @@ def create_interface():
     custom_x_unit_field = Entry(x_unit_row, textvariable=custom_x_unit_text, width=8, state=DISABLED)
     custom_x_unit_field.pack(side=LEFT, padx=(2, 5))
 
-    # the conversion of the unit, in the same row: the files are in the unit above and go to "Convert To"
+    # Conversion, in the same row: the files are in the unit above and go to "Convert To".
     conversion_row = x_unit_row
     conversion_on = IntVar(value=0)
     Checkbutton(conversion_row, text="Conversion X Unit", variable=conversion_on,
@@ -427,16 +425,17 @@ def create_interface():
 
     
     row_interface +=1
-    #spacing row (small, so the format rows stay close to the plot options)
+    # Small empty row, so the format rows stay close to the plot options.
     Label(content_frame, text = '', font=('TkDefaultFont', 3)).grid(column=0, row=row_interface,padx = 2, pady=0, stick='e')
     row_interface +=1
 
-    #rows with layout and formatting options--------------------------------------------------------
+    # Title format: font, size, bold, italic and distance to the plot.
     Label(content_frame, text = 'FORMAT:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
-    # title font options, all in one frame so the row does not depend on the width of the columns of the other rows
+    # The title options are in one frame, so the row does not depend on the columns of the other rows.
     Label(content_frame, text="Title Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
-    title_font = StringVar(value='Arial') #default input
-    title_font_user = StringVar(value='')#user input
+    # title_font is "Arial", "Times New Roman" or "y" (the font typed in the field, title_font_user).
+    title_font = StringVar(value='Arial')
+    title_font_user = StringVar(value='')
     title_row = Frame(content_frame)
     title_row.grid(column=2, row=row_interface, pady=1, sticky='w', columnspan=20)
     # button to choose Arial
@@ -461,18 +460,19 @@ def create_interface():
     title_italic = IntVar(value=0)
     Checkbutton(title_row, text="Title Italic", variable=title_italic).pack(side=LEFT)
 
-    # Title-plot distance field
+    # Distance between the title and the plot.
     Label(title_row, text="Distance Title-Graphic:").pack(side=LEFT, padx=(10, 2))
     title_distance = DoubleVar(value=10)
     Entry(title_row, textvariable=title_distance, width=5).pack(side=LEFT, padx=(2, 5))
     row_interface +=1
-#
-    ## plot font row, in a frame like the title row---------------------------------------------------
+
+    # Graphic format: font, size of the axis names and bold, in a frame like the title row.
     Label(content_frame, text = 'GRAPHIC FORMAT:').grid(column=0, row=row_interface, padx=2, pady=1, stick='e')
     Label(content_frame, text="Graphic Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
 
-    graphic_font = StringVar(value='Arial') #default inputs
-    graphic_font_user = StringVar(value='') #user input
+    # graphic_font is "Arial", "Times New Roman" or "y" (the font typed in the field, graphic_font_user).
+    graphic_font = StringVar(value='Arial')
+    graphic_font_user = StringVar(value='')
     graphic_row = Frame(content_frame)
     graphic_row.grid(column=2, row=row_interface, pady=1, sticky='w', columnspan=20)
     # button to choose Arial
@@ -485,19 +485,19 @@ def create_interface():
     graphic_font_user_field = Entry(graphic_row, state=DISABLED, textvariable=graphic_font_user, width=20)
     graphic_font_user_field.pack(side=LEFT, padx=(0, 10))
 
-    # Plot text font size field
+    # Size of the names of the axes (X and Y).
     Label(graphic_row, text="Label XY Size:", width=14, anchor='e').pack(side=LEFT, padx=(5, 2))
     graphic_font_size = IntVar(value=10)
     graphic_font_size_field = Entry(graphic_row, textvariable=graphic_font_size, width=5)
     graphic_font_size_field.pack(side=LEFT, padx=(2, 5))
-    # button to make the plot text bold
+    # Bold for the texts of the plot.
     graphic_bold = IntVar(value=1)
     graphic_bold_opt = Checkbutton(graphic_row, text="Graphic Bold", variable=graphic_bold)
     graphic_bold_opt.pack(side=LEFT)
     row_interface +=1
 
-    # Size of the numbers of the axes, in a row below "Graphic Font", with the field in the same
-    # column as "Legend Font Size"; "Line Signals Size" follows it, in the column of "Legend Columns"
+    # Row below "Graphic Font": size of the numbers of the axes and thickness of the lines.
+    # The fields are in the same columns as the ones of the legend row.
     Label(content_frame, text="Ticks Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
     tick_label_size = DoubleVar(value=8)
     tick_label_size_field = Entry(content_frame, textvariable=tick_label_size, width=5)
@@ -525,7 +525,7 @@ def create_interface():
     legcol = IntVar(value=4)
     Entry(content_frame, textvariable=legcol, width=5).grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
 
-    # Title-plot distance field
+    # Distance between the legend and the plot (turned off for now).
     #Label(content_frame, text="Distance Legend-Graphic:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
     #legend_distance = DoubleVar(value=10)
     #Entry(content_frame, textvariable=legend_distance, width=5).grid(column=9, row=row_interface, padx=(2, 5), pady=1, stick='w')
@@ -533,23 +533,23 @@ def create_interface():
 
     row_interface +=1
 
-     #row with plot settings
+    # Limits of the axes: automatic, or typed by the user.
     Label(content_frame, text = 'GRAPHIC AXES:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
-    # xmin ----------------------------------------------------
+    # Minimum of the x axis.
     Label(content_frame, text="X min:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
     x_min_aut = StringVar(value='y') 
-    # button to choose x_min
+    # "Automatic" or "Custom" (typed) minimum.
     Radiobutton(content_frame, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=2, row=row_interface, sticky="we")
     Radiobutton(content_frame, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=3, row=row_interface, sticky="we")
     # user input field
-    x_min_user = DoubleVar(value=3) #user input
+    x_min_user = DoubleVar(value=3)
     x_min_user_field = Entry(content_frame, state=DISABLED, textvariable=x_min_user, width=5)
     x_min_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
 
-    # xmax ----------------------------------------------------
+    # Maximum of the x axis.
     Label(content_frame, text="X max:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
     x_max_aut = StringVar(value='y') 
-    # button to choose x_max
+    # "Automatic" or "Custom" (typed) maximum.
     Radiobutton(content_frame, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=6, row=row_interface, sticky="we")
     Radiobutton(content_frame, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=7, row=row_interface, sticky="we")
     # user input field
@@ -559,11 +559,11 @@ def create_interface():
 
     row_interface +=1
 
-     # ymin ----------------------------------------------------
+    # Minimum of the y axis.
     Label(content_frame, text="Y min:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
                 
     y_min_aut = StringVar(value='y') 
-    # button to choose y_min
+    # "Automatic" or "Custom" (typed) minimum.
     Radiobutton(content_frame, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=2, row=row_interface, sticky="we")
     Radiobutton(content_frame, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=3, row=row_interface, sticky="we")
     # user input field
@@ -571,10 +571,10 @@ def create_interface():
     y_min_user_field = Entry(content_frame, state=DISABLED, textvariable=y_min_user, width=5)
     y_min_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
 
-    # ymax ----------------------------------------------------
+    # Maximum of the y axis.
     Label(content_frame, text="Y max:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
-    y_max_aut = StringVar(value='y')  #default inputs
-    # button to choose y_max
+    y_max_aut = StringVar(value='y')
+    # "Automatic" or "Custom" (typed) maximum.
     Radiobutton(content_frame, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=6, row=row_interface, sticky="we")
     Radiobutton(content_frame, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=7, row=row_interface, sticky="we")
     # user input field
@@ -584,14 +584,15 @@ def create_interface():
 
 
     row_interface +=1
-    #spacing row
+    # Empty row that separates the blocks.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=10, stick='e')
 
-    #rows with fraction bar options, in one frame so their texts are never cut by the columns of the other rows
+    # Size, height and opacity of the fraction bars (general and selected), in one frame,
+    # so their texts are not cut by the columns of the other rows.
     Label(content_frame, text = 'FRAC BARS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='ne')
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
-    # t
+    # First row: the bars of all fractions.
     Label(frac_bars, text="General Frac Bar Size (Frac Volumn %):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
     percBar_width = DoubleVar(value=80)
     percBar_width_field = Entry(frac_bars, textvariable=percBar_width, width=5)
@@ -607,6 +608,7 @@ def create_interface():
     bar_all_inten_field = Entry(frac_bars, textvariable=bar_all_inten, width=5)
     bar_all_inten_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
+    # Second row: the bars of the selected fractions.
     Label(frac_bars, text="Selected Frac Bar Size (Frac Volumn %):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
     percBar_width_selec_frac = DoubleVar(value=80)
     percBar_width_selec_frac_field = Entry(frac_bars, textvariable=percBar_width_selec_frac, width=5)
@@ -623,14 +625,15 @@ def create_interface():
     bar_selct_inten_field.grid(column=5, row=1, padx=(2, 5), pady=1, stick='w')
 
     row_interface +=1
-    #spacing row
+    # Empty row that separates the blocks.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=20, stick='e')
 
-     #rows with fraction name options, in one frame so their texts are never cut by the columns of the other rows
+    # Size and position of the names of the fractions, in one frame,
+    # so their texts are not cut by the columns of the other rows.
     Label(content_frame, text = 'FRAC LABELS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='ne')
     frac_labels = Frame(content_frame)
     frac_labels.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
-    # font size
+    # Largest size of the names of the fractions.
     Label(frac_labels, text="Label Frac Size:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
     fraction_label_size = DoubleVar(value=8)
     fraction_label_size_field = Entry(frac_labels, textvariable=fraction_label_size, width=5)
@@ -709,14 +712,14 @@ def create_interface():
         parameters['emphasize_selected_frac_bars']=emphasize_selected_frac_bars.get()
 
 
-        #title
+        # Title settings.
         if title_font.get()=='y':
             parameters['title_font']=title_font_user_field.get()
         else:
             parameters['title_font']=title_font.get()
 
         parameters['title_size']=size_title.get()
-#
+
         if title_bold.get():
             parameters['title_weight']='bold'
         else:
@@ -729,7 +732,7 @@ def create_interface():
         
         parameters['title_distance']= title_distance.get()
 
-        #plot
+        # Settings of the texts of the plot.
         parameters['font_size']=graphic_font_size.get()
 
         if graphic_font.get()=='y':
@@ -742,7 +745,7 @@ def create_interface():
         else:
             parameters['font_weight']='normal'
 
-        #legend
+        # Legend settings.
         parameters['legend_columns']=legcol.get()
         #parameters['leg_graph_dis']= legend_distance.get()
         parameters['legend_font_size']=legend_font_size.get()
@@ -761,7 +764,8 @@ def create_interface():
         parameters['ymax']=y_max_user.get()
 
 
-        #markers/fraction names
+        # Sizes of the fraction names and of the numbers of the axes, and the fraction bars.
+        # The values typed in % are sent as 0 to 1.
         parameters['fraction_label_size'] = fraction_label_size.get()
         parameters['tick_label_size'] = tick_label_size.get()
 
@@ -793,18 +797,18 @@ def create_interface():
         if text:
             show_report(text)
 
-    # Run button
+    # PLOT button: reads the window and plots every file of the Source folder.
     plot_button = Button(content_frame, text="PLOT", command=get_parameters)
     
     plot_button.grid(column=1, row=row_interface, columnspan=20)
     row_interface +=1
 
 
-     # Set the column expansion in content_frame
+    # The first three columns grow when there is extra width.
     for i in range(3):
         content_frame.grid_columnconfigure(i, weight=1)
 
-    # Update the scroll region
+    # Tell the canvas how much it can scroll (the size of the content).
     content_frame.update_idletasks()
     canvas.config(scrollregion=canvas.bbox("all"))
     # The window is as wide as its content (and the vertical scroll bar), up to the width of the screen.
@@ -813,13 +817,13 @@ def create_interface():
     main_window.geometry(f"{min(window_width, main_window.winfo_screenwidth())}x"
                          f"{min(window_height, main_window.winfo_screenheight())}")
 
-    # Set the cell expansion in the main window
+    # The content grows with the window.
     main_window.grid_rowconfigure(0, weight=1)
     main_window.grid_columnconfigure(0, weight=200)
     main_frame.grid_rowconfigure(0, weight=1)
     main_frame.grid_columnconfigure(0, weight=1)
 
-    # Start the event loop
+    # Open the window and wait for the user.
     main_window.mainloop()
 
 
