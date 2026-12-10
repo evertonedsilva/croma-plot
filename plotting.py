@@ -397,7 +397,7 @@ def not_found_message(columns, curve, wavelength, label, missing_message, elutio
     return f"{label} is in {curve_unit}, not {elution_unit}"
 
 
-def akta_ploting(cfg, file_path, destination_dir):
+def akta_plotting(cfg, file_path, destination_dir):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
@@ -568,7 +568,7 @@ def  read_files(cfg,source_dir, destination_dir):
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:
-                warnings += [(file_name, warning) for warning in akta_ploting(cfg, file_path, destination_dir)]
+                warnings += [(file_name, warning) for warning in akta_plotting(cfg, file_path, destination_dir)]
             except Exception as error:
                 failures.append((file_name, str(error)))
     return failures, warnings

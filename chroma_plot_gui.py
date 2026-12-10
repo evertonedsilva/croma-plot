@@ -260,9 +260,9 @@ def create_interface():
         plot_options.columnconfigure(column, minsize=width)
 
     # Figure width.
-    Label(content_frame, text="Weight (cm):").grid(column=2, row=row_interface, padx=(5, 2), pady=1, stick='e')
-    weight_default = StringVar(value=18)
-    fig_width_cm_field = Entry(content_frame, textvariable=weight_default, width=5)
+    Label(content_frame, text="Width (cm):").grid(column=2, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    width_default = StringVar(value=18)
+    fig_width_cm_field = Entry(content_frame, textvariable=width_default, width=5)
     fig_width_cm_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
     # Figure height.
     Label(content_frame, text="Height (cm):").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
@@ -317,7 +317,7 @@ def create_interface():
     Checkbutton(plot_options, text="Plot Gradient", variable=plot_grad).grid(column=1, row=1, sticky="e", columnspan=3)
     # Plot the conductivity curve.
     plot_cond = IntVar(value=1)
-    Checkbutton(plot_options, text="Plot Condutance", variable=plot_cond).grid(column=3, row=1, sticky="e", columnspan=3)
+    Checkbutton(plot_options, text="Plot Conductance", variable=plot_cond).grid(column=3, row=1, sticky="e", columnspan=3)
     # Plot the bars of the fractions.
     plot_frac = IntVar(value=1)
     Checkbutton(plot_options, text="Plot Fractions", variable=plot_frac).grid(column=5, row=1, sticky="e", columnspan=3)
@@ -351,7 +351,7 @@ def create_interface():
 
     # Highlight the bars of the selected fractions.
     emphasize_selected_frac_bars = IntVar(value=1)
-    emphasize_selected_frac_bars_button = Checkbutton(plot_options, text="Emphatize Selected Frac(s)", variable=emphasize_selected_frac_bars, state = DISABLED)
+    emphasize_selected_frac_bars_button = Checkbutton(plot_options, text="Emphasize Selected Frac(s)", variable=emphasize_selected_frac_bars, state = DISABLED)
     emphasize_selected_frac_bars_button.grid(column=6, row=3, sticky="e", columnspan=3)
 
     Label(plot_options, text="Language:").grid(column=1, row=3, padx=(5, 2), pady=1, stick='e', columnspan=2)
@@ -590,15 +590,15 @@ def create_interface():
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
     # First row: the bars of all fractions.
-    Label(frac_bars, text="General Frac Bar Size (Frac Volumn %):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    Label(frac_bars, text="General Frac Bar Size (Frac Volume %):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
     percBar_width = DoubleVar(value=80)
     percBar_width_field = Entry(frac_bars, textvariable=percBar_width, width=5)
     percBar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_bars, text="General Frac Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
-    percBar_high = DoubleVar(value=20)
-    percBar_high_field = Entry(frac_bars, textvariable=percBar_high, width=5)
-    percBar_high_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    percBar_height = DoubleVar(value=20)
+    percBar_height_field = Entry(frac_bars, textvariable=percBar_height, width=5)
+    percBar_height_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_bars, text="General Frac Bar opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
     bar_all_inten = DoubleVar(value=50)
@@ -606,20 +606,20 @@ def create_interface():
     bar_all_inten_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
     # Second row: the bars of the selected fractions.
-    Label(frac_bars, text="Selected Frac Bar Size (Frac Volumn %):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
+    Label(frac_bars, text="Selected Frac Bar Size (Frac Volume %):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
     percBar_width_selec_frac = DoubleVar(value=80)
     percBar_width_selec_frac_field = Entry(frac_bars, textvariable=percBar_width_selec_frac, width=5)
     percBar_width_selec_frac_field.grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_bars, text="Selected Frac Bar Height (Y %):").grid(column=2, row=1, padx=(25, 2), pady=1, stick='e')
-    percBar_high_selec_frac = DoubleVar(value=20)
-    percBar_high_selec_frac_field = Entry(frac_bars, textvariable=percBar_high_selec_frac, width=5)
-    percBar_high_selec_frac_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    percBar_height_selec_frac = DoubleVar(value=20)
+    percBar_height_selec_frac_field = Entry(frac_bars, textvariable=percBar_height_selec_frac, width=5)
+    percBar_height_selec_frac_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_bars, text="Selected Frac Bar opacity (%):").grid(column=4, row=1, padx=(25, 2), pady=1, stick='e')
-    bar_selct_inten = DoubleVar(value=50)
-    bar_selct_inten_field = Entry(frac_bars, textvariable=bar_selct_inten, width=5)
-    bar_selct_inten_field.grid(column=5, row=1, padx=(2, 5), pady=1, stick='w')
+    bar_select_inten = DoubleVar(value=50)
+    bar_select_inten_field = Entry(frac_bars, textvariable=bar_select_inten, width=5)
+    bar_select_inten_field.grid(column=5, row=1, padx=(2, 5), pady=1, stick='w')
 
     row_interface +=1
     # Empty row that separates the blocks.
@@ -636,7 +636,7 @@ def create_interface():
     fraction_label_size_field = Entry(frac_labels, textvariable=fraction_label_size, width=5)
     fraction_label_size_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_labels, text="Label Frac Size Relative to Bar Weight (%):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
+    Label(frac_labels, text="Label Frac Size Relative to Bar Width (%):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
     label_frac_perc = DoubleVar(value=100)
     label_frac_perc_field = Entry(frac_labels, textvariable=label_frac_perc, width=5)
     label_frac_perc_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
@@ -646,7 +646,7 @@ def create_interface():
     label_frac_bar_dist_field = Entry(frac_labels, textvariable=label_frac_bar_dist, width=5)
     label_frac_bar_dist_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_labels, text="Label Frac Height Oscilate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
+    Label(frac_labels, text="Label Frac Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
     label_relative_position_perc = DoubleVar(value=75)
     label_relative_position_perc_field = Entry(frac_labels, textvariable=label_relative_position_perc, width=5)
     label_relative_position_perc_field.grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
@@ -768,11 +768,11 @@ def create_interface():
 
         parameters['bar_width'] = percBar_width.get()/100
 
-        parameters['bar_height'] = percBar_high.get()/100
+        parameters['bar_height'] = percBar_height.get()/100
 
         parameters['selected_bar_width'] = percBar_width_selec_frac.get()/100
 
-        parameters['selected_bar_height'] = percBar_high_selec_frac.get()/100
+        parameters['selected_bar_height'] = percBar_height_selec_frac.get()/100
 
         parameters['label_bar_distance'] = label_frac_bar_dist.get()/100
 
@@ -784,7 +784,7 @@ def create_interface():
 
         parameters['bar_opacity'] = bar_all_inten.get()/100
 
-        parameters['selected_bar_opacity'] = bar_selct_inten.get()/100
+        parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 
         
         failures, warnings = read_files(PlotConfig(**parameters),source_dir, destination_dir)

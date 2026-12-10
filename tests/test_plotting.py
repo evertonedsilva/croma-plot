@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from plotting import (LABELS, ABS_COLORS, Axis, akta_ploting, plot_absorbance, plot_gradient, plot_conductivity,
+from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label,
@@ -207,20 +207,20 @@ def test_read_files_skips_only_the_missing_wavelength(tmp_path):
     assert (destination / "only_280.png").exists()
 
 
-def test_akta_ploting_returns_the_missing_wavelength_as_a_warning(tmp_path):
+def test_akta_plotting_returns_the_missing_wavelength_as_a_warning(tmp_path):
     # The warnings are shown on screen at the end, not only in the terminal:
-    # 260 is chosen but the file has only 280, so akta_ploting returns that warning.
+    # 260 is chosen but the file has only 280, so akta_plotting returns that warning.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
 
-    assert akta_ploting(cfg, path, tmp_path) == ["260 nm missing"]
+    assert akta_plotting(cfg, path, tmp_path) == ["260 nm missing"]
 
 
-def test_akta_ploting_returns_a_warning_for_each_missing_curve(tmp_path):
+def test_akta_plotting_returns_a_warning_for_each_missing_curve(tmp_path):
     # Fractions, conductivity and gradient are chosen (the default) but the file has only absorbance.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
 
-    assert akta_ploting(PlotConfig(plot_pdf=0), path, tmp_path) == [
+    assert akta_plotting(PlotConfig(plot_pdf=0), path, tmp_path) == [
         "no fraction data", "no conductivity data", "no gradient data"]
 
 
@@ -283,10 +283,10 @@ def write_254_and_cond_file(folder):
 
 
 def plot_and_keep_figure(monkeypatch, cfg, path, destination):
-    """Run akta_ploting without closing the figure, so the test can look at it."""
+    """Run akta_plotting without closing the figure, so the test can look at it."""
     close = plt.close
     monkeypatch.setattr(plt, "close", lambda *args: None)
-    akta_ploting(cfg, path, destination)
+    akta_plotting(cfg, path, destination)
     figure = plt.gcf()
     monkeypatch.setattr(plt, "close", close)
     return figure
@@ -312,7 +312,7 @@ def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, mon
     assert len(figure.axes[0].get_lines()) == 1
     assert figure.axes[0].get_xlim() == (0, 18)
     assert (tmp_path / "254_and_cond.png").exists()
-    assert akta_ploting(cfg, path, tmp_path) == ["280 nm missing"]
+    assert akta_plotting(cfg, path, tmp_path) == ["280 nm missing"]
 
 
 def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, monkeypatch):
@@ -593,7 +593,7 @@ def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
 
-    assert akta_ploting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
+    assert akta_plotting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
 
 
 @pytest.mark.parametrize("curve_name, option, expected", [
@@ -608,7 +608,7 @@ def test_curve_in_another_unit_is_warned_as_such_not_as_missing(tmp_path, curve_
     options = {"plot_frac": 0, "plot_cond": 0, "plot_grad": 0, option: 1}
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), **options)
 
-    assert akta_ploting(cfg, path, tmp_path) == [expected]
+    assert akta_plotting(cfg, path, tmp_path) == [expected]
 
 
 def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is_in_another(tmp_path):
@@ -617,7 +617,7 @@ def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min")
 
-    assert akta_ploting(cfg, path, tmp_path) == ["280 nm is in ml, not min"]
+    assert akta_plotting(cfg, path, tmp_path) == ["280 nm is in ml, not min"]
 
 
 def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeypatch):
@@ -626,7 +626,7 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     # Without the override, the curve in "ml" does not fit the unit "min" of the plot: nothing to plot.
     plain = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min")
     with pytest.raises(ValueError, match="no absorbance data"):
-        akta_ploting(plain, path, tmp_path)
+        akta_plotting(plain, path, tmp_path)
 
     override = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min", x_unit_override=1)
     figure = plot_and_keep_figure(monkeypatch, override, path, tmp_path)
@@ -665,7 +665,7 @@ def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0,
                      x_unit="ml", convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
 
-    assert akta_ploting(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
+    assert akta_plotting(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
 
 
 @pytest.mark.parametrize("factor", [0, -0.5])
@@ -727,7 +727,7 @@ def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, 
     plt.close(figure)
 
     assert len(figure.axes[0].get_lines()) == 1
-    assert akta_ploting(cfg, path, tmp_path) == ["280 nm empty"]
+    assert akta_plotting(cfg, path, tmp_path) == ["280 nm empty"]
 
 
 def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path):
@@ -737,7 +737,7 @@ def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path)
     path.write_text("\n".join(lines), encoding="latin-1")
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
 
-    assert akta_ploting(cfg, path, tmp_path) == ["280 nm empty"]
+    assert akta_plotting(cfg, path, tmp_path) == ["280 nm empty"]
 
 
 def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_range(tmp_path):
@@ -746,7 +746,7 @@ def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_ran
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0,
                      x_min_auto='n', xmin=20, x_max_auto='n', xmax=30)
 
-    assert akta_ploting(cfg, path, tmp_path) == ["no absorbance values in the given range"]
+    assert akta_plotting(cfg, path, tmp_path) == ["no absorbance values in the given range"]
 
 
 def test_axis_order_with_every_curve_keeps_absorbance_left():
@@ -831,4 +831,4 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
     plt.close(figure)
 
     assert len(figure.axes) == 1
-    assert akta_ploting(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
+    assert akta_plotting(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
