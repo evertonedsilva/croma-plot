@@ -5,12 +5,14 @@ from tkinter import messagebox
 from tkinter import scrolledtext
 from tkinter import ttk
 
-from plotting import read_files
-from reader import find_folder_wavelengths
+from plotting import read_files, settings_problem
+from reader import find_folder_wavelengths, DEFAULT_UNIT
 from config import PlotConfig
 
 # Option of the second wavelength box meaning "no second wavelength".
 NO_WAVELENGTH = '—'
+# What the "File X Unit" box and the field of "Custom X Unit" show when there is no unit.
+NO_X_UNIT = '—'
 # Default of the first box: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
 # Width (in characters) of the fields that show the Source and Destination folders.
@@ -28,6 +30,55 @@ def first_default_wavelength(wavelengths):
         if wavelength in wavelengths:
             return wavelength
     return min(wavelengths, key=int) if wavelengths else NO_WAVELENGTH
+
+
+def x_unit_state(units):
+    """How the fields of the x unit are after the Source folder is chosen, given its units.
+
+    units are the units of the files, as find_folder_wavelengths gives them. With units, they fill
+    the "File X Unit" box and the "Custom X Unit" button is free (not marked, with its field off).
+    Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
+    field holding the default unit.
+    """
+    if units:
+        return {"file_units": list(units), "file_unit": units[0], "file_locked": False,
+                "custom_checked": False, "custom_locked": False, "custom_text": NO_X_UNIT}
+    return {"file_units": [NO_X_UNIT], "file_unit": NO_X_UNIT, "file_locked": True,
+            "custom_checked": True, "custom_locked": True, "custom_text": DEFAULT_UNIT}
+
+
+def x_unit_settings(file_unit, custom_checked, custom_text, convert_checked, convert_to_text, factor_text):
+    """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
+
+    The unit is the one typed in the Custom field when its button is marked (it replaces the unit
+    of the files, unless the conversion is on), else the one of the File X Unit box (NO_X_UNIT is no
+    unit: automatic). problem is the reason why the plot cannot go on, or None. notes are lines for
+    the report after the plot.
+    """
+    notes = []
+    if custom_checked:
+        unit = custom_text.strip()
+        if not unit:
+            unit = DEFAULT_UNIT
+            notes.append(f"X unit was empty: set to {DEFAULT_UNIT}")
+    else:
+        unit = '' if file_unit == NO_X_UNIT else file_unit
+    parameters = {"x_unit": unit, "x_unit_override": int(custom_checked and not convert_checked),
+                  "convert_x_unit": int(convert_checked)}
+    if not convert_checked:
+        return parameters, None, notes
+
+    convert_to = convert_to_text.strip()
+    if not unit:
+        return parameters, "choose or type the unit to convert from", notes
+    if not convert_to:
+        return parameters, "type the unit to convert to", notes
+    try:
+        factor = float(factor_text.strip().replace(',', '.'))
+    except ValueError:
+        return parameters, "the conversion factor must be a number", notes
+    parameters.update(convert_to_unit=convert_to, conversion_factor=factor)
+    return parameters, settings_problem(PlotConfig(**parameters)), notes
 
 
 def selected_wavelengths(first, second):
@@ -247,7 +298,7 @@ def create_interface():
 
     def update_wavelength_boxes():
         """Fill the boxes with the wavelengths of the files in the Source folder."""
-        wavelengths, unreadable, file_count, _ = find_folder_wavelengths(source_dir_var.get())
+        wavelengths, unreadable, file_count, units = find_folder_wavelengths(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # The list of files may be long: the window with a scroll bar. The short messages: a small pop-up.
         if unreadable:
@@ -262,6 +313,8 @@ def create_interface():
         # With a single wavelength, the second box only has the empty option.
         second_wavelength_box.config(values=[NO_WAVELENGTH] + (wavelengths if len(wavelengths) > 1 else []))
         second_wavelength_box.set(NO_WAVELENGTH)
+        # The units of the files fill the File X Unit box (or lock the fields if there is none).
+        apply_x_unit_state(units)
 
     # row with the curves to plot
     # #Create gradient option button
@@ -313,12 +366,69 @@ def create_interface():
     Radiobutton(plot_options, text="English", variable=lang, value='en').grid(column=3, row=3, sticky="w")
     # button to choose the center position
     Radiobutton(plot_options, text="Português", variable=lang, value='pt').grid(column=4, row=3, sticky="w")
+
+    # row with the unit of the x axis of the files
+    x_unit_row = Frame(plot_options)
+    x_unit_row.grid(column=1, row=4, columnspan=9, sticky='w', pady=(6, 1))
+    Label(x_unit_row, text="File X Unit:").pack(side=LEFT, padx=(5, 2))
+    # The units of the files of the Source folder, filled when the folder is chosen.
+    file_x_unit_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
+    file_x_unit_box.set(NO_X_UNIT)
+    file_x_unit_box.pack(side=LEFT, padx=(2, 15))
+    # "Custom X Unit": the user types the unit, and it replaces the one of the files.
+    custom_x_unit = IntVar(value=0)
+    custom_x_unit_button = Checkbutton(x_unit_row, text="Custom X Unit", variable=custom_x_unit,
+                                       command=lambda: toggle_custom_x_unit())
+    custom_x_unit_button.pack(side=LEFT)
+    custom_x_unit_text = StringVar(value=NO_X_UNIT)
+    custom_x_unit_field = Entry(x_unit_row, textvariable=custom_x_unit_text, width=8, state=DISABLED)
+    custom_x_unit_field.pack(side=LEFT, padx=(2, 5))
+
+    # the conversion of the unit, in the same row: the files are in the unit above and go to "Convert To"
+    conversion_row = x_unit_row
+    conversion_on = IntVar(value=0)
+    Checkbutton(conversion_row, text="Conversion X Unit", variable=conversion_on,
+                command=lambda: toggle_conversion()).pack(side=LEFT, padx=(25, 5))
+    Label(conversion_row, text="Convert To:").pack(side=LEFT, padx=(5, 2))
+    convert_to_text = StringVar(value='min')
+    convert_to_field = Entry(conversion_row, textvariable=convert_to_text, width=8, state=DISABLED)
+    convert_to_field.pack(side=LEFT, padx=(2, 10))
+    Label(conversion_row, text="Conversion Factor:").pack(side=LEFT, padx=(5, 2))
+    conversion_factor_text = StringVar(value='0.5')
+    conversion_factor_field = Entry(conversion_row, textvariable=conversion_factor_text, width=8, state=DISABLED)
+    conversion_factor_field.pack(side=LEFT, padx=(2, 5))
+
+    def toggle_custom_x_unit():
+        # The field of the Custom X Unit is on only while its button is marked.
+        if custom_x_unit.get():
+            if custom_x_unit_text.get() == NO_X_UNIT:
+                custom_x_unit_text.set('')
+            custom_x_unit_field.config(state=NORMAL)
+        else:
+            custom_x_unit_field.config(state=DISABLED)
+
+    def toggle_conversion():
+        # The fields of the conversion are on only while its button is marked.
+        state = NORMAL if conversion_on.get() else DISABLED
+        convert_to_field.config(state=state)
+        conversion_factor_field.config(state=state)
+
+    def apply_x_unit_state(units):
+        """Put the fields of the x unit in the state that x_unit_state gives for the units of the folder."""
+        state = x_unit_state(units)
+        file_x_unit_box.config(values=state['file_units'])
+        file_x_unit_box.set(state['file_unit'])
+        file_x_unit_box.config(state='disabled' if state['file_locked'] else 'readonly')
+        custom_x_unit.set(int(state['custom_checked']))
+        custom_x_unit_button.config(state=DISABLED if state['custom_locked'] else NORMAL)
+        custom_x_unit_text.set(state['custom_text'])
+        custom_x_unit_field.config(state=NORMAL if state['custom_checked'] else DISABLED)
     row_interface +=1
 
     
     row_interface +=1
-    #spacing row
-    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=5, stick='e')
+    #spacing row (small, so the format rows stay close to the plot options)
+    Label(content_frame, text = '', font=('TkDefaultFont', 3)).grid(column=0, row=row_interface,padx = 2, pady=0, stick='e')
     row_interface +=1
 
     #rows with layout and formatting options--------------------------------------------------------
@@ -572,6 +682,17 @@ def create_interface():
             messagebox.showwarning("No wavelength", "Choose a wavelength or All")
             return
 
+        x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
+            file_x_unit_box.get(), bool(custom_x_unit.get()), custom_x_unit_text.get(),
+            bool(conversion_on.get()), convert_to_text.get(), conversion_factor_text.get())
+        if x_unit_problem:
+            messagebox.showwarning("X unit", x_unit_problem[0].upper() + x_unit_problem[1:])
+            return
+        parameters.update(x_unit_parameters)
+        if custom_x_unit.get():
+            # Shows in the field the unit that is used (the default one, if the field was empty).
+            custom_x_unit_text.set(x_unit_parameters['x_unit'])
+
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()
         parameters['plot_frac']=plot_frac.get()
@@ -666,6 +787,8 @@ def create_interface():
 
         
         failures, warnings = read_files(PlotConfig(**parameters),source_dir, destination_dir)
+        # The notes about the x unit come first in the warnings of the report.
+        warnings = [("X unit", note) for note in x_unit_notes] + warnings
         text = report_text(failures, warnings)
         if text:
             show_report(text)
