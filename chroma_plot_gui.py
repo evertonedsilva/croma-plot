@@ -323,9 +323,9 @@ def create_interface():
     # "Plot All Found" plots every wavelength of each file and greys out the wavelength button.
     all_wavelengths = IntVar(value=0)
     Checkbutton(wavelength_row, text="Plot All Found", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
-    # "Pick Specific Found": button that opens the list of the wavelengths of the Source folder, each one
+    # "Pick Found Ones": button that opens the list of the wavelengths of the Source folder, each one
     # with a box to mark; the list is filled when the folder is chosen.
-    Label(wavelength_row, text="Pick Specific Found:").pack(side=LEFT, padx=(45, 2))
+    Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(45, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
     wavelength_button = Menubutton(wavelength_row, text=wavelength_button_text(chosen_wavelengths), relief=RAISED)
