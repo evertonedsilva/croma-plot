@@ -363,42 +363,6 @@ def set_fractions_axis(cfg, labels, x_axis, y_axis, axes):
     set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
 
 
-def curves_axis(data_raw, curves, x_axis):
-    """Automatic y axis of the curves of one axis, each one (x column, y column).
-
-    From the lowest to the highest value of all of them inside the x range, with the margins of the
-    absorbance axis: 10 % of the range above (room for the legend) and 1 % of the axis below; a flat
-    curve takes 1 as its range. None when they have no number inside the x range (e.g. a text column,
-    like the run log).
-    """
-    values = pd.concat([pd.to_numeric(in_x_range(data_raw, volume, x_axis.min, x_axis.max)[column], errors='coerce')
-                        for volume, column in curves])
-    low, high = values.min(), values.max()
-    if math.isnan(high):
-        return None
-    ymax = high + ((high - low) or 1) * 0.1
-    ymin = low - (ymax - low) * 0.01
-    return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
-
-
-def plot_curves(cfg, data_raw, curves, axis_label, x_axis, y_axis, axes):
-    """Draw the curves chosen for one y axis on axes, with its label, limits and ticks.
-
-    curves are (x column, y column, legend label, color). Returns the lines, for the legend.
-    """
-    lines = []
-    for volume, column, label, color in curves:
-        data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
-        line, = axes.plot(data[volume], data[column], color=color, linestyle='-', linewidth=cfg.line_width,
-                          label=label)
-        lines.append(line)
-    axes.set_ylabel(axis_label, **axis_label_style(cfg))
-    axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([y_axis.min, y_axis.max])
-    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
-    return lines
-
-
 def draw(cfg, file, labels, curve, axes, y_axis):
     """Draw one kind of curve ('abs', 'cond', 'grad' or 'frac') on axes. Returns its lines, for the legend."""
     if curve == 'abs':
