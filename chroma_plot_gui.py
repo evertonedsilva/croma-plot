@@ -320,17 +320,18 @@ def create_interface():
     wavelength_row = Frame(first_rows)
     wavelength_row.pack(anchor='w')
     Label(wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
-    # "All" plots every wavelength of each file and greys out the wavelength button.
+    # "Plot All Found" plots every wavelength of each file and greys out the wavelength button.
     all_wavelengths = IntVar(value=0)
-    Checkbutton(wavelength_row, text="All", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
-    # Button that opens the list of the wavelengths of the Source folder, each one with a box to mark;
-    # the list is filled when the folder is chosen.
+    Checkbutton(wavelength_row, text="Plot All Found", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
+    # "Pick Specific Found": button that opens the list of the wavelengths of the Source folder, each one
+    # with a box to mark; the list is filled when the folder is chosen.
+    Label(wavelength_row, text="Pick Specific Found:").pack(side=LEFT, padx=(45, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
     wavelength_button = Menubutton(wavelength_row, text=wavelength_button_text(chosen_wavelengths), relief=RAISED)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
-    wavelength_button.pack(side=LEFT, padx=(45, 5))
+    wavelength_button.pack(side=LEFT, padx=(2, 5))
 
     def toggle_wavelength_button():
         wavelength_button.config(state=DISABLED if all_wavelengths.get() else NORMAL)
@@ -726,7 +727,7 @@ def create_interface():
         parameters['wavelengths']=tuple(chosen_wavelengths)
         parameters['all_wavelengths']=all_wavelengths.get()
         if wavelength_missing(parameters['wavelengths'], parameters['all_wavelengths']):
-            messagebox.showwarning("No wavelength", "Choose a wavelength or All")
+            messagebox.showwarning("No wavelength", "Choose a wavelength or Plot All Found")
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
