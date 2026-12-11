@@ -391,25 +391,22 @@ def create_interface():
     plot_cat_names = IntVar(value=1)
     Checkbutton(curves_row, text="Plot Text Values", variable=plot_cat_names).pack(side=LEFT)
 
-    # Row with the distance of the right axes and the choice of the fraction names to show.
-    Label(plot_options, text="Second-Third Y Axes (Right) Distance:").grid(column=1, row=2, padx=(5, 2), pady=1, stick='e', columnspan=3)
-    # The distance field and the fraction names are in one frame, so the names stay right after the field.
-    distance_row = Frame(plot_options)
-    distance_row.grid(column=4, row=2, pady=1, sticky='w', columnspan=8)
-    second_y_axes_dist = DoubleVar(value=50)
-    Entry(distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
+    # Row with the choice of the fraction names to show, in one frame. The distance of the right axes,
+    # which was at its left, is under the unit of the x axis.
+    fraction_names_row = Frame(plot_options)
+    fraction_names_row.grid(column=4, row=2, pady=1, sticky='w', columnspan=8)
 
     # Which fraction names to show: all of them, or only the ones typed in the field.
-    Label(distance_row, text="Show Fraction Names:").pack(side=LEFT, padx=(40, 2))
+    Label(fraction_names_row, text="Show Fraction Names:").pack(side=LEFT, padx=(40, 2))
     fraction_names_aut = StringVar(value='y')
     # "All": show the names of every fraction.
-    fraction_names_name_aut_button = Radiobutton(distance_row, text="All", variable=fraction_names_aut, value="y", command=lambda: toggle_entries_n("All", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_aut_button = Radiobutton(fraction_names_row, text="All", variable=fraction_names_aut, value="y", command=lambda: toggle_entries_n("All", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_aut_button.pack(side=LEFT)
-    fraction_names_name_user_button = Radiobutton(distance_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_user_button = Radiobutton(fraction_names_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_user_button.pack(side=LEFT, padx=(10, 0))
     # Fractions typed by the user, separated by commas (on only with "Selected:").
     fraction_names_user = StringVar(value='2,3,4,5')
-    fraction_names_field = Entry(distance_row, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
+    fraction_names_field = Entry(fraction_names_row, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
     fraction_names_field.pack(side=LEFT, padx=(2, 5))
 
     # Row with the size, height and opacity of the bars of the selected fractions, right under the
@@ -547,6 +544,14 @@ def create_interface():
 
     # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
     x_unit_row.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(6, 1))
+    row_interface +=1
+
+    # Distance of the third y axis from the second one (both on the right), under the unit of the x axis.
+    axes_distance_row = Frame(content_frame)
+    axes_distance_row.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
+    Label(axes_distance_row, text="Second-Third Y Axes (Right) Distance:").pack(side=LEFT, padx=(5, 2))
+    second_y_axes_dist = DoubleVar(value=50)
+    Entry(axes_distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
     row_interface +=1
 
     
