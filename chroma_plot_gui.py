@@ -407,28 +407,42 @@ def create_interface():
     fraction_names_field = Entry(distance_row, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
     fraction_names_field.pack(side=LEFT, padx=(2, 5))
 
+    # Row with the size, height and opacity of the bars of the selected fractions, right under the
+    # choice of the fraction names; in one frame, so it does not depend on the columns of the block.
+    selected_bars_row = Frame(plot_options)
+    selected_bars_row.grid(column=1, row=3, columnspan=9, sticky='w', pady=1)
+    Label(selected_bars_row, text="Selected Frac Bar Size (Frac Volume %):").pack(side=LEFT, padx=(5, 2))
+    percBar_width_selec_frac = DoubleVar(value=80)
+    Entry(selected_bars_row, textvariable=percBar_width_selec_frac, width=5).pack(side=LEFT, padx=(2, 5))
+    Label(selected_bars_row, text="Selected Frac Bar Height (Y %):").pack(side=LEFT, padx=(25, 2))
+    percBar_height_selec_frac = DoubleVar(value=20)
+    Entry(selected_bars_row, textvariable=percBar_height_selec_frac, width=5).pack(side=LEFT, padx=(2, 5))
+    Label(selected_bars_row, text="Selected Frac Bar opacity (%):").pack(side=LEFT, padx=(25, 2))
+    bar_select_inten = DoubleVar(value=50)
+    Entry(selected_bars_row, textvariable=bar_select_inten, width=5).pack(side=LEFT, padx=(2, 5))
+
     # Row with the options of the selected fractions and the language.
     # Show only the bars of the selected fractions.
     only_selected_frac_bars = IntVar(value=1)
     only_selected_frac_bars_button = Checkbutton(plot_options, text="Show Only Bars Selected", variable=only_selected_frac_bars, state = DISABLED)
-    only_selected_frac_bars_button.grid(column=4, row=3, sticky="e", columnspan=3)
+    only_selected_frac_bars_button.grid(column=4, row=4, sticky="e", columnspan=3)
 
     # Highlight the bars of the selected fractions.
     emphasize_selected_frac_bars = IntVar(value=1)
     emphasize_selected_frac_bars_button = Checkbutton(plot_options, text="Emphasize Selected Frac(s)", variable=emphasize_selected_frac_bars, state = DISABLED)
-    emphasize_selected_frac_bars_button.grid(column=6, row=3, sticky="e", columnspan=3)
+    emphasize_selected_frac_bars_button.grid(column=6, row=4, sticky="e", columnspan=3)
 
-    Label(plot_options, text="Language:").grid(column=1, row=3, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    Label(plot_options, text="Language:").grid(column=1, row=4, padx=(5, 2), pady=1, stick='e', columnspan=2)
 
     lang = StringVar(value='en')
     # Language of the texts of the plot: English.
-    Radiobutton(plot_options, text="English", variable=lang, value='en').grid(column=3, row=3, sticky="w")
+    Radiobutton(plot_options, text="English", variable=lang, value='en').grid(column=3, row=4, sticky="w")
     # Language of the texts of the plot: Portuguese.
-    Radiobutton(plot_options, text="Português", variable=lang, value='pt').grid(column=4, row=3, sticky="w")
+    Radiobutton(plot_options, text="Português", variable=lang, value='pt').grid(column=4, row=4, sticky="w")
 
     # Row with the unit of the x axis of the files, and its conversion.
     x_unit_row = Frame(plot_options)
-    x_unit_row.grid(column=1, row=4, columnspan=9, sticky='w', pady=(6, 1))
+    x_unit_row.grid(column=1, row=5, columnspan=9, sticky='w', pady=(6, 1))
     Label(x_unit_row, text="Detected X Unit(s):").pack(side=LEFT, padx=(5, 2))
     # The units of the files of the Source folder, filled when the folder is chosen.
     detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
@@ -634,7 +648,7 @@ def create_interface():
     # Empty row that separates the blocks.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=10, stick='e')
 
-    # Size, height and opacity of the fraction bars (general and selected), in one frame,
+    # Size, height and opacity of the bars of the categorical values, in one frame,
     # so their texts are not cut by the columns of the other rows.
     Label(content_frame, text = 'FRAC BARS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='ne')
     frac_bars = Frame(content_frame)
@@ -651,22 +665,6 @@ def create_interface():
     Label(frac_bars, text="Categorical Bar Opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
     cat_bar_opacity_percent = DoubleVar(value=50)
     Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5).grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
-
-    # Second row: the bars of the selected fractions.
-    Label(frac_bars, text="Selected Frac Bar Size (Frac Volume %):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
-    percBar_width_selec_frac = DoubleVar(value=80)
-    percBar_width_selec_frac_field = Entry(frac_bars, textvariable=percBar_width_selec_frac, width=5)
-    percBar_width_selec_frac_field.grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
-
-    Label(frac_bars, text="Selected Frac Bar Height (Y %):").grid(column=2, row=1, padx=(25, 2), pady=1, stick='e')
-    percBar_height_selec_frac = DoubleVar(value=20)
-    percBar_height_selec_frac_field = Entry(frac_bars, textvariable=percBar_height_selec_frac, width=5)
-    percBar_height_selec_frac_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
-
-    Label(frac_bars, text="Selected Frac Bar opacity (%):").grid(column=4, row=1, padx=(25, 2), pady=1, stick='e')
-    bar_select_inten = DoubleVar(value=50)
-    bar_select_inten_field = Entry(frac_bars, textvariable=bar_select_inten, width=5)
-    bar_select_inten_field.grid(column=5, row=1, padx=(2, 5), pady=1, stick='w')
 
     row_interface +=1
     # Empty row that separates the blocks.
