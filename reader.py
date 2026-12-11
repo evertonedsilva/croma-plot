@@ -289,12 +289,14 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT):
 # but with no special character (anything that is not a letter, digit, "_" or space) next to it,
 # so text in the run name ("Sample 280:10_Cond") is not taken. For the wavelength, no digit
 # next to it either (280 is not 2800 nor 1280).
+# The second try of Cond, Conc and Fraction ignores the case ("cond", "COND"), with no letter before
+# the name, so "cond" in "Seconds" and "frac" in "Refractive" are not taken.
 CURVE_PATTERNS = {
     'UV': [r'(?<![^\w ]|\d)UV ?\d+_{wavelength}(?![^\w ]|\d)',
            r'(?<![^\w ]|\d){wavelength}(?![^\w ]|\d)'],
-    'Cond': [r'Cond(?![^\w ])'],
-    'Conc': [r'Conc(?![^\w ])'],
-    'Fraction': [r'Frac(?![^\w ])'],
+    'Cond': [r'Cond(?![^\w ])', r'(?i)(?<![a-z])cond(?![^\w ])'],
+    'Conc': [r'Conc(?![^\w ])', r'(?i)(?<![a-z])conc(?![^\w ])'],
+    'Fraction': [r'Frac(?![^\w ])', r'(?i)(?<![a-z])frac(?![^\w ])'],
 }
 
 

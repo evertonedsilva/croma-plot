@@ -738,6 +738,36 @@ def test_find_columns_finds_the_curve_with_the_full_word_in_the_name(curve, name
     assert find_columns(columns, curve) == (f"{name} (ml)", f"{name} ({unit})")
 
 
+@pytest.mark.parametrize("curve, name, unit", [
+    ("Cond", "cond", "mS/cm"),
+    ("Cond", "COND", "mS/cm"),
+    ("Conc", "conc b", "%"),
+    ("Fraction", "fractions", "Fractions"),
+    ("Fraction", "Run:10_frac", "num"),
+])
+def test_find_columns_finds_the_curve_written_in_lower_or_upper_case(curve, name, unit):
+    # Second try of the curve: upper or lower case does not matter.
+    columns = [f"{name} (ml)", f"{name} ({unit})"]
+    assert find_columns(columns, curve) == (f"{name} (ml)", f"{name} ({unit})")
+
+
+@pytest.mark.parametrize("curve, name", [
+    ("Cond", "Seconds"),
+    ("Fraction", "Refractive Index"),
+    ("Conc", "inconclusive"),
+])
+def test_find_columns_does_not_take_the_curve_name_inside_another_word(curve, name):
+    # Ignoring the case, "cond" is inside "Seconds" and "frac" inside "Refractive": a letter before it
+    # means it is another word.
+    assert find_columns([f"{name} (ml)", f"{name} (x)"], curve) == (None, None)
+
+
+def test_find_columns_prefers_the_curve_name_with_upper_case():
+    # The first try (as UNICORN writes it) comes before the one that ignores the case.
+    columns = ["cond (ml)", "cond (mS/cm)", "Cond (ml)", "Cond (mS/cm)"]
+    assert find_columns(columns, "Cond") == ("Cond (ml)", "Cond (mS/cm)")
+
+
 def test_find_columns_uses_the_user_pattern_as_plain_text():
     # The user's text is searched as it is: "Conc C" finds the C gradient, not "Conc B",
     # and a "." is a dot, not "any character" as in regex.
