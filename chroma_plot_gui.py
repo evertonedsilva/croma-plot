@@ -357,21 +357,24 @@ def create_interface():
 
     # Row with the distance of the right axes and the choice of the fraction names to show.
     Label(plot_options, text="Second-Third Y Axes (Right) Distance:").grid(column=1, row=2, padx=(5, 2), pady=1, stick='e', columnspan=3)
+    # The distance field and the fraction names are in one frame, so the names stay right after the field.
+    distance_row = Frame(plot_options)
+    distance_row.grid(column=4, row=2, pady=1, sticky='w', columnspan=8)
     second_y_axes_dist = DoubleVar(value=50)
-    Entry(plot_options, textvariable=second_y_axes_dist, width=5).grid(column=4, row=2, padx=(2, 5), pady=1, stick='w', columnspan=3)
+    Entry(distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
 
     # Which fraction names to show: all of them, or only the ones typed in the field.
-    Label(plot_options, text="Show Fraction Names:").grid(column=6, row=2, padx=(5, 2), pady=1, stick='w')
+    Label(distance_row, text="Show Fraction Names:").pack(side=LEFT, padx=(40, 2))
     fraction_names_aut = StringVar(value='y')
     # "All": show the names of every fraction.
-    fraction_names_name_aut_button = Radiobutton(plot_options, text="All", variable=fraction_names_aut, value="y", command=lambda: toggle_entries_n("All", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
-    fraction_names_name_aut_button.grid(column=7, row=2, sticky="w")
-    fraction_names_name_user_button = Radiobutton(plot_options, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
-    fraction_names_name_user_button.grid(column=8, row=2, sticky="w")
+    fraction_names_name_aut_button = Radiobutton(distance_row, text="All", variable=fraction_names_aut, value="y", command=lambda: toggle_entries_n("All", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_aut_button.pack(side=LEFT)
+    fraction_names_name_user_button = Radiobutton(distance_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_user_button.pack(side=LEFT, padx=(10, 0))
     # Fractions typed by the user, separated by commas (on only with "Selected:").
     fraction_names_user = StringVar(value='2,3,4,5')
-    fraction_names_field = Entry(plot_options, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
-    fraction_names_field.grid(column=9, row=2, padx=(2, 5), pady=1, stick='w',columnspan=3)
+    fraction_names_field = Entry(distance_row, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
+    fraction_names_field.pack(side=LEFT, padx=(2, 5))
 
     # Row with the options of the selected fractions and the language.
     # Show only the bars of the selected fractions.
