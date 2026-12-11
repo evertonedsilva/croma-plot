@@ -83,7 +83,7 @@ The window has these groups of options:
 
 1. **Detected X Unit(s)**: the units found in the files of the Source folder. The chosen one is
    used for the files.
-2. **Manual X Unit**: type a unit; it replaces the one of the files (or sets one when the files
+2. **Set All X Units To**: type a unit; it replaces the one of the files (or sets one when the files
    have none).
 3. **Convert X Unit**: the files in the unit above are plotted in the unit of **Convert To**.
    The x axis is divided by the **Conversion Factor** (a flow, e.g. 0.5 ml/min: 10 ml become 20 min).

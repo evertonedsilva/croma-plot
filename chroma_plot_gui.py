@@ -11,7 +11,7 @@ from config import PlotConfig
 
 # Option of the second wavelength box meaning "no second wavelength".
 NO_WAVELENGTH = '—'
-# What the "Detected X Unit(s)" box and the field of "Manual X Unit" show when there is no unit.
+# What the "Detected X Unit(s)" box and the field of "Set All X Units To" show when there is no unit.
 NO_X_UNIT = '—'
 # Default of the first box: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
@@ -39,34 +39,34 @@ def x_unit_state(units):
     """How the fields of the x unit are after the Source folder is chosen, given its units.
 
     units are the units of the files, as find_folder_wavelengths gives them. With units, they fill
-    the "Detected X Unit(s)" box and the "Manual X Unit" button is free (not marked, with its field off).
+    the "Detected X Unit(s)" box and the "Set All X Units To" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
     field holding the default unit.
     """
     if units:
         return {"detected_units": list(units), "detected_unit": units[0], "detected_locked": False,
-                "manual_checked": False, "manual_locked": False, "manual_text": NO_X_UNIT}
+                "set_all_checked": False, "set_all_locked": False, "set_all_text": NO_X_UNIT}
     return {"detected_units": [NO_X_UNIT], "detected_unit": NO_X_UNIT, "detected_locked": True,
-            "manual_checked": True, "manual_locked": True, "manual_text": NO_UNIT}
+            "set_all_checked": True, "set_all_locked": True, "set_all_text": NO_UNIT}
 
 
-def x_unit_settings(detected_unit, manual_checked, manual_text, convert_checked, convert_to_text, factor_text):
+def x_unit_settings(detected_unit, set_all_checked, set_all_text, convert_checked, convert_to_text, factor_text):
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
-    The unit is the one typed in the Manual field when its button is marked (it replaces the unit
+    The unit is the one typed in the Set All field when its button is marked (it replaces the unit
     of the files, unless the conversion is on), else the one of the Detected X Unit(s) box (NO_X_UNIT is no
     unit: automatic). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
     notes = []
-    if manual_checked:
-        unit = manual_text.strip()
+    if set_all_checked:
+        unit = set_all_text.strip()
         if not unit:
             unit = NO_UNIT
             notes.append(f"X unit was empty: set to {NO_UNIT}")
     else:
         unit = '' if detected_unit == NO_X_UNIT else detected_unit
-    parameters = {"x_unit": unit, "x_unit_override": int(manual_checked and not convert_checked),
+    parameters = {"x_unit": unit, "x_unit_override": int(set_all_checked and not convert_checked),
                   "convert_x_unit": int(convert_checked)}
     if not convert_checked:
         return parameters, None, notes
@@ -385,14 +385,14 @@ def create_interface():
     detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
     detected_x_units_box.set(NO_X_UNIT)
     detected_x_units_box.pack(side=LEFT, padx=(2, 15))
-    # "Manual X Unit": the user types the unit, and it replaces the one of the files.
-    manual_x_unit = IntVar(value=0)
-    manual_x_unit_button = Checkbutton(x_unit_row, text="Manual X Unit", variable=manual_x_unit,
-                                       command=lambda: toggle_manual_x_unit())
-    manual_x_unit_button.pack(side=LEFT)
-    manual_x_unit_text = StringVar(value=NO_X_UNIT)
-    manual_x_unit_field = Entry(x_unit_row, textvariable=manual_x_unit_text, width=8, state=DISABLED)
-    manual_x_unit_field.pack(side=LEFT, padx=(2, 5))
+    # "Set All X Units To": the user types the unit, and it replaces the one of the files.
+    set_all_x_units = IntVar(value=0)
+    set_all_x_units_button = Checkbutton(x_unit_row, text="Set All X Units To", variable=set_all_x_units,
+                                       command=lambda: toggle_set_all_x_units())
+    set_all_x_units_button.pack(side=LEFT)
+    set_all_x_units_text = StringVar(value=NO_X_UNIT)
+    set_all_x_units_field = Entry(x_unit_row, textvariable=set_all_x_units_text, width=8, state=DISABLED)
+    set_all_x_units_field.pack(side=LEFT, padx=(2, 5))
 
     # Conversion, in the same row: the files are in the unit above and go to "Convert To".
     conversion_row = x_unit_row
@@ -408,14 +408,14 @@ def create_interface():
     conversion_factor_field = Entry(conversion_row, textvariable=conversion_factor_text, width=8, state=DISABLED)
     conversion_factor_field.pack(side=LEFT, padx=(2, 5))
 
-    def toggle_manual_x_unit():
-        # The field of the Manual X Unit is on only while its button is marked.
-        if manual_x_unit.get():
-            if manual_x_unit_text.get() == NO_X_UNIT:
-                manual_x_unit_text.set('')
-            manual_x_unit_field.config(state=NORMAL)
+    def toggle_set_all_x_units():
+        # The field of "Set All X Units To" is on only while its button is marked.
+        if set_all_x_units.get():
+            if set_all_x_units_text.get() == NO_X_UNIT:
+                set_all_x_units_text.set('')
+            set_all_x_units_field.config(state=NORMAL)
         else:
-            manual_x_unit_field.config(state=DISABLED)
+            set_all_x_units_field.config(state=DISABLED)
 
     def toggle_conversion():
         # The fields of the conversion are on only while its button is marked.
@@ -429,10 +429,10 @@ def create_interface():
         detected_x_units_box.config(values=state['detected_units'])
         detected_x_units_box.set(state['detected_unit'])
         detected_x_units_box.config(state='disabled' if state['detected_locked'] else 'readonly')
-        manual_x_unit.set(int(state['manual_checked']))
-        manual_x_unit_button.config(state=DISABLED if state['manual_locked'] else NORMAL)
-        manual_x_unit_text.set(state['manual_text'])
-        manual_x_unit_field.config(state=NORMAL if state['manual_checked'] else DISABLED)
+        set_all_x_units.set(int(state['set_all_checked']))
+        set_all_x_units_button.config(state=DISABLED if state['set_all_locked'] else NORMAL)
+        set_all_x_units_text.set(state['set_all_text'])
+        set_all_x_units_field.config(state=NORMAL if state['set_all_checked'] else DISABLED)
     row_interface +=1
 
     
@@ -698,15 +698,15 @@ def create_interface():
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
-            detected_x_units_box.get(), bool(manual_x_unit.get()), manual_x_unit_text.get(),
+            detected_x_units_box.get(), bool(set_all_x_units.get()), set_all_x_units_text.get(),
             bool(conversion_on.get()), convert_to_text.get(), conversion_factor_text.get())
         if x_unit_problem:
             messagebox.showwarning("X unit", x_unit_problem[0].upper() + x_unit_problem[1:])
             return
         parameters.update(x_unit_parameters)
-        if manual_x_unit.get():
+        if set_all_x_units.get():
             # Shows in the field the unit that is used (the default one, if the field was empty).
-            manual_x_unit_text.set(x_unit_parameters['x_unit'])
+            set_all_x_units_text.set(x_unit_parameters['x_unit'])
 
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()

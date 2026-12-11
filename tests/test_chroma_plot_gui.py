@@ -46,30 +46,30 @@ def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box(
     assert state["detected_units"] == ["ml", "min"]
     assert state["detected_unit"] == "ml"
     assert not state["detected_locked"]
-    # The Manual X Unit button stays free for the user: not marked, with its field off.
-    assert not state["manual_checked"]
-    assert not state["manual_locked"]
-    assert state["manual_text"] == chroma_plot_gui.NO_X_UNIT
+    # The "Set All X Units To" button stays free for the user: not marked, with its field off.
+    assert not state["set_all_checked"]
+    assert not state["set_all_locked"]
+    assert state["set_all_text"] == chroma_plot_gui.NO_X_UNIT
 
 
-def test_x_unit_state_without_units_locks_the_box_and_marks_the_manual_button_with_ml():
+def test_x_unit_state_without_units_locks_the_box_and_marks_the_set_all_button_with_ml():
     state = chroma_plot_gui.x_unit_state([])
     assert state["detected_units"] == [chroma_plot_gui.NO_X_UNIT]
     assert state["detected_unit"] == chroma_plot_gui.NO_X_UNIT
     assert state["detected_locked"]
-    assert state["manual_checked"] and state["manual_locked"]
-    assert state["manual_text"] == "NaN"  # no unit
+    assert state["set_all_checked"] and state["set_all_locked"]
+    assert state["set_all_text"] == "NaN"  # no unit
 
 
 def settings(**changes):
     """Arguments of x_unit_settings with the starting values of the window; changes replace some."""
-    arguments = dict(detected_unit="ml", manual_checked=False, manual_text="—", convert_checked=False,
+    arguments = dict(detected_unit="ml", set_all_checked=False, set_all_text="—", convert_checked=False,
                      convert_to_text="min", factor_text="0.5")
     arguments.update(changes)
     return chroma_plot_gui.x_unit_settings(**arguments)
 
 
-def test_x_unit_settings_uses_the_detected_x_unit_when_the_manual_button_is_off():
+def test_x_unit_settings_uses_the_detected_x_unit_when_the_set_all_button_is_off():
     parameters, problem, notes = settings(detected_unit="min")
     assert parameters == {"x_unit": "min", "x_unit_override": 0, "convert_x_unit": 0}
     assert problem is None and notes == []
@@ -80,26 +80,26 @@ def test_x_unit_settings_without_a_unit_leaves_the_unit_automatic():
     assert parameters["x_unit"] == ""
 
 
-def test_x_unit_settings_with_the_manual_button_replaces_the_unit_of_the_files():
-    parameters, problem, _ = settings(manual_checked=True, manual_text=" CV ")
+def test_x_unit_settings_with_the_set_all_button_replaces_the_unit_of_the_files():
+    parameters, problem, _ = settings(set_all_checked=True, set_all_text=" CV ")
     assert parameters == {"x_unit": "CV", "x_unit_override": 1, "convert_x_unit": 0}
     assert problem is None
 
 
-def test_x_unit_settings_with_the_manual_field_empty_sets_nan_and_says_so():
-    parameters, problem, notes = settings(manual_checked=True, manual_text="  ")
+def test_x_unit_settings_with_the_set_all_field_empty_sets_nan_and_says_so():
+    parameters, problem, notes = settings(set_all_checked=True, set_all_text="  ")
     assert parameters["x_unit"] == "NaN"
     assert problem is None
     assert notes == ["X unit was empty: set to NaN"]
 
 
 def test_x_unit_settings_does_not_convert_from_a_unit_that_is_nan():
-    _, problem, _ = settings(manual_checked=True, manual_text="NaN", convert_checked=True)
+    _, problem, _ = settings(set_all_checked=True, set_all_text="NaN", convert_checked=True)
     assert "NaN" in problem
 
 
 def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_the_factor():
-    parameters, problem, _ = settings(manual_checked=True, manual_text="ml", convert_checked=True,
+    parameters, problem, _ = settings(set_all_checked=True, set_all_text="ml", convert_checked=True,
                                       convert_to_text="min", factor_text="0,5")
     assert parameters == {"x_unit": "ml", "x_unit_override": 0, "convert_x_unit": 1,
                           "convert_to_unit": "min", "conversion_factor": 0.5}
