@@ -302,7 +302,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
                              align='edge',
                              alpha=cfg.selected_bar_opacity)
 
-                if cfg.plot_cat_names == 1:
+                if cfg.plot_frac_names == 1:
                     # The label size follows the bar width.
                     bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
                     fontsize = min(cfg.cat_label_size_ratio * bar_width_mean * 500 / delta_x, cfg.cat_label_size)
@@ -491,9 +491,9 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
             # Bars with names, like the fractions, on an axis from 0 to 1: the names have no y value.
             # plot_curves with no curve only sets the label, ticks and limits of the axis.
             plot_curves(cfg, data_raw, [], [], axis_label, x_axis, FRACTION_AXIS, axes)
-            # The options of the selected fractions are only for the fractions: all the bars and all the
-            # names, with the categorical sizes (the names go above these bars).
-            cat_cfg = replace(cfg, only_selected_frac_bars=0, emphasize_selected_frac_bars=0,
+            # The options of the fractions are only for the fractions: all the bars and all the names,
+            # with the categorical sizes (the names go above these bars).
+            cat_cfg = replace(cfg, only_selected_frac_bars=0, emphasize_selected_frac_bars=0, plot_frac_names=1,
                               fraction_names_auto='y', selected_bar_height=cfg.cat_bar_height)
             for name, volume, column, _ in found:
                 # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.

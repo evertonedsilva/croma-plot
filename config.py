@@ -28,7 +28,6 @@ class PlotConfig:
     plot_grad: int = 1
     plot_cond: int = 1
     plot_frac: int = 1
-    plot_cat_names: int = 1  # names of the categorical values (the fractions, or a categorical custom axis)
     second_y_axis_distance: float = 50
 
     # Custom y axes: 1 = plot only the curves chosen for each y axis below; 0 = the plot of the options above.
@@ -62,6 +61,7 @@ class PlotConfig:
     y3_max: float = 100
 
     # Fractions only
+    plot_frac_names: int = 1  # names of the fractions; a categorical custom axis always shows its names
     selected_fractions: str = '2,3,4,5'
     fraction_names_auto: str = 'y'  # 'y' = all fractions, 'n' = only selected_fractions
     only_selected_frac_bars: int = 1

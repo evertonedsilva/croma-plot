@@ -1055,6 +1055,28 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
     assert len(y2.patches) == 10  # one bar for each
 
 
+def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
+    # "Plot Fraction Names" is only for the fractions: the text axis shows its names even when it is off.
+    path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat",
+                        plot_frac_names=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes[1].texts) == 10
+
+
+def test_standard_fractions_hide_the_names_when_plot_fraction_names_is_off(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_cond=0, plot_grad=0, plot_frac_names=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes[0].texts) == 0
+
+
 def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
     # Even with "Show Only Bars Selected" on (the default), which keeps the fractions of the standard plot
     # out of the legend.

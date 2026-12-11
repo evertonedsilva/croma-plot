@@ -387,9 +387,9 @@ def create_interface():
     # Plot the bars of the fractions.
     plot_frac = IntVar(value=1)
     Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac).pack(side=LEFT, padx=(0, 60))
-    # Plot the names of the categorical values (the fractions, or a categorical custom axis).
-    plot_cat_names = IntVar(value=1)
-    Checkbutton(curves_row, text="Plot Text Values", variable=plot_cat_names).pack(side=LEFT)
+    # Plot the names of the fractions (a categorical custom axis always shows its names).
+    plot_frac_names = IntVar(value=1)
+    Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
 
     # Row with the choice of the fraction names to show, in one frame. The distance of the right axes,
     # which was at its left, is under the unit of the x axis.
@@ -745,7 +745,7 @@ def create_interface():
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()
         parameters['plot_frac']=plot_frac.get()
-        parameters['plot_cat_names']=plot_cat_names.get()
+        parameters['plot_frac_names']=plot_frac_names.get()
 
         parameters['second_y_axis_distance']=second_y_axes_dist.get()
 
