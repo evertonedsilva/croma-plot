@@ -29,6 +29,15 @@ def test_plot_config_x_unit_starts_empty_which_means_no_unit():
     assert (cfg.convert_x_unit, cfg.convert_to_unit, cfg.conversion_factor) == (0, "min", 0.5)
 
 
+def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
+    # The curves chosen for each y axis (column names) start empty: nothing changes until they are used.
+    # An empty unit means the unit that the program found ("Accept Suggested Units").
+    cfg = PlotConfig()
+    assert (cfg.y1_curves, cfg.y2_curves, cfg.y3_curves) == ((), (), ())
+    assert (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit) == ("", "", "")
+    assert PlotConfig(y2_curves=("pH (pH)",), y2_unit="pH").y2_curves == ("pH (pH)",)
+
+
 def test_plot_config_has_wavelength_list_and_all_option():
     # The single 'wavelength' became a tuple, so more than one curve can be chosen;
     # all_wavelengths ("All" in the GUI) starts off.

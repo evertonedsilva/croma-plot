@@ -31,6 +31,15 @@ class PlotConfig:
     plot_frac_names: int = 1
     second_y_axis_distance: float = 50
 
+    # Curves chosen by the user for each y axis (column names, e.g. "pH (pH)"), and the unit of the axis:
+    # "" = the unit that the program found ("Accept Suggested Units"). Not used by the plot yet.
+    y1_curves: tuple = ()
+    y2_curves: tuple = ()
+    y3_curves: tuple = ()
+    y1_unit: str = ""
+    y2_unit: str = ""
+    y3_unit: str = ""
+
     # Fractions
     selected_fractions: str = '2,3,4,5'
     fraction_names_auto: str = 'y'  # 'y' = all fractions, 'n' = only selected_fractions
