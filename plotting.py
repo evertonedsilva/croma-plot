@@ -1,5 +1,6 @@
 
 import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
 import pandas as pd
 import numpy as np
 import re
@@ -55,14 +56,18 @@ def parse_selected_fractions(text):
     return [name.strip() for name in text.split(',') if name.strip()]
 
 
-def fraction_bar_widths(volumes, names):
+# Fraction names that get no bar and no name in the plot.
+HIDDEN_FRACTIONS = ('Waste', 'Out 1')
+
+
+def fraction_bar_widths(volumes, names, hidden_names=HIDDEN_FRACTIONS):
     """Width (ml) of each fraction bar: from its start to the start of the next fraction.
 
-    The last fraction and the Waste / Out 1 fractions get width 0 (no bar).
+    The last fraction and the ones in hidden_names (Waste / Out 1) get width 0 (no bar).
     """
     widths = volumes.diff().shift(-1).round(2)
     widths.iloc[-1] = 0
-    return widths.where(~names.isin(['Waste', 'Out 1']), 0)
+    return widths.where(~names.isin(hidden_names), 0)
 
 
 def mean_fraction_width(widths):
@@ -251,27 +256,31 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     return lines
 
 
-def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
-    """Draw the fraction bars and names. Returns the bars for the legend, or None."""
+def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hidden_names=HIDDEN_FRACTIONS):
+    """Draw the fraction bars and names on axes, with legend_label in the legend. Returns the bars for the
+    legend, or None. Also draws any categorical curve of the custom y axes (names in place of fractions).
+
+    The names in hidden_names (Waste / Out 1) get no bar and no name.
+    """
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
     fraction_data = data_raw[data_raw[volume].notna()][[volume, names]].copy()
     if fraction_data.empty:
         return None
 
-    fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names])
-    fraction_data = fraction_data[(fraction_data[names] != 'Waste') & (fraction_data[names] != 'Out 1')]
+    fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], hidden_names)
+    fraction_data = fraction_data[~fraction_data[names].isin(hidden_names)]
     delta_x = x_axis.max - x_axis.min
     delta_y = y_axis.max - y_axis.min
 
     legend_bars = None
     if cfg.only_selected_frac_bars == 0:
-        legend_bars = plt.bar(fraction_data[volume], delta_y * cfg.bar_height,
-                              color='b',
-                              label=labels['frac'],
-                              width=fraction_data['bar_width'] * cfg.bar_width,
-                              bottom=y_axis.min,
-                              align='edge',
-                              alpha=cfg.bar_opacity)
+        legend_bars = axes.bar(fraction_data[volume], delta_y * cfg.bar_height,
+                               color='b',
+                               label=legend_label,
+                               width=fraction_data['bar_width'] * cfg.bar_width,
+                               bottom=y_axis.min,
+                               align='edge',
+                               alpha=cfg.bar_opacity)
 
     # Highlighted fractions (e.g. the ones that went to a gel) and their names.
     if len(cfg.selected_fractions) > 0 or cfg.fraction_names_auto == 'y':
@@ -286,13 +295,13 @@ def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
 
             if not merged_fractions.empty:
                 if cfg.emphasize_selected_frac_bars == 1:
-                    plt.bar(merged_fractions[volume], delta_y * cfg.selected_bar_height,
-                            color='b',
-                            label=labels['frac'],
-                            width=merged_fractions['bar_width'] * cfg.selected_bar_width,
-                            bottom=y_axis.min,
-                            align='edge',
-                            alpha=cfg.selected_bar_opacity)
+                    axes.bar(merged_fractions[volume], delta_y * cfg.selected_bar_height,
+                             color='b',
+                             label=legend_label,
+                             width=merged_fractions['bar_width'] * cfg.selected_bar_width,
+                             bottom=y_axis.min,
+                             align='edge',
+                             alpha=cfg.selected_bar_opacity)
 
                 if cfg.plot_frac_names == 1:
                     # The label size follows the bar width.
@@ -308,12 +317,12 @@ def plot_fractions(cfg, data_raw, volume, names, labels, x_axis, y_axis):
                     label_center = cfg.label_center * bar_width_mean / 2
                     # Labels alternate between two heights so neighbours don't overlap.
                     for i, (_, row) in enumerate(merged_fractions.iterrows(), start=1):
-                        plt.text(row[volume] + label_center, label_position, row[names],
-                                 ha='center',
-                                 fontsize=fontsize,
-                                 fontname=cfg.font,
-                                 weight=cfg.font_weight,
-                                 color='b')
+                        axes.text(row[volume] + label_center, label_position, row[names],
+                                  ha='center',
+                                  fontsize=fontsize,
+                                  fontname=cfg.font,
+                                  weight=cfg.font_weight,
+                                  color='b')
                         label_position = label_position_fix + (i % 2) * updown
     return legend_bars
 
@@ -462,23 +471,38 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
 
     units = (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)
+    types = (cfg.y1_type, cfg.y2_type, cfg.y3_type)
     # The typed limits of each axis: (min auto, min, max auto, max).
     limits = ((cfg.y1_min_auto, cfg.y1_min, cfg.y1_max_auto, cfg.y1_max),
               (cfg.y2_min_auto, cfg.y2_min, cfg.y2_max_auto, cfg.y2_max),
               (cfg.y3_min_auto, cfg.y3_min, cfg.y3_max_auto, cfg.y3_max))
     legend_items = []
-    for position, (found, typed_unit, axis_limits) in enumerate(zip(axes_curves, units, limits), start=1):
+    for position, (found, typed_unit, axis_type, axis_limits) in enumerate(zip(axes_curves, units, types, limits),
+                                                                           start=1):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
+        # Label: the names of the curves and the unit typed by the user, or else their units.
+        axis_units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found))
+        axis_label = f"{' / '.join(name for name, _, _, _ in found)} ({axis_units})"
+        if axis_type == "cat":
+            # Bars with names, like the fractions, on an axis from 0 to 1: the names have no y value.
+            # plot_curves with no curve only sets the label, ticks and limits of the axis.
+            plot_curves(cfg, data_raw, [], [], axis_label, x_axis, FRACTION_AXIS, axes)
+            for name, volume, column, _ in found:
+                # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.
+                bars = plot_fractions(cfg, data_raw, volume, column, name, x_axis, FRACTION_AXIS, axes,
+                                      hidden_names=())
+                # Always in the legend: with only the selected bars drawn, plot_fractions gives no bars for it,
+                # so a patch with the color of those bars stands for them.
+                legend_items.append(bars if bars is not None
+                                    else Patch(color='b', alpha=cfg.selected_bar_opacity, label=name))
+            continue
         curves = [(name, volume, column) for name, volume, column, _ in found]
         y_axis = manual_y_limits(curves_axis(data_raw, curves, x_axis), *axis_limits)
-        # Label: the names of the curves and the unit typed by the user, or else their units.
-        units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found))
-        axis_label = f"{' / '.join(name for name, _, _, _ in found)} ({units})"
         # The colors go on through the axes, so no two curves have the same color.
         colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] for i in range(len(found))]
         legend_items += plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes)
@@ -615,7 +639,7 @@ def akta_plotting(cfg, file_path, destination_dir):
 
     # Before the right axes are made: the bars are drawn on the current axes, Y1.
     if plot_frac == 1:
-        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels, x_axis, y1_axis)
+        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis, main_axes)
         if bars is not None:
             legend_items.append(bars)
 

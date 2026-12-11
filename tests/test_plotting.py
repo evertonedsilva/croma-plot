@@ -10,7 +10,7 @@ from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, 
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
-                      axis_order, settings_problem, curves_axis, plot_curves)
+                      axis_order, settings_problem, curves_axis, plot_curves, plot_fractions)
 from config import PlotConfig
 
 
@@ -844,6 +844,30 @@ def test_plot_curves_draws_every_curve_on_the_given_axes_with_its_name_and_color
     assert given.get_ylim() == (0, 25)
 
 
+def test_plot_fractions_draws_on_the_given_axes_with_the_given_legend_name():
+    data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": ["1", "2", "3"]})
+    figure, current, given = two_axes()
+    bars = plot_fractions(PlotConfig(only_selected_frac_bars=0), data, "Frac (ml)", "Frac (num)", "Injections",
+                          Axis(0, 4, 1), Axis(0, 1, 0.2), given)
+    plt.close(figure)
+    assert len(current.patches) == 0 and len(current.texts) == 0
+    assert len(given.patches) > 0 and len(given.texts) > 0
+    assert bars.get_label() == "Injections"
+
+
+def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
+    # The fractions hide "Waste" and "Out 1"; the categorical curves of the custom y axes hide nothing.
+    data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": ["1", "Waste", "3"]})
+    figure, (default_axes, nothing_hidden) = plt.subplots(1, 2)
+    plot_fractions(PlotConfig(), data, "Frac (ml)", "Frac (num)", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2),
+                   default_axes)
+    plot_fractions(PlotConfig(), data, "Frac (ml)", "Frac (num)", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2),
+                   nothing_hidden, hidden_names=())
+    plt.close(figure)
+    assert "Waste" not in [text.get_text() for text in default_axes.texts]
+    assert "Waste" in [text.get_text() for text in nothing_hidden.texts]
+
+
 def test_plot_gradient_draws_on_the_given_axes():
     data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 50.0, 100.0]})
     figure, current, given = two_axes()
@@ -998,6 +1022,36 @@ def test_custom_y_axes_plot_curves_that_the_program_does_not_know(tmp_path, monk
 
     assert [axes.get_ylabel() for axes in figure.axes] == ["pH (num)", "PreC pressure (MPa)"]
     assert [len(axes.get_lines()) for axes in figure.axes] == [1, 1]
+
+
+def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_path, monkeypatch):
+    # Y1 numeric (280 nm) and Y2 categorical (the fractions): Y2 has bars and names, from 0 to 1.
+    path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat")
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1, y2 = figure.axes
+    assert len(y1.get_lines()) == 1 and len(y1.patches) == 0
+    assert len(y2.get_lines()) == 0 and len(y2.patches) > 0 and len(y2.texts) > 0
+    assert y2.get_ylim() == (0, 1)
+    assert y2.get_ylabel() == "Run:10_Fraction (Fraction)"
+
+
+def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
+    # Even with "Show Only Bars Selected" on (the default), which keeps the fractions of the standard plot
+    # out of the legend.
+    path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat",
+                        only_selected_frac_bars=1)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    legend_names = [text.get_text() for axes in figure.axes if axes.get_legend()
+                    for text in axes.get_legend().get_texts()]
+    assert legend_names == ["Run:10_UV1_280nm", "Run:10_Fraction"]
 
 
 def test_standard_plot_ignores_the_y_axes_lists(tmp_path, monkeypatch):

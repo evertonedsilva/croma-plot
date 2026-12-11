@@ -41,6 +41,11 @@ class PlotConfig:
     y1_unit: str = ""
     y2_unit: str = ""
     y3_unit: str = ""
+    # Type of each custom y axis: "num" = lines (like the wavelengths); "cat" = bars with names (like the
+    # fractions). Used only with custom_y_axes.
+    y1_type: str = "num"
+    y2_type: str = "num"
+    y3_type: str = "num"
     # Limits of each custom y axis, like the ones of the standard plot below ('y' = automatic,
     # 'n' = use the value). Used only with custom_y_axes.
     y1_min_auto: str = 'y'
