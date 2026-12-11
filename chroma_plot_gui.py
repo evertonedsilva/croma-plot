@@ -130,9 +130,10 @@ def wavelength_button_text(chosen):
     return f"{', '.join(chosen) or NO_WAVELENGTH}   {SELECT_MORE_TEXT}"
 
 
-def wavelength_missing(wavelengths, all_wavelengths):
-    """True when no wavelength is chosen and "All" is off: nothing to plot."""
-    return not wavelengths and not all_wavelengths
+def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
+    """True when no curve is chosen: no wavelength, "Plot All Found" off and the gradient, the
+    conductivity and the fractions off. A plot with no absorbance is fine (e.g. only the fractions)."""
+    return not (wavelengths or all_wavelengths or plot_grad or plot_cond or plot_frac)
 
 
 def folders_missing(source_chosen, destination_chosen):
@@ -726,8 +727,9 @@ def create_interface():
 
         parameters['wavelengths']=tuple(chosen_wavelengths)
         parameters['all_wavelengths']=all_wavelengths.get()
-        if wavelength_missing(parameters['wavelengths'], parameters['all_wavelengths']):
-            messagebox.showwarning("No wavelength", "Choose a wavelength or Plot All Found")
+        if nothing_to_plot(parameters['wavelengths'], parameters['all_wavelengths'],
+                           plot_grad.get(), plot_cond.get(), plot_frac.get()):
+            messagebox.showwarning("Nothing to plot", "Choose a wavelength, Plot All Found or another curve")
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(

@@ -315,6 +315,19 @@ def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, mon
     assert akta_plotting(cfg, path, tmp_path) == ["280 nm missing"]
 
 
+def test_with_no_wavelength_chosen_only_the_other_curves_are_plotted_without_warnings(tmp_path, monkeypatch):
+    # The file has 280 nm, but the user chose no wavelength: only the conductivity, on Y1. Nothing was
+    # asked and left out, so there is no warning.
+    path = write_asc(tmp_path, "280_and_cond.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=(), plot_frac=0, plot_grad=0)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert [axes.get_ylabel() for axes in figure.axes] == ["Conductivity (mS/cm)"]
+    assert akta_plotting(cfg, path, tmp_path) == []
+
+
 def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "254_and_grad.asc", [("UV2_254nm", "ml", "mAU"), ("Conc", "ml", "%")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0)

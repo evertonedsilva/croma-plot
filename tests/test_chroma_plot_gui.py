@@ -68,12 +68,29 @@ def test_wavelength_button_text_shows_the_chosen_wavelengths_and_select_more():
     assert wavelength_button_text([]) == "—   Select more ▼"
 
 
-def test_wavelength_missing_only_without_wavelength_and_without_all():
-    # PLOT with no wavelength marked and "All" off would make empty plots: warn instead.
-    wavelength_missing = chroma_plot_gui.wavelength_missing
-    assert wavelength_missing((), 0)
-    assert not wavelength_missing((), 1)
-    assert not wavelength_missing(('280',), 0)
+def window_choices(**changes):
+    """Arguments of nothing_to_plot as the window starts: no wavelength, "Plot All Found" off and the
+    three curves on; changes replace some."""
+    choices = dict(wavelengths=(), all_wavelengths=0, plot_grad=1, plot_cond=1, plot_frac=1)
+    choices.update(changes)
+    return choices
+
+
+@pytest.mark.parametrize("changes", [
+    dict(plot_cond=0, plot_frac=0),                # only the gradient
+    dict(plot_grad=0, plot_frac=0),                # only the conductivity
+    dict(plot_grad=0, plot_cond=0),                # only the fractions (e.g. a folder with no wavelength)
+    dict(wavelengths=('280',), plot_grad=0, plot_cond=0, plot_frac=0),  # only a wavelength
+    dict(all_wavelengths=1, plot_grad=0, plot_cond=0, plot_frac=0),     # only "Plot All Found"
+])
+def test_nothing_to_plot_is_false_with_any_curve_chosen_even_without_wavelength(changes):
+    # The user may want a plot with no absorbance: only the gradient, the conductivity or the fractions.
+    assert not chroma_plot_gui.nothing_to_plot(**window_choices(**changes))
+
+
+def test_nothing_to_plot_is_true_with_no_curve_chosen():
+    # No wavelength, "Plot All Found" off and the three curves off: PLOT warns instead of making empty plots.
+    assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=0, plot_cond=0, plot_frac=0))
 
 
 def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box():
