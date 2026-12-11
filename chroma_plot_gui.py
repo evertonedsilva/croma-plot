@@ -22,6 +22,9 @@ SELECTED_FRACTIONS_FIELD_WIDTH = 35
 # Width (pixels) of each column of the PLOT OPTIONS block: it keeps the spacing the block had before.
 # Column 1 is left out (it was empty space), so the block starts further to the left.
 PLOT_OPTIONS_COLUMN_WIDTHS = {2: 110, 3: 111, 4: 127, 5: 125, 6: 131, 7: 105, 8: 107, 9: 101}
+# Minimum width (pixels) of a column of the main window: the Height field of PLOT OPTIONS was what gave
+# column 5 its width, and with it moved to its own frame the column keeps the width the rows below had.
+CONTENT_COLUMN_WIDTHS = {5: 80}
 
 
 def first_default_wavelength(wavelengths):
@@ -188,6 +191,8 @@ def create_interface():
 
     content_frame.columnconfigure(0, weight=2)
     content_frame.columnconfigure((0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20), weight=1)
+    for column, width in CONTENT_COLUMN_WIDTHS.items():
+        content_frame.columnconfigure(column, minsize=width)
 
     #Label(win, text= "New Line Text", font= ('Helvetica 15 underline'),background="gray74").pack(pady=10, side= TOP, anchor="w")
     row_interface = 1
@@ -259,32 +264,40 @@ def create_interface():
     for column, width in PLOT_OPTIONS_COLUMN_WIDTHS.items():
         plot_options.columnconfigure(column, minsize=width)
 
-    # Figure width.
-    Label(content_frame, text="Width (cm):").grid(column=2, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    # The first three rows of the block (figure size, wavelengths and curves) are in their own frame,
+    # so their spacing does not depend on the columns of the rows below.
+    first_rows = Frame(content_frame)
+    first_rows.grid(column=1, row=row_interface, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
+
+    # Figure size.
+    size_row = Frame(first_rows)
+    size_row.pack(anchor='w')
+    Label(size_row, text="Width (cm):").pack(side=LEFT, padx=(5, 2))
     width_default = StringVar(value=18)
-    fig_width_cm_field = Entry(content_frame, textvariable=width_default, width=5)
-    fig_width_cm_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
-    # Figure height.
-    Label(content_frame, text="Height (cm):").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    fig_width_cm_field = Entry(size_row, textvariable=width_default, width=5)
+    fig_width_cm_field.pack(side=LEFT, padx=(2, 75))
+    Label(size_row, text="Height (cm):").pack(side=LEFT, padx=(5, 2))
     height_default = StringVar(value=10)
-    fig_height_cm_field = Entry(content_frame, textvariable=height_default, width=5)
-    fig_height_cm_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    fig_height_cm_field = Entry(size_row, textvariable=height_default, width=5)
+    fig_height_cm_field.pack(side=LEFT, padx=(2, 5))
 
     row_interface +=1
     row_interface +=1
 
     # row with the wavelengths
-    Label(plot_options, text=" Wavelength (nm):").grid(column=3, row=0, padx=(5, 2), pady=1, stick='e')
+    wavelength_row = Frame(first_rows)
+    wavelength_row.pack(anchor='w')
+    Label(wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
     # "All" plots every wavelength of each file and greys out the two boxes.
     all_wavelengths = IntVar(value=0)
-    Checkbutton(plot_options, text="All", variable=all_wavelengths, command=lambda: toggle_wavelength_boxes()).grid(column=4, row=0, sticky="w")
+    Checkbutton(wavelength_row, text="All", variable=all_wavelengths, command=lambda: toggle_wavelength_boxes()).pack(side=LEFT)
     # Two boxes with the wavelengths of the Source folder, filled when the folder is chosen.
-    first_wavelength_box = ttk.Combobox(plot_options, values=[NO_WAVELENGTH], state='readonly', width=6)
+    first_wavelength_box = ttk.Combobox(wavelength_row, values=[NO_WAVELENGTH], state='readonly', width=6)
     first_wavelength_box.set(NO_WAVELENGTH)
-    first_wavelength_box.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
-    second_wavelength_box = ttk.Combobox(plot_options, values=[NO_WAVELENGTH], state='readonly', width=6)
+    first_wavelength_box.pack(side=LEFT, padx=(45, 5))
+    second_wavelength_box = ttk.Combobox(wavelength_row, values=[NO_WAVELENGTH], state='readonly', width=6)
     second_wavelength_box.set(NO_WAVELENGTH)
-    second_wavelength_box.grid(column=6, row=0, padx=(2, 5), pady=1, stick='w')
+    second_wavelength_box.pack(side=LEFT, padx=(25, 5))
 
     def toggle_wavelength_boxes():
         state = 'disabled' if all_wavelengths.get() else 'readonly'
@@ -312,18 +325,20 @@ def create_interface():
         apply_x_unit_state(units)
 
     # Row with the curves to plot.
+    curves_row = Frame(first_rows)
+    curves_row.pack(anchor='w')
     # Plot the gradient (Conc) curve.
     plot_grad = IntVar(value=1)
-    Checkbutton(plot_options, text="Plot Gradient", variable=plot_grad).grid(column=1, row=1, sticky="e", columnspan=3)
+    Checkbutton(curves_row, text="Plot Gradient", variable=plot_grad).pack(side=LEFT, padx=(0, 60))
     # Plot the conductivity curve.
     plot_cond = IntVar(value=1)
-    Checkbutton(plot_options, text="Plot Conductance", variable=plot_cond).grid(column=3, row=1, sticky="e", columnspan=3)
+    Checkbutton(curves_row, text="Plot Conductance", variable=plot_cond).pack(side=LEFT, padx=(0, 60))
     # Plot the bars of the fractions.
     plot_frac = IntVar(value=1)
-    Checkbutton(plot_options, text="Plot Fractions", variable=plot_frac).grid(column=5, row=1, sticky="e", columnspan=3)
+    Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac).pack(side=LEFT, padx=(0, 60))
     # Plot the names of the fractions.
     plot_frac_names = IntVar(value=1)
-    Checkbutton(plot_options, text="Plot Fractions Names", variable=plot_frac_names).grid(column=7, row=1, sticky="e", columnspan=3)
+    Checkbutton(curves_row, text="Plot Fractions Names", variable=plot_frac_names).pack(side=LEFT)
 
     # Row with the distance of the right axes and the choice of the fraction names to show.
     Label(plot_options, text="Second-Third Y Axes (Right) Distance:").grid(column=1, row=2, padx=(5, 2), pady=1, stick='e', columnspan=3)
