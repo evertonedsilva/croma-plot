@@ -131,10 +131,10 @@ def in_x_range(data_raw, volume, xmin, xmax):
     return data_raw[(data_raw[volume] >= xmin) & (data_raw[volume] <= xmax)]
 
 
-def absorbance_range(data_raw, curves, xmin, xmax):
-    """Lowest and highest absorbance of all curves inside the x range."""
-    values = pd.concat([in_x_range(data_raw, volume, xmin, xmax)[absorbance]
-                        for _, volume, absorbance in curves])
+def values_range(data_raw, curves, xmin, xmax):
+    """Lowest and highest value of all curves inside the x range; curves are (name, x column, y column)."""
+    values = pd.concat([in_x_range(data_raw, volume, xmin, xmax)[column]
+                        for _, volume, column in curves])
     return values.min(), values.max()
 
 
@@ -216,7 +216,7 @@ def automatic_axis(file, curve):
     None when the absorbance has no value inside the x range.
     """
     if curve == 'abs':
-        abs_min, abs_max = absorbance_range(file.data, file.curves, file.x_axis.min, file.x_axis.max)
+        abs_min, abs_max = values_range(file.data, file.curves, file.x_axis.min, file.x_axis.max)
         if math.isnan(abs_max):
             return None
         return absorbance_axis(abs_min, abs_max)
@@ -362,7 +362,7 @@ def curves_axis(data_raw, curves, x_axis):
     It covers all their values inside the x range, with 10 % of the range above (room for the legend)
     and 1 % of the axis below; a flat curve takes 1 as its range.
     """
-    low, high = absorbance_range(data_raw, curves, x_axis.min, x_axis.max)
+    low, high = values_range(data_raw, curves, x_axis.min, x_axis.max)
     ymax = high + ((high - low) or 1) * 0.1
     ymin = low - (ymax - low) * 0.01
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))

@@ -8,7 +8,7 @@ import pytest
 from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
-                      wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label,
+                      wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
                       axis_order, settings_problem, curves_axis, plot_curves)
 from config import PlotConfig
@@ -181,11 +181,11 @@ def test_plot_absorbance_with_one_curve_keeps_elution_legend():
     assert [line.get_label() for line in lines] == ["Elution"]
 
 
-def test_absorbance_range_covers_every_curve_inside_the_x_range():
+def test_values_range_covers_every_curve_inside_the_x_range():
     # The y axis must fit all curves; the point at x = 9 is outside the range and ignored.
     data = pd.DataFrame({"a (ml)": [0, 1, 9], "a (mAU)": [5, 10, 999], "b (ml)": [0, 1, 9], "b (mAU)": [-2, 20, 999]})
     curves = [('280', "a (ml)", "a (mAU)"), ('260', "b (ml)", "b (mAU)")]
-    assert absorbance_range(data, curves, 0, 2) == (-2, 20)
+    assert values_range(data, curves, 0, 2) == (-2, 20)
 
 
 def test_read_files_skips_only_the_missing_wavelength(tmp_path):
