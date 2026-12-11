@@ -308,11 +308,16 @@ def create_interface():
     Label(size_row, text="Width (cm):").pack(side=LEFT, padx=(5, 2))
     width_default = StringVar(value=18)
     fig_width_cm_field = Entry(size_row, textvariable=width_default, width=5)
-    fig_width_cm_field.pack(side=LEFT, padx=(2, 75))
+    fig_width_cm_field.pack(side=LEFT, padx=(2, 5))
     Label(size_row, text="Height (cm):").pack(side=LEFT, padx=(5, 2))
     height_default = StringVar(value=10)
     fig_height_cm_field = Entry(size_row, textvariable=height_default, width=5)
     fig_height_cm_field.pack(side=LEFT, padx=(2, 5))
+    # Language of the texts of the plot, in the same row.
+    Label(size_row, text="Language:").pack(side=LEFT, padx=(45, 2))
+    lang = StringVar(value='en')
+    Radiobutton(size_row, text="English", variable=lang, value='en').pack(side=LEFT)
+    Radiobutton(size_row, text="Português", variable=lang, value='pt').pack(side=LEFT, padx=(10, 0))
 
     row_interface +=1
     row_interface +=1
@@ -421,7 +426,7 @@ def create_interface():
     bar_select_inten = DoubleVar(value=50)
     Entry(selected_bars_row, textvariable=bar_select_inten, width=5).pack(side=LEFT, padx=(2, 5))
 
-    # Row with the options of the selected fractions and the language.
+    # Row with the options of the selected fractions.
     # Show only the bars of the selected fractions.
     only_selected_frac_bars = IntVar(value=1)
     only_selected_frac_bars_button = Checkbutton(plot_options, text="Show Only Bars Selected", variable=only_selected_frac_bars, state = DISABLED)
@@ -432,17 +437,9 @@ def create_interface():
     emphasize_selected_frac_bars_button = Checkbutton(plot_options, text="Emphasize Selected Frac(s)", variable=emphasize_selected_frac_bars, state = DISABLED)
     emphasize_selected_frac_bars_button.grid(column=6, row=4, sticky="e", columnspan=3)
 
-    Label(plot_options, text="Language:").grid(column=1, row=4, padx=(5, 2), pady=1, stick='e', columnspan=2)
-
-    lang = StringVar(value='en')
-    # Language of the texts of the plot: English.
-    Radiobutton(plot_options, text="English", variable=lang, value='en').grid(column=3, row=4, sticky="w")
-    # Language of the texts of the plot: Portuguese.
-    Radiobutton(plot_options, text="Português", variable=lang, value='pt').grid(column=4, row=4, sticky="w")
-
-    # Row with the unit of the x axis of the files, and its conversion.
-    x_unit_row = Frame(plot_options)
-    x_unit_row.grid(column=1, row=5, columnspan=9, sticky='w', pady=(6, 1))
+    # Row with the unit of the x axis of the files, and its conversion. It is placed under the limits of
+    # the axes (GRAPHIC AXES), below.
+    x_unit_row = Frame(content_frame)
     Label(x_unit_row, text="Detected X Unit(s):").pack(side=LEFT, padx=(5, 2))
     # The units of the files of the Source folder, filled when the folder is chosen.
     detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
@@ -496,6 +493,60 @@ def create_interface():
         set_all_x_units_button.config(state=DISABLED if state['set_all_locked'] else NORMAL)
         set_all_x_units_text.set(state['set_all_text'])
         set_all_x_units_field.config(state=NORMAL if state['set_all_checked'] else DISABLED)
+    row_interface +=1
+
+    # Limits of the axes, right under the plot options: automatic, or typed by the user.
+    Label(content_frame, text = 'GRAPHIC AXES:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
+    # Minimum of the x axis.
+    Label(content_frame, text="X min:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    x_min_aut = StringVar(value='y')
+    # "Automatic" or "Custom" (typed) minimum.
+    Radiobutton(content_frame, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=2, row=row_interface, sticky="we")
+    Radiobutton(content_frame, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=3, row=row_interface, sticky="we")
+    # user input field
+    x_min_user = DoubleVar(value=3)
+    x_min_user_field = Entry(content_frame, state=DISABLED, textvariable=x_min_user, width=5)
+    x_min_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
+
+    # Minimum of the y axis, beside the minimum of the x axis: the x limits on the left, the y ones on the right.
+    Label(content_frame, text="Y min:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
+
+    y_min_aut = StringVar(value='y')
+    # "Automatic" or "Custom" (typed) minimum.
+    Radiobutton(content_frame, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=6, row=row_interface, sticky="we")
+    Radiobutton(content_frame, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=7, row=row_interface, sticky="we")
+    # user input field
+    y_min_user = DoubleVar(value=-0.2)
+    y_min_user_field = Entry(content_frame, state=DISABLED, textvariable=y_min_user, width=5)
+    y_min_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
+
+    row_interface +=1
+
+    # Maximum of the x axis, under its minimum.
+    Label(content_frame, text="X max:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    x_max_aut = StringVar(value='y')
+    # "Automatic" or "Custom" (typed) maximum.
+    Radiobutton(content_frame, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=2, row=row_interface, sticky="we")
+    Radiobutton(content_frame, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=3, row=row_interface, sticky="we")
+    # user input field
+    x_max_user = DoubleVar(value=160)
+    x_max_user_field = Entry(content_frame, state=DISABLED, textvariable=x_max_user, width=5)
+    x_max_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
+
+    # Maximum of the y axis.
+    Label(content_frame, text="Y max:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    y_max_aut = StringVar(value='y')
+    # "Automatic" or "Custom" (typed) maximum.
+    Radiobutton(content_frame, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=6, row=row_interface, sticky="we")
+    Radiobutton(content_frame, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=7, row=row_interface, sticky="we")
+    # user input field
+    y_max_user = DoubleVar(value=305)
+    y_max_user_field = Entry(content_frame, state=DISABLED, textvariable=y_max_user, width=5)
+    y_max_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    row_interface +=1
+
+    # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
+    x_unit_row.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(6, 1))
     row_interface +=1
 
     
@@ -593,56 +644,6 @@ def create_interface():
 
 
     row_interface +=1
-
-    # Limits of the axes: automatic, or typed by the user.
-    Label(content_frame, text = 'GRAPHIC AXES:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
-    # Minimum of the x axis.
-    Label(content_frame, text="X min:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
-    x_min_aut = StringVar(value='y') 
-    # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(content_frame, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=2, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=3, row=row_interface, sticky="we")
-    # user input field
-    x_min_user = DoubleVar(value=3)
-    x_min_user_field = Entry(content_frame, state=DISABLED, textvariable=x_min_user, width=5)
-    x_min_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
-
-    # Maximum of the x axis.
-    Label(content_frame, text="X max:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
-    x_max_aut = StringVar(value='y') 
-    # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(content_frame, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=6, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=7, row=row_interface, sticky="we")
-    # user input field
-    x_max_user = DoubleVar(value=160)
-    x_max_user_field = Entry(content_frame, state=DISABLED, textvariable=x_max_user, width=5)
-    x_max_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
-
-    row_interface +=1
-
-    # Minimum of the y axis.
-    Label(content_frame, text="Y min:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
-                
-    y_min_aut = StringVar(value='y') 
-    # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(content_frame, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=2, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=3, row=row_interface, sticky="we")
-    # user input field
-    y_min_user = DoubleVar(value=-0.2)
-    y_min_user_field = Entry(content_frame, state=DISABLED, textvariable=y_min_user, width=5)
-    y_min_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
-
-    # Maximum of the y axis.
-    Label(content_frame, text="Y max:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
-    y_max_aut = StringVar(value='y')
-    # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(content_frame, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=6, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=7, row=row_interface, sticky="we")
-    # user input field
-    y_max_user = DoubleVar(value=305)
-    y_max_user_field = Entry(content_frame, state=DISABLED, textvariable=y_max_user, width=5)
-    y_max_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
-
 
     row_interface +=1
     # Empty row that separates the blocks.
