@@ -41,7 +41,7 @@ def test_wavelength_missing_only_without_wavelength_and_without_all():
 
 
 def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box():
-    # ml first, then min: the order that find_folder_wavelengths gives. The "—" option is gone.
+    # ml first, then min: the order that scan_folder gives. The "—" option is gone.
     state = chroma_plot_gui.x_unit_state(["ml", "min"])
     assert state["detected_units"] == ["ml", "min"]
     assert state["detected_unit"] == "ml"

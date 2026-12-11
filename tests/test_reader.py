@@ -1,5 +1,5 @@
 import reader
-from reader import (read_unicorn_file, find_columns, find_wavelengths, find_folder_wavelengths, find_elution_unit,
+from reader import (read_unicorn_file, find_columns, find_wavelengths, scan_folder, find_elution_unit,
                     curve_patterns, columns_by_pattern, is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
@@ -534,43 +534,43 @@ def write_uv_file(path, names):
     path.write_text("\n".join(["10\t" * len(names) * 2, header, units] + rows), encoding="latin-1")
 
 
-def test_find_folder_wavelengths_joins_every_file_and_skips_bad_ones(tmp_path):
+def test_scan_folder_joins_every_file_and_skips_bad_ones(tmp_path):
     # The boxes of the window list the wavelengths of all files in the folder.
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    wavelengths, _, _, _ = find_folder_wavelengths(tmp_path)
+    wavelengths, _, _, _ = scan_folder(tmp_path)
     assert wavelengths == ["254", "280"]
 
 
-def test_find_folder_wavelengths_gives_the_files_that_could_not_be_read(tmp_path):
+def test_scan_folder_gives_the_files_that_could_not_be_read(tmp_path):
     # The window warns about them when the folder is chosen: file name and the error.
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    _, unreadable, _, _ = find_folder_wavelengths(tmp_path)
+    _, unreadable, _, _ = scan_folder(tmp_path)
     assert [name for name, _ in unreadable] == ["c.txt"]
     assert unreadable[0][1]  # the error message is not empty
 
 
-def test_find_folder_wavelengths_counts_the_txt_and_asc_files(tmp_path):
+def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
     # Readable or not; other extensions are not counted. The window uses it to say how many
     # files were read, or that the folder has none.
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    assert find_folder_wavelengths(tmp_path)[2] == 2
+    assert scan_folder(tmp_path)[2] == 2
 
 
-def test_find_folder_wavelengths_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
+def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    assert find_folder_wavelengths(tmp_path) == ([], [], 0, [])
+    assert scan_folder(tmp_path) == ([], [], 0, [])
 
 
-def test_find_folder_wavelengths_gives_a_text_file_as_unreadable():
+def test_scan_folder_gives_a_text_file_as_unreadable():
     # The folder with the example of a file that is not a chromatography export.
-    wavelengths, unreadable, file_count, units = find_folder_wavelengths("fail examples")
+    wavelengths, unreadable, file_count, units = scan_folder("fail examples")
     assert wavelengths == []
     assert [name for name, _ in unreadable] == ["Invalid file.txt"]
     assert "invalid char" in unreadable[0][1]
@@ -578,9 +578,9 @@ def test_find_folder_wavelengths_gives_a_text_file_as_unreadable():
     assert units == []
 
 
-def test_find_folder_wavelengths_with_only_readable_files_has_no_unreadable(tmp_path):
+def test_scan_folder_with_only_readable_files_has_no_unreadable(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
-    assert find_folder_wavelengths(tmp_path)[1] == []
+    assert scan_folder(tmp_path)[1] == []
 
 
 def write_x_unit_file(path, x_unit):
@@ -635,40 +635,40 @@ def test_sort_units_puts_ml_first_then_min_then_the_others_alphabetically():
     assert reader.sort_units(set()) == []
 
 
-def test_find_folder_wavelengths_gives_the_x_axis_units_of_the_files(tmp_path):
+def test_scan_folder_gives_the_x_axis_units_of_the_files(tmp_path):
     # The window fills the "Detected X Unit(s)" box with them: ml first, then min, then the others.
     write_x_unit_file(tmp_path / "a.asc", "min")
     write_x_unit_file(tmp_path / "b.asc", "ml")
     write_x_unit_file(tmp_path / "c.asc", "CV")
-    assert find_folder_wavelengths(tmp_path)[3] == ["ml", "min", "CV"]
+    assert scan_folder(tmp_path)[3] == ["ml", "min", "CV"]
 
 
-def test_find_folder_wavelengths_gives_each_x_axis_unit_once(tmp_path):
+def test_scan_folder_gives_each_x_axis_unit_once(tmp_path):
     write_x_unit_file(tmp_path / "a.asc", "ml")
     write_x_unit_file(tmp_path / "b.asc", "ml")
-    assert find_folder_wavelengths(tmp_path)[3] == ["ml"]
+    assert scan_folder(tmp_path)[3] == ["ml"]
 
 
-def test_find_folder_wavelengths_does_not_count_a_file_without_unit_in_the_units(tmp_path):
+def test_scan_folder_does_not_count_a_file_without_unit_in_the_units(tmp_path):
     # The file with no unit gets the unit that the user chooses when plotting, so it is not "ml" here.
     rows = [["1,0", "10,0"], ["2,0", "20,0"]]
     write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], rows)
     write_x_unit_file(tmp_path / "in_min.asc", "min")
-    wavelengths, _, file_count, units = find_folder_wavelengths(tmp_path)
+    wavelengths, _, file_count, units = scan_folder(tmp_path)
     assert units == ["min"]
     assert wavelengths == ["280"]  # its wavelength is still found
     assert file_count == 2
 
 
-def test_find_folder_wavelengths_of_files_without_unit_has_no_units(tmp_path):
+def test_scan_folder_of_files_without_unit_has_no_units(tmp_path):
     write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"]])
-    assert find_folder_wavelengths(tmp_path)[3] == []
+    assert scan_folder(tmp_path)[3] == []
 
 
-def test_find_folder_wavelengths_does_not_take_units_from_unreadable_files(tmp_path):
+def test_scan_folder_does_not_take_units_from_unreadable_files(tmp_path):
     write_x_unit_file(tmp_path / "a.asc", "min")
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    assert find_folder_wavelengths(tmp_path)[3] == ["min"]
+    assert scan_folder(tmp_path)[3] == ["min"]
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
@@ -680,22 +680,22 @@ def test_reading_only_the_header_gives_the_same_column_names(path):
     assert len(header_only) == 0
 
 
-def test_find_folder_wavelengths_reads_only_the_header(tmp_path, monkeypatch):
+def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
     # Reading whole files could freeze the window when the Source folder is chosen.
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     calls = []
     original = reader.read_unicorn_file
     monkeypatch.setattr(reader, "read_unicorn_file",
                         lambda path, **kwargs: calls.append(kwargs) or original(path, **kwargs))
-    assert find_folder_wavelengths(tmp_path)[0] == ["280"]
+    assert scan_folder(tmp_path)[0] == ["280"]
     # default_unit "": a file with no unit is not given the unit "ml" here, so it is not in the units.
     assert calls == [{"nrows": 0, "default_unit": ""}]
 
 
-def test_find_folder_wavelengths_of_missing_folder_is_empty(tmp_path):
+def test_scan_folder_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
-    assert find_folder_wavelengths(tmp_path / "missing") == ([], [], 0, [])
+    assert scan_folder(tmp_path / "missing") == ([], [], 0, [])
 
 
 def test_find_columns_ignores_wavelength_in_run_name():

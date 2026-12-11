@@ -6,7 +6,7 @@ from tkinter import scrolledtext
 from tkinter import ttk
 
 from plotting import read_files, settings_problem
-from reader import find_folder_wavelengths, NO_UNIT
+from reader import scan_folder, NO_UNIT
 from config import PlotConfig
 
 # Option of the second wavelength box meaning "no second wavelength".
@@ -38,7 +38,7 @@ def first_default_wavelength(wavelengths):
 def x_unit_state(units):
     """How the fields of the x unit are after the Source folder is chosen, given its units.
 
-    units are the units of the files, as find_folder_wavelengths gives them. With units, they fill
+    units are the units of the files, as scan_folder gives them. With units, they fill
     the "Detected X Unit(s)" box and the "Set All X Units To" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
     field holding the default unit.
@@ -306,7 +306,7 @@ def create_interface():
 
     def update_wavelength_boxes():
         """Fill the boxes with the wavelengths of the files in the Source folder."""
-        wavelengths, unreadable, file_count, units = find_folder_wavelengths(source_dir_var.get())
+        wavelengths, unreadable, file_count, units = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:

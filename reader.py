@@ -392,7 +392,7 @@ def sort_units(units):
     return first + others
 
 
-def find_folder_wavelengths(folder):
+def scan_folder(folder):
     """Return (wavelengths, unreadable, file_count, units) of the .txt/.asc files in folder.
 
     wavelengths are the UV wavelengths of every file, e.g. ["254", "280"]. unreadable are the
