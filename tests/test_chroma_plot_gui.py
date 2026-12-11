@@ -43,18 +43,33 @@ def test_default_font_is_arial_when_it_is_installed_else_the_first_font():
     assert default_font([]) == "Arial"
 
 
-def test_selected_wavelengths_ignores_the_empty_option_and_repeats():
-    # "—" (no wavelength) in the second box means only the first one is plotted;
-    # the same wavelength in both boxes is plotted once.
-    selected_wavelengths = chroma_plot_gui.selected_wavelengths
-    empty = chroma_plot_gui.NO_WAVELENGTH
-    assert selected_wavelengths('280', empty) == ('280',)
-    assert selected_wavelengths('280', '254') == ('280', '254')
-    assert selected_wavelengths('280', '280') == ('280',)
+def test_default_wavelengths_marks_only_the_preferred_wavelength():
+    # When the Source folder is chosen only one wavelength is marked; the user marks the others.
+    default_wavelengths = chroma_plot_gui.default_wavelengths
+    assert default_wavelengths(['254', '260', '280']) == ['280']
+    assert default_wavelengths(['300', '260']) == ['260']
+    assert default_wavelengths([]) == []
+
+
+def test_toggle_wavelength_marks_at_the_end_and_unmarks():
+    # The order of the clicks is the order of the curves in the plot.
+    toggle_wavelength = chroma_plot_gui.toggle_wavelength
+    chosen = ['280']
+    assert toggle_wavelength(chosen, '254') == ['280', '254']
+    assert toggle_wavelength(['280', '254'], '280') == ['254']
+    assert toggle_wavelength(['280'], '280') == []
+    assert chosen == ['280']  # the list given is not changed
+
+
+def test_wavelength_button_text_shows_the_chosen_wavelengths_and_select_more():
+    wavelength_button_text = chroma_plot_gui.wavelength_button_text
+    assert wavelength_button_text(['280', '254']) == "280, 254   Select more ▼"
+    # None chosen: the empty option "—".
+    assert wavelength_button_text([]) == "—   Select more ▼"
 
 
 def test_wavelength_missing_only_without_wavelength_and_without_all():
-    # PLOT with both boxes on "—" and "All" off would make empty plots: warn instead.
+    # PLOT with no wavelength marked and "All" off would make empty plots: warn instead.
     wavelength_missing = chroma_plot_gui.wavelength_missing
     assert wavelength_missing((), 0)
     assert not wavelength_missing((), 1)

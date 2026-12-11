@@ -11,11 +11,13 @@ from plotting import read_files, settings_problem
 from reader import scan_folder, NO_UNIT
 from config import PlotConfig
 
-# Option of the second wavelength box meaning "no second wavelength".
+# What the wavelength button shows when no wavelength is marked.
 NO_WAVELENGTH = '—'
+# Text after the marked wavelengths, on the button that opens the list of wavelengths.
+SELECT_MORE_TEXT = 'Select more ▼'
 # What the "Detected X Unit(s)" box and the field of "Set All X Units To" show when there is no unit.
 NO_X_UNIT = '—'
-# Default of the first box: the first of these found in the files, else the lowest wavelength.
+# Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
 # Width (in characters) of the fields that show the Source and Destination folders.
 FOLDER_FIELD_WIDTH = 60
@@ -51,7 +53,7 @@ def default_font(fonts):
 
 
 def first_default_wavelength(wavelengths):
-    """Default of the first wavelength box, e.g. '280'; NO_WAVELENGTH if there is no wavelength."""
+    """Wavelength marked by default, e.g. '280'; NO_WAVELENGTH if there is no wavelength."""
     for wavelength in PREFERRED_WAVELENGTHS:
         if wavelength in wavelengths:
             return wavelength
@@ -107,10 +109,25 @@ def x_unit_settings(detected_unit, set_all_checked, set_all_text, convert_checke
     return parameters, settings_problem(PlotConfig(**parameters)), notes
 
 
-def selected_wavelengths(first, second):
-    """Wavelengths chosen in the two boxes, without the empty option and repeats."""
-    chosen = [wavelength for wavelength in (first, second) if wavelength and wavelength != NO_WAVELENGTH]
-    return tuple(dict.fromkeys(chosen))
+def default_wavelengths(wavelengths):
+    """Wavelengths marked when the Source folder is chosen: only first_default_wavelength, e.g. ['280'];
+    none if the folder has no wavelength."""
+    return [first_default_wavelength(wavelengths)] if wavelengths else []
+
+
+def toggle_wavelength(chosen, wavelength):
+    """A copy of chosen with the wavelength unmarked if it was marked, else marked at the end.
+
+    The order of the clicks is the order of the curves in the plot.
+    """
+    if wavelength in chosen:
+        return [marked for marked in chosen if marked != wavelength]
+    return chosen + [wavelength]
+
+
+def wavelength_button_text(chosen):
+    """Text of the wavelength button, e.g. "280, 254   Select more ▼"; "—" when none is marked."""
+    return f"{', '.join(chosen) or NO_WAVELENGTH}   {SELECT_MORE_TEXT}"
 
 
 def wavelength_missing(wavelengths, all_wavelengths):
@@ -225,10 +242,10 @@ def create_interface():
     source_chosen = BooleanVar(value=False)
 
     def choose_source_directory():
-        # Only a chosen folder updates the boxes; canceling the dialog keeps everything as it was.
+        # Only a chosen folder updates the fields; canceling the dialog keeps everything as it was.
         if select_directory(source_dir_var):
             source_chosen.set(True)
-            update_wavelength_boxes()
+            update_wavelength_list()
 
     # Button to choose the folder
     Button(content_frame, text="Source :", command=choose_source_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
@@ -303,24 +320,39 @@ def create_interface():
     wavelength_row = Frame(first_rows)
     wavelength_row.pack(anchor='w')
     Label(wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
-    # "All" plots every wavelength of each file and greys out the two boxes.
+    # "All" plots every wavelength of each file and greys out the wavelength button.
     all_wavelengths = IntVar(value=0)
-    Checkbutton(wavelength_row, text="All", variable=all_wavelengths, command=lambda: toggle_wavelength_boxes()).pack(side=LEFT)
-    # Two boxes with the wavelengths of the Source folder, filled when the folder is chosen.
-    first_wavelength_box = ttk.Combobox(wavelength_row, values=[NO_WAVELENGTH], state='readonly', width=6)
-    first_wavelength_box.set(NO_WAVELENGTH)
-    first_wavelength_box.pack(side=LEFT, padx=(45, 5))
-    second_wavelength_box = ttk.Combobox(wavelength_row, values=[NO_WAVELENGTH], state='readonly', width=6)
-    second_wavelength_box.set(NO_WAVELENGTH)
-    second_wavelength_box.pack(side=LEFT, padx=(25, 5))
+    Checkbutton(wavelength_row, text="All", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
+    # Button that opens the list of the wavelengths of the Source folder, each one with a box to mark;
+    # the list is filled when the folder is chosen.
+    chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
+    wavelength_marks = {}  # the variable of the box of each wavelength in the list
+    wavelength_button = Menubutton(wavelength_row, text=wavelength_button_text(chosen_wavelengths), relief=RAISED)
+    wavelength_menu = Menu(wavelength_button, tearoff=0)
+    wavelength_button.config(menu=wavelength_menu)
+    wavelength_button.pack(side=LEFT, padx=(45, 5))
 
-    def toggle_wavelength_boxes():
-        state = 'disabled' if all_wavelengths.get() else 'readonly'
-        first_wavelength_box.config(state=state)
-        second_wavelength_box.config(state=state)
+    def toggle_wavelength_button():
+        wavelength_button.config(state=DISABLED if all_wavelengths.get() else NORMAL)
 
-    def update_wavelength_boxes():
-        """Fill the boxes with the wavelengths of the files in the Source folder."""
+    def mark_wavelength(wavelength):
+        # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button.
+        chosen_wavelengths[:] = toggle_wavelength(chosen_wavelengths, wavelength)
+        wavelength_button.config(text=wavelength_button_text(chosen_wavelengths))
+
+    def fill_wavelength_list(wavelengths):
+        """Put the wavelengths of the folder in the list, with only the default one marked."""
+        chosen_wavelengths[:] = default_wavelengths(wavelengths)
+        wavelength_menu.delete(0, END)
+        wavelength_marks.clear()
+        for wavelength in wavelengths:
+            wavelength_marks[wavelength] = BooleanVar(value=wavelength in chosen_wavelengths)
+            wavelength_menu.add_checkbutton(label=wavelength, variable=wavelength_marks[wavelength],
+                                            command=lambda wavelength=wavelength: mark_wavelength(wavelength))
+        wavelength_button.config(text=wavelength_button_text(chosen_wavelengths))
+
+    def update_wavelength_list():
+        """Fill the wavelength list and the x unit fields from the files in the Source folder."""
         wavelengths, unreadable, file_count, units = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
@@ -330,12 +362,8 @@ def create_interface():
             messagebox.showwarning("Source folder", message)
         else:
             messagebox.showinfo("Source folder", message)
-        # No wavelength found (e.g. empty folder): only the empty option "—".
-        first_wavelength_box.config(values=wavelengths or [NO_WAVELENGTH])
-        first_wavelength_box.set(first_default_wavelength(wavelengths))
-        # With a single wavelength, the second box only has the empty option.
-        second_wavelength_box.config(values=[NO_WAVELENGTH] + (wavelengths if len(wavelengths) > 1 else []))
-        second_wavelength_box.set(NO_WAVELENGTH)
+        # No wavelength found (e.g. empty folder): an empty list, and the button shows "—".
+        fill_wavelength_list(wavelengths)
         # The units of the files fill the Detected X Unit(s) box (or lock the fields if there is none).
         apply_x_unit_state(units)
 
@@ -695,7 +723,7 @@ def create_interface():
         parameters['fig_width_cm']=float(fig_width_cm_field.get())
         parameters['fig_height_cm']=float(fig_height_cm_field.get())
 
-        parameters['wavelengths']=selected_wavelengths(first_wavelength_box.get(), second_wavelength_box.get())
+        parameters['wavelengths']=tuple(chosen_wavelengths)
         parameters['all_wavelengths']=all_wavelengths.get()
         if wavelength_missing(parameters['wavelengths'], parameters['all_wavelengths']):
             messagebox.showwarning("No wavelength", "Choose a wavelength or All")
