@@ -53,9 +53,9 @@ def x_unit_state(units):
 def x_unit_settings(detected_unit, set_all_checked, set_all_text, convert_checked, convert_to_text, factor_text):
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
-    The unit is the one typed in the Set All field when its button is marked (it replaces the unit
-    of the files, unless the conversion is on), else the one of the Detected X Unit(s) box (NO_X_UNIT is no
-    unit: automatic). problem is the reason why the plot cannot go on, or None. notes are lines for
+    The unit is the one typed in the field of "Set All X Units To" when its button is marked (it replaces
+    the unit of the files, unless the conversion is on), else the one of the "Detected X Unit(s)" box
+    (NO_X_UNIT is no unit, ""). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
     notes = []

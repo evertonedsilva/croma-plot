@@ -75,7 +75,7 @@ def test_x_unit_settings_uses_the_detected_x_unit_when_the_set_all_button_is_off
     assert problem is None and notes == []
 
 
-def test_x_unit_settings_without_a_unit_leaves_the_unit_automatic():
+def test_x_unit_settings_without_a_unit_leaves_the_unit_empty():
     parameters, _, _ = settings(detected_unit=chroma_plot_gui.NO_X_UNIT)
     assert parameters["x_unit"] == ""
 

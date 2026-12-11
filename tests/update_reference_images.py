@@ -3,6 +3,7 @@
 Run only when a change to the plots is intentional:
     python tests/update_reference_images.py
 """
+import glob
 import os
 import sys
 from pathlib import Path
@@ -19,12 +20,24 @@ if not (ROOT / "plotting.py").exists():
 # Lets this script import plotting and config from the project folder.
 sys.path.insert(0, str(ROOT))
 
-from plotting import read_files  # noqa: E402
+from plotting import akta_plotting  # noqa: E402
+from reader import read_unicorn_file, find_elution_unit, NO_UNIT  # noqa: E402
 from config import PlotConfig  # noqa: E402
 
 REFERENCE_DIR = os.path.join(ROOT, "tests", "reference")
 
+
+def plot_example(path, destination):
+    """Plot one example file (PNG only) in its own x unit: the unit of its first x axis.
+
+    The examples are in ml or in min, and the plot needs a unit, as the window always sends one.
+    """
+    unit = find_elution_unit(read_unicorn_file(path, nrows=0).columns) or NO_UNIT
+    akta_plotting(PlotConfig(plot_pdf=0, x_unit=unit), path, destination)
+
+
 if __name__ == "__main__":
     os.makedirs(REFERENCE_DIR, exist_ok=True)
-    read_files(PlotConfig(plot_pdf=0), os.path.join(ROOT, "examples"), REFERENCE_DIR)
+    for path in glob.glob(os.path.join(ROOT, "examples", "*.txt")) + glob.glob(os.path.join(ROOT, "examples", "*.asc")):
+        plot_example(path, REFERENCE_DIR)
     print("Reference images saved in", REFERENCE_DIR)

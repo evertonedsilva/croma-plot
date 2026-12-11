@@ -76,7 +76,7 @@ def test_read_files_plots_file_without_gradient(tmp_path):
     ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
     (source / "no_gradient.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0, plot_grad=1), source, destination)
+    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=1), source, destination)
 
     assert failures == []
     assert (destination / "no_gradient.png").exists()
@@ -95,7 +95,7 @@ def test_read_files_plots_file_with_only_absorbance(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_uv.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0), source, destination)
+    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
 
     assert failures == []
     assert (destination / "only_uv.png").exists()
@@ -111,7 +111,7 @@ def test_read_files_skips_bad_file_and_reports_it(tmp_path):
     (source / "a_bad.txt").write_text("not a chromatography file")
     shutil.copy("examples/Desalting HiPrep.txt", source / "b_good.txt")
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0), source, destination)
+    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
 
     assert (destination / "b_good.png").exists()
     assert [name for name, _ in failures] == ["a_bad.txt"]
@@ -132,7 +132,7 @@ def test_read_files_uses_the_first_chosen_wavelength(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_254.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('254',)), source, destination)
+    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('254',)), source, destination)
 
     assert failures == []
     assert (destination / "only_254.png").exists()
@@ -201,7 +201,7 @@ def test_read_files_skips_only_the_missing_wavelength(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_280.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('260', '280')), source, destination)
+    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('260', '280')), source, destination)
 
     assert failures == []
     assert (destination / "only_280.png").exists()
@@ -211,7 +211,7 @@ def test_akta_plotting_returns_the_missing_wavelength_as_a_warning(tmp_path):
     # The warnings are shown on screen at the end, not only in the terminal:
     # 260 is chosen but the file has only 280, so akta_plotting returns that warning.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
 
     assert akta_plotting(cfg, path, tmp_path) == ["260 nm missing"]
 
@@ -220,7 +220,7 @@ def test_akta_plotting_returns_a_warning_for_each_missing_curve(tmp_path):
     # Fractions, conductivity and gradient are chosen (the default) but the file has only absorbance.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
 
-    assert akta_plotting(PlotConfig(plot_pdf=0), path, tmp_path) == [
+    assert akta_plotting(PlotConfig(x_unit="ml", plot_pdf=0), path, tmp_path) == [
         "no fraction data", "no conductivity data", "no gradient data"]
 
 
@@ -231,7 +231,7 @@ def test_read_files_returns_the_warnings_of_each_file(tmp_path):
     source.mkdir()
     destination.mkdir()
     write_asc(source, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
 
     failures, warnings = read_files(cfg, source, destination)
 
@@ -247,14 +247,14 @@ def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
     destination.mkdir()
     shutil.copy("examples/HisTrap 280&254nm.asc", source)
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('280', '254')), source, destination)
+    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280', '254')), source, destination)
 
     assert failures == []
     assert (destination / "HisTrap 280&254nm.png").exists()
 
 
 def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path, monkeypatch):
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_cond=0, plot_grad=0, plot_frac=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280', '254'), plot_cond=0, plot_grad=0, plot_frac=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, "examples/HisTrap 280&254nm.asc", tmp_path)
     plt.close(figure)
@@ -302,7 +302,7 @@ def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, mon
     ] + [f"{i},0\t{i * 10},0\t{i * 2},0\t15,{i}" for i in range(10)]
     path = tmp_path / "254_and_cond.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_grad=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -317,7 +317,7 @@ def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, mon
 
 def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "254_and_grad.asc", [("UV2_254nm", "ml", "mAU"), ("Conc", "ml", "%")])
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -329,7 +329,7 @@ def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, m
 def test_without_absorbance_conductivity_on_y1_and_gradient_on_y2(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "cond_and_grad.asc",
                      [("UV2_254nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%")])
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -346,7 +346,7 @@ def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path
     ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_and_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -367,7 +367,7 @@ def test_without_absorbance_the_fraction_names_are_above_the_bars_inside_y1(tmp_
     ] + [f"{i},0\t{15 + i},0\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_far_from_zero.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -390,7 +390,7 @@ def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monk
     ] + [f"{i},0\t{15 + i},0\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_far_from_zero.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0, label_bar_distance=0.5)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0, label_bar_distance=0.5)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -411,7 +411,7 @@ def test_fraction_labels_and_axis_numbers_have_each_one_size(tmp_path, monkeypat
     ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_and_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_grad=0, tick_label_size=6, fraction_label_size=3)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0, tick_label_size=6, fraction_label_size=3)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -431,7 +431,7 @@ def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monke
     ] + [f"{i},0\t{i}" for i in range(10)]
     path = tmp_path / "only_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -447,7 +447,7 @@ def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monke
 
 def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypatch):
     path = write_254_and_cond_file(tmp_path)
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     main_axes = figure.axes[0]
@@ -465,7 +465,7 @@ def test_absorbance_axis_adds_a_margin_above_and_below():
 
 def test_manual_y_limits_apply_to_the_absorbance_on_y1(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(plot_pdf=0, y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -477,7 +477,7 @@ def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, mo
     # Absorbance from 0 to 90: the automatic axis goes to 99, so its bottom margin is
     # 1 % of 99 (-0.99), even when the user typed another Y max.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(plot_pdf=0, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_max_auto='n', ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -548,7 +548,7 @@ def test_file_with_none_of_the_chosen_curves_is_not_plotted(tmp_path):
 
 
 def test_elution_axis_label_uses_the_file_unit_written_as_ml_uppercase():
-    # The unit comes from the file; only "ml" is shown as "mL", the usual spelling.
+    # The unit is the one of the plot; only "ml" is shown as "mL", the usual spelling.
     assert elution_axis_label(LABELS['en'], 'ml') == "Elution (mL)"
     assert elution_axis_label(LABELS['en'], 'min') == "Elution (min)"
     assert elution_axis_label(LABELS['pt'], 'min') == "Eluição (min)"
@@ -564,23 +564,21 @@ def write_asc(folder, name, curves):
     return path
 
 
-def test_file_in_minutes_is_plotted_with_minutes_on_the_x_axis(tmp_path, monkeypatch):
-    # The x axis unit comes from the file: a run exported in minutes is plotted, not skipped.
+def test_without_a_master_unit_a_file_in_minutes_is_not_plotted(tmp_path):
+    # The unit of the plot is the one of the config, never searched in the file: with none (""),
+    # the plot has no unit (NaN), so the curve in min is not found and there is nothing to plot.
     path = write_asc(tmp_path, "minutes.asc", [("UV1_280nm", "min", "mAU")])
 
-    figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0), path, tmp_path)
-    main_axes = figure.axes[0]
-    plt.close(figure)
-
-    assert len(main_axes.get_lines()) == 1
-    assert main_axes.get_xlabel() == "Elution (min)"
+    with pytest.raises(ValueError, match="no absorbance data"):
+        akta_plotting(PlotConfig(plot_pdf=0), path, tmp_path)
+    assert not (tmp_path / "minutes.png").exists()
 
 
 def test_curve_in_another_unit_is_skipped(tmp_path, monkeypatch):
     # UV in ml and conductivity in min cannot share the x axis: only the UV is plotted.
     path = write_asc(tmp_path, "mixed.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "min", "mS/cm")])
 
-    figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=0, plot_cond=1), path, tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, PlotConfig(x_unit="ml", plot_pdf=0, plot_cond=1), path, tmp_path)
     plt.close(figure)
 
     assert len(figure.axes) == 1  # no conductivity axis
@@ -591,7 +589,7 @@ def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
     # 280 nm is in ml and 254 nm in min: the plot is in ml, so 254 nm is skipped, but the
     # warning says it is in another unit; "254 nm missing" would be wrong, it is in the file.
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
 
     assert akta_plotting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
 
@@ -602,17 +600,17 @@ def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
     ("Fractions", "plot_frac", "fraction is in min, not ml"),
 ])
 def test_curve_in_another_unit_is_warned_as_such_not_as_missing(tmp_path, curve_name, option, expected):
-    # The UV is in ml, so the plot is in ml; the other curve is in min and is skipped, but the
+    # The plot is in ml (x_unit), as the UV; the other curve is in min and is skipped, but the
     # warning says it is in another unit: "no ... data" would be wrong, it is in the file.
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), (curve_name, "min", "mS/cm")])
     options = {"plot_frac": 0, "plot_cond": 0, "plot_grad": 0, option: 1}
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), **options)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), **options)
 
     assert akta_plotting(cfg, path, tmp_path) == [expected]
 
 
 def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is_in_another(tmp_path):
-    # Without x_unit, the unit of the first curve (280 nm, in ml) would be the one. With x_unit "min",
+    # The first curve (280 nm) is in ml, but with x_unit "min" the plot is in min:
     # the 280 nm curve is the one that is skipped, and the warning says so.
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
     cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min")
@@ -721,7 +719,7 @@ def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, 
     lines = ["10\t", "Run:10_UV1_280nm\t", "ml\t mAU"] + [f"{i},0\t" for i in range(10)]
     path = tmp_path / "empty_280.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -735,7 +733,7 @@ def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path)
         + [f"{i},0\t\t{i},0\t{i * 10},0" for i in range(10)]
     path = tmp_path / "empty_280_with_254.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280', '254'), plot_frac=0, plot_cond=0, plot_grad=0)
 
     assert akta_plotting(cfg, path, tmp_path) == ["280 nm empty"]
 
@@ -743,7 +741,7 @@ def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path)
 def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_range(tmp_path):
     # The column has values (0 to 9 ml), but the x range chosen (20 to 30 ml) has none of them.
     path = write_asc(tmp_path, "data_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0,
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0,
                      x_min_auto='n', xmin=20, x_max_auto='n', xmax=30)
 
     assert akta_plotting(cfg, path, tmp_path) == ["no absorbance values in the given range"]
@@ -825,7 +823,7 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
     ] + [f"{i},0\t{i * 10},0\t{i},0\t0,0" for i in range(10)]
     path = tmp_path / "flat_gradient.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_frac=0, plot_cond=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)

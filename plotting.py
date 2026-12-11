@@ -416,16 +416,9 @@ def akta_plotting(cfg, file_path, destination_dir):
     columns = df_data_raw.columns
     requested = wavelengths_to_plot(cfg, columns)
 
-    # x axis unit (e.g. "ml" or "min"): from the first wanted curve in the file. Curves in
-    # another unit are not found below, so they are skipped. With no wanted curve in the
-    # file, the first x axis of any curve gives the unit.
-    wanted = [("UV", wavelength) for wavelength in requested]
-    wanted += [(curve, None) for curve, plot in (("Cond", cfg.plot_cond), ("Conc", cfg.plot_grad),
-                                                 ("Fraction", cfg.plot_frac)) if plot == 1]
-    # The unit chosen in the config, if any, is the one of the plot (the one converted to, with the
-    # conversion): the curves in another unit are skipped.
-    elution_unit = ((cfg.convert_to_unit if converting else cfg.x_unit) or find_elution_unit(columns, wanted)
-                    or find_elution_unit(columns) or NO_UNIT)
+    # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),
+    # or NO_UNIT if none was chosen. The curves in another unit are not found below, so they are skipped.
+    elution_unit = (cfg.convert_to_unit if converting else cfg.x_unit) or NO_UNIT
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
