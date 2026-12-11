@@ -166,10 +166,10 @@ def absorbance_axis(abs_min, abs_max):
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 
 
-def manual_y_limits(cfg, axis):
-    """The y axis with the limits typed by the user, where they are not automatic."""
-    ymin = axis.min if cfg.y_min_auto == 'y' else cfg.ymin
-    ymax = axis.max if cfg.y_max_auto == 'y' else cfg.ymax
+def manual_y_limits(axis, min_auto, typed_min, max_auto, typed_max):
+    """The y axis with the limits typed by the user, where they are not automatic ('y' = automatic)."""
+    ymin = axis.min if min_auto == 'y' else typed_min
+    ymax = axis.max if max_auto == 'y' else typed_max
     if (ymin, ymax) == (axis.min, axis.max):
         return axis
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
@@ -427,7 +427,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
     A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a warning.
-    The typed y limits apply only to Y1. Returns the lines, for the legend. Raises ValueError when none
+    Each axis has its own typed limits. Returns the lines, for the legend. Raises ValueError when none
     of the chosen curves is in the file.
     """
     columns = list(data_raw.columns)
@@ -461,9 +461,13 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     main_axes = plt.gca()
     main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
 
+    units = (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)
+    # The typed limits of each axis: (min auto, min, max auto, max).
+    limits = ((cfg.y1_min_auto, cfg.y1_min, cfg.y1_max_auto, cfg.y1_max),
+              (cfg.y2_min_auto, cfg.y2_min, cfg.y2_max_auto, cfg.y2_max),
+              (cfg.y3_min_auto, cfg.y3_min, cfg.y3_max_auto, cfg.y3_max))
     legend_items = []
-    for position, (found, typed_unit) in enumerate(zip(axes_curves, (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)),
-                                                   start=1):
+    for position, (found, typed_unit, axis_limits) in enumerate(zip(axes_curves, units, limits), start=1):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
@@ -471,9 +475,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
         curves = [(name, volume, column) for name, volume, column, _ in found]
-        y_axis = curves_axis(data_raw, curves, x_axis)
-        if position == 1:
-            y_axis = manual_y_limits(cfg, y_axis)
+        y_axis = manual_y_limits(curves_axis(data_raw, curves, x_axis), *axis_limits)
         # Label: the names of the curves and the unit typed by the user, or else their units.
         units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found))
         axis_label = f"{' / '.join(name for name, _, _, _ in found)} ({units})"
@@ -600,7 +602,8 @@ def akta_plotting(cfg, file_path, destination_dir):
         if len(empty_wavelengths) < len(curves):
             warn("no absorbance values in the given range")
         y1_automatic = Axis(0, 1, axis_step(0, 1, 7))
-    y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits(cfg, y1_automatic)
+    y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits(y1_automatic, cfg.y_min_auto, cfg.ymin,
+                                                                         cfg.y_max_auto, cfg.ymax)
 
     labels = LABELS.get(cfg.lang, LABELS['en'])
 

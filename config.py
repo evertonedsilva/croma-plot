@@ -41,6 +41,20 @@ class PlotConfig:
     y1_unit: str = ""
     y2_unit: str = ""
     y3_unit: str = ""
+    # Limits of each custom y axis, like the ones of the standard plot below ('y' = automatic,
+    # 'n' = use the value). Used only with custom_y_axes.
+    y1_min_auto: str = 'y'
+    y1_min: float = 0
+    y1_max_auto: str = 'y'
+    y1_max: float = 100
+    y2_min_auto: str = 'y'
+    y2_min: float = 0
+    y2_max_auto: str = 'y'
+    y2_max: float = 100
+    y3_min_auto: str = 'y'
+    y3_min: float = 0
+    y3_max_auto: str = 'y'
+    y3_max: float = 100
 
     # Fractions
     selected_fractions: str = '2,3,4,5'

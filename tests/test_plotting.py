@@ -933,13 +933,34 @@ def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
     assert figure.axes[2].spines['right'].get_position() == ('outward', 40)
 
 
-def test_custom_y_axes_apply_the_typed_limits_only_to_y1(tmp_path, monkeypatch):
-    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+def test_custom_y_axes_apply_the_typed_limits_of_each_axis_to_it(tmp_path, monkeypatch):
+    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y3_curves=(CONC,),
+                        y1_min_auto='n', y1_min=-5, y1_max_auto='n', y1_max=50,
+                        y2_min_auto='n', y2_min=-1, y2_max_auto='n', y2_max=99,
+                        y3_min_auto='n', y3_min=10, y3_max_auto='n', y3_max=20)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
-    assert figure.axes[0].get_ylim() == (-5, 50)
-    assert figure.axes[1].get_ylim() != (-5, 50)
+    assert [axes.get_ylim() for axes in figure.axes] == [(-5, 50), (-1, 99), (10, 20)]
+
+
+def test_custom_y_axes_can_have_only_the_min_or_only_the_max_typed(tmp_path, monkeypatch):
+    # Y1 has only the min typed and Y2 only the max: the other limit stays automatic.
+    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y1_min_auto='n', y1_min=-3, y2_max_auto='n', y2_max=200)
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylim()[0] == -3 and figure.axes[0].get_ylim()[1] != 200
+    assert figure.axes[1].get_ylim()[1] == 200 and figure.axes[1].get_ylim()[0] != -3
+
+
+def test_custom_y_axes_do_not_use_the_limits_of_graphic_axes(tmp_path, monkeypatch):
+    # The Y min and Y max of GRAPHIC AXES are for the standard plot; the custom axes have their own.
+    cfg = custom_config(y1_curves=(UV,), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylim() != (-5, 50)
 
 
 def test_custom_y_axes_warn_about_a_chosen_curve_missing_and_plot_the_others(tmp_path):
