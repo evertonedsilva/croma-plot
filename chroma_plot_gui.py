@@ -505,57 +505,60 @@ def create_interface():
         set_all_x_units_field.config(state=NORMAL if state['set_all_checked'] else DISABLED)
     row_interface +=1
 
-    # Limits of the axes, right under the plot options: automatic, or typed by the user.
-    Label(content_frame, text = 'GRAPHIC AXES:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
+    # Limits of the axes, right under the plot options: automatic, or typed by the user. The x limits and the
+    # y limits are in two frames side by side, so the y ones (only for the standard plot) can be taken out
+    # without changing anything else in the window.
+    Label(content_frame, text = 'GRAPHIC AXES:').grid(column=0, row=row_interface,padx = 2, pady=(4, 1), stick='ne')
+    axes_limits = Frame(content_frame)
+    axes_limits.grid(column=1, row=row_interface, columnspan=20, pady=1, sticky='nw')
+    x_limits = Frame(axes_limits)
+    x_limits.pack(side=LEFT)
+    y_limits = Frame(axes_limits)
+    y_limits.pack(side=LEFT, padx=(40, 0))
+
     # Minimum of the x axis.
-    Label(content_frame, text="X min:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    Label(x_limits, text="X min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
     x_min_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(content_frame, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=2, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=3, row=row_interface, sticky="we")
+    Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=1, row=0, sticky="we")
+    Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
     x_min_user = DoubleVar(value=3)
-    x_min_user_field = Entry(content_frame, state=DISABLED, textvariable=x_min_user, width=5)
-    x_min_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
-
-    # Minimum of the y axis, beside the minimum of the x axis: the x limits on the left, the y ones on the right.
-    Label(content_frame, text="Y min:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
-
-    y_min_aut = StringVar(value='y')
-    # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(content_frame, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=6, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=7, row=row_interface, sticky="we")
-    # user input field
-    y_min_user = DoubleVar(value=-0.2)
-    y_min_user_field = Entry(content_frame, state=DISABLED, textvariable=y_min_user, width=5)
-    y_min_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
-
-    row_interface +=1
+    x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
+    x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
 
     # Maximum of the x axis, under its minimum.
-    Label(content_frame, text="X max:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
     x_max_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(content_frame, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=2, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=3, row=row_interface, sticky="we")
+    Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=1, row=1, sticky="we")
+    Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
     x_max_user = DoubleVar(value=160)
-    x_max_user_field = Entry(content_frame, state=DISABLED, textvariable=x_max_user, width=5)
-    x_max_user_field.grid(column=4, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
+    x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
 
-    # Maximum of the y axis.
-    Label(content_frame, text="Y max:").grid(column=5, row=row_interface, padx=(5, 2), pady=1, stick='e')
+    # Minimum of the y axis.
+    Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    y_min_aut = StringVar(value='y')
+    # "Automatic" or "Custom" (typed) minimum.
+    Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=1, row=0, sticky="we")
+    Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=2, row=0, sticky="we")
+    # user input field
+    y_min_user = DoubleVar(value=-0.2)
+    y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
+    y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+
+    # Maximum of the y axis, under its minimum.
+    Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
     y_max_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(content_frame, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=6, row=row_interface, sticky="we")
-    Radiobutton(content_frame, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=7, row=row_interface, sticky="we")
+    Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=1, row=1, sticky="we")
+    Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
     y_max_user = DoubleVar(value=305)
-    y_max_user_field = Entry(content_frame, state=DISABLED, textvariable=y_max_user, width=5)
-    y_max_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
-    # The y limits (columns 5 to 8 of these two rows) are only for the standard plot.
-    y_limit_widgets = [widget for row in (row_interface - 1, row_interface) for column in range(5, 9)
-                       for widget in content_frame.grid_slaves(row=row, column=column)]
+    y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
+    y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
     row_interface +=1
 
     # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
@@ -570,31 +573,20 @@ def create_interface():
     Entry(axes_distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
     row_interface +=1
 
-    # The y limits share their columns with the rows from FORMAT down: in the custom mode they are covered,
-    # not taken out, so the columns keep their widths and nothing in those rows moves sideways. A cover is
-    # an empty frame, with the color of the window, that lies over its option.
-    y_limit_covers = [Frame(content_frame) for _ in y_limit_widgets]
-
     def apply_plot_mode():
-        """In the custom mode, hide the options that only the standard plot uses; show them again, as they
-        were, in the standard mode. The rows of the plot options are taken out, so the rows under them go up
-        together, as one block."""
-        standard = plot_mode.get() == 'standard'
-        if standard:
+        """In the custom mode, take out the options that only the standard plot uses; put them back, as they
+        were, in the standard mode. The rows under them go up together, as one block."""
+        if plot_mode.get() == 'standard':
             wavelength_row.pack(anchor='w', after=size_row)
             curves_row.pack(anchor='w', after=wavelength_row)
             plot_options.grid()
+            y_limits.pack(side=LEFT, padx=(40, 0))
         else:
             wavelength_row.pack_forget()
             curves_row.pack_forget()
             # The whole frame: a frame whose rows are all taken out keeps its last size.
             plot_options.grid_remove()
-        for cover, widget in zip(y_limit_covers, y_limit_widgets):
-            if standard:
-                cover.place_forget()
-            else:
-                cover.place(in_=widget, x=0, y=0, relwidth=1, relheight=1)
-                cover.lift()
+            y_limits.pack_forget()
 
     
     row_interface +=1
