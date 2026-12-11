@@ -22,6 +22,27 @@ def test_first_box_default_follows_280_220_254_then_lowest():
     assert first_default_wavelength([]) == chroma_plot_gui.NO_WAVELENGTH
 
 
+def test_font_choices_lists_each_font_once_in_alphabetical_order():
+    # Upper or lower case does not change the order: "calibri" comes between "Arial" and "Times".
+    assert chroma_plot_gui.font_choices(["Times New Roman", "Arial", "calibri", "Arial"]) == [
+        "Arial", "calibri", "Times New Roman"]
+
+
+def test_installed_fonts_are_the_fonts_that_matplotlib_finds():
+    # DejaVu Sans comes with matplotlib, so it is on every computer.
+    fonts = chroma_plot_gui.installed_fonts()
+    assert "DejaVu Sans" in fonts
+    assert fonts == chroma_plot_gui.font_choices(fonts)
+
+
+def test_default_font_is_arial_when_it_is_installed_else_the_first_font():
+    default_font = chroma_plot_gui.default_font
+    assert default_font(["Arial", "Calibri"]) == "Arial"
+    assert default_font(["Calibri", "Verdana"]) == "Calibri"
+    # No font found: Arial, the default of the plot settings.
+    assert default_font([]) == "Arial"
+
+
 def test_selected_wavelengths_ignores_the_empty_option_and_repeats():
     # "—" (no wavelength) in the second box means only the first one is plotted;
     # the same wavelength in both boxes is plotted once.

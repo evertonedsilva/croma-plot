@@ -5,6 +5,8 @@ from tkinter import messagebox
 from tkinter import scrolledtext
 from tkinter import ttk
 
+from matplotlib import font_manager
+
 from plotting import read_files, settings_problem
 from reader import scan_folder, NO_UNIT
 from config import PlotConfig
@@ -25,6 +27,27 @@ PLOT_OPTIONS_COLUMN_WIDTHS = {2: 110, 3: 111, 4: 127, 5: 125, 6: 131, 7: 105, 8:
 # Minimum width (pixels) of a column of the main window: the Height field of PLOT OPTIONS was what gave
 # column 5 its width, and with it moved to its own frame the column keeps the width the rows below had.
 CONTENT_COLUMN_WIDTHS = {5: 80}
+# Font of the title and of the graphic when the window opens: the one of the plot settings (Arial).
+DEFAULT_FONT = PlotConfig().font
+# Width (in characters) of the boxes to choose the font of the title and of the graphic.
+FONT_BOX_WIDTH = 25
+
+
+def font_choices(names):
+    """Font names for the font boxes: each one once, in alphabetical order (upper or lower case does not matter)."""
+    return sorted(set(names), key=str.lower)
+
+
+def installed_fonts():
+    """The fonts that matplotlib finds on the computer, as font_choices gives them: the plot can use them all."""
+    return font_choices(font.name for font in font_manager.fontManager.ttflist)
+
+
+def default_font(fonts):
+    """Font chosen when the window opens: DEFAULT_FONT if it is in fonts (or there is none), else the first one."""
+    if DEFAULT_FONT in fonts or not fonts:
+        return DEFAULT_FONT
+    return fonts[0]
 
 
 def first_default_wavelength(wavelengths):
@@ -150,14 +173,6 @@ def select_directory(path_var):
 
 def toggle_entries_n(option, entry_list):
     if option == "n":
-        for entry in entry_list:
-            entry.config(state=NORMAL)
-    else:
-        for entry in entry_list:
-            entry.config(state=DISABLED)
-
-def toggle_entries_y(option, entry_list):
-    if option == "y":
         for entry in entry_list:
             entry.config(state=NORMAL)
     else:
@@ -445,20 +460,14 @@ def create_interface():
     Label(content_frame, text = 'FORMAT:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
     # The title options are in one frame, so the row does not depend on the columns of the other rows.
     Label(content_frame, text="Title Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
-    # title_font is "Arial", "Times New Roman" or "y" (the font typed in the field, title_font_user).
-    title_font = StringVar(value='Arial')
-    title_font_user = StringVar(value='')
     title_row = Frame(content_frame)
     title_row.grid(column=2, row=row_interface, pady=1, sticky='w', columnspan=20)
-    # button to choose Arial
-    Radiobutton(title_row, text="Arial", variable=title_font, value="Arial", command=lambda: toggle_entries_n("Arial", [title_font_user_field])).pack(side=LEFT)
-    # button to choose Times
-    Radiobutton(title_row, text="Times New Roman", variable=title_font, value="Times New Roman", command=lambda: toggle_entries_n("Times New Roman", [title_font_user_field])).pack(side=LEFT)
-    # button to choose another font typed by the user
-    Radiobutton(title_row, text="Other", variable=title_font, value="y", command=lambda: toggle_entries_y("y", [title_font_user_field])).pack(side=LEFT)
-    # user input field
-    title_font_user_field = Entry(title_row, state=DISABLED, textvariable=title_font_user, width=20)
-    title_font_user_field.pack(side=LEFT, padx=(0, 10))
+    # The fonts that the plot can use, for the boxes of the title and of the graphic.
+    fonts = installed_fonts()
+    # Box to choose the font of the title.
+    title_font_box = ttk.Combobox(title_row, values=fonts, state='readonly', width=FONT_BOX_WIDTH)
+    title_font_box.set(default_font(fonts))
+    title_font_box.pack(side=LEFT, padx=(5, 10))
 
     # Title size field
     Label(title_row, text="Title Font Size:", width=14, anchor='e').pack(side=LEFT, padx=(5, 2))
@@ -482,20 +491,12 @@ def create_interface():
     Label(content_frame, text = 'GRAPHIC FORMAT:').grid(column=0, row=row_interface, padx=2, pady=1, stick='e')
     Label(content_frame, text="Graphic Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
 
-    # graphic_font is "Arial", "Times New Roman" or "y" (the font typed in the field, graphic_font_user).
-    graphic_font = StringVar(value='Arial')
-    graphic_font_user = StringVar(value='')
     graphic_row = Frame(content_frame)
     graphic_row.grid(column=2, row=row_interface, pady=1, sticky='w', columnspan=20)
-    # button to choose Arial
-    Radiobutton(graphic_row, text="Arial", variable=graphic_font, value="Arial", command=lambda: toggle_entries_y("Arial", [graphic_font_user_field])).pack(side=LEFT)
-    # button to choose Times
-    Radiobutton(graphic_row, text="Times New Roman", variable=graphic_font, value="Times New Roman", command=lambda: toggle_entries_y("Times New Roman", [graphic_font_user_field])).pack(side=LEFT)
-    # button to choose another font typed by the user
-    Radiobutton(graphic_row, text="Other", variable=graphic_font, value="y", command=lambda: toggle_entries_y("y", [graphic_font_user_field])).pack(side=LEFT)
-    # user input field
-    graphic_font_user_field = Entry(graphic_row, state=DISABLED, textvariable=graphic_font_user, width=20)
-    graphic_font_user_field.pack(side=LEFT, padx=(0, 10))
+    # Box to choose the font of the texts of the plot.
+    graphic_font_box = ttk.Combobox(graphic_row, values=fonts, state='readonly', width=FONT_BOX_WIDTH)
+    graphic_font_box.set(default_font(fonts))
+    graphic_font_box.pack(side=LEFT, padx=(5, 10))
 
     # Size of the names of the axes (X and Y).
     Label(graphic_row, text="Label XY Size:", width=14, anchor='e').pack(side=LEFT, padx=(5, 2))
@@ -725,10 +726,7 @@ def create_interface():
 
 
         # Title settings.
-        if title_font.get()=='y':
-            parameters['title_font']=title_font_user_field.get()
-        else:
-            parameters['title_font']=title_font.get()
+        parameters['title_font']=title_font_box.get()
 
         parameters['title_size']=size_title.get()
 
@@ -747,10 +745,7 @@ def create_interface():
         # Settings of the texts of the plot.
         parameters['font_size']=graphic_font_size.get()
 
-        if graphic_font.get()=='y':
-            parameters['font']=graphic_font_user_field.get()
-        else:
-            parameters['font']=graphic_font.get()
+        parameters['font']=graphic_font_box.get()
 
         if graphic_bold.get():
             parameters['font_weight']='bold'
