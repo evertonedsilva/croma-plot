@@ -302,6 +302,19 @@ def create_interface():
     first_rows = Frame(content_frame)
     first_rows.grid(column=1, row=row_interface, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
 
+    # Plot mode, in the first row: the standard chromatography plot, or the y axes chosen by the user. In
+    # the custom mode the options that only the standard plot uses disappear (apply_plot_mode, below).
+    # Not sent to the plot yet.
+    mode_row = Frame(first_rows)
+    # A fixed distance from the left (about the middle of the rows below), so the buttons do not move when
+    # the rows of the standard plot disappear; and a blank line after them.
+    mode_row.pack(anchor='w', padx=(220, 0), pady=(0, 4))
+    plot_mode = StringVar(value='standard')
+    Radiobutton(mode_row, text="STANDARD", variable=plot_mode, value='standard',
+                command=lambda: apply_plot_mode()).pack(side=LEFT)
+    Radiobutton(mode_row, text="CUSTOM", variable=plot_mode, value='custom',
+                command=lambda: apply_plot_mode()).pack(side=LEFT, padx=(10, 0))
+
     # Figure size.
     size_row = Frame(first_rows)
     size_row.pack(anchor='w')
@@ -540,6 +553,9 @@ def create_interface():
     y_max_user = DoubleVar(value=305)
     y_max_user_field = Entry(content_frame, state=DISABLED, textvariable=y_max_user, width=5)
     y_max_user_field.grid(column=8, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    # The y limits (columns 5 to 8 of these two rows) are only for the standard plot.
+    y_limit_widgets = [widget for row in (row_interface - 1, row_interface) for column in range(5, 9)
+                       for widget in content_frame.grid_slaves(row=row, column=column)]
     row_interface +=1
 
     # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
@@ -553,6 +569,32 @@ def create_interface():
     second_y_axes_dist = DoubleVar(value=50)
     Entry(axes_distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
     row_interface +=1
+
+    # The y limits share their columns with the rows from FORMAT down: in the custom mode they are covered,
+    # not taken out, so the columns keep their widths and nothing in those rows moves sideways. A cover is
+    # an empty frame, with the color of the window, that lies over its option.
+    y_limit_covers = [Frame(content_frame) for _ in y_limit_widgets]
+
+    def apply_plot_mode():
+        """In the custom mode, hide the options that only the standard plot uses; show them again, as they
+        were, in the standard mode. The rows of the plot options are taken out, so the rows under them go up
+        together, as one block."""
+        standard = plot_mode.get() == 'standard'
+        if standard:
+            wavelength_row.pack(anchor='w', after=size_row)
+            curves_row.pack(anchor='w', after=wavelength_row)
+            plot_options.grid()
+        else:
+            wavelength_row.pack_forget()
+            curves_row.pack_forget()
+            # The whole frame: a frame whose rows are all taken out keeps its last size.
+            plot_options.grid_remove()
+        for cover, widget in zip(y_limit_covers, y_limit_widgets):
+            if standard:
+                cover.place_forget()
+            else:
+                cover.place(in_=widget, x=0, y=0, relwidth=1, relheight=1)
+                cover.lift()
 
     
     row_interface +=1
