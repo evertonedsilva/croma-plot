@@ -11,9 +11,11 @@ from plotting import read_files, settings_problem
 from reader import scan_folder, NO_UNIT
 from config import PlotConfig
 
-# What the wavelength button shows when no wavelength is marked.
+# Default wavelength when the folder has none.
 NO_WAVELENGTH = '—'
-# Text after the marked wavelengths, on the button that opens the list of wavelengths.
+# What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
+NO_CHOICE = '—'
+# Text after the marked items, on the button that opens a list.
 SELECT_MORE_TEXT = 'Select more ▼'
 # What the "Detected X Unit(s)" box and the field of "Set All X Units To" show when there is no unit.
 NO_X_UNIT = '—'
@@ -115,19 +117,20 @@ def default_wavelengths(wavelengths):
     return [first_default_wavelength(wavelengths)] if wavelengths else []
 
 
-def toggle_wavelength(chosen, wavelength):
-    """A copy of chosen with the wavelength unmarked if it was marked, else marked at the end.
+def toggle_choice(chosen, item):
+    """A copy of chosen with the item unmarked if it was marked, else marked at the end.
 
-    The order of the clicks is the order of the curves in the plot.
+    Used by the lists of the window (the wavelengths, the curves of a y axis). The order of the clicks
+    is the order of the curves in the plot.
     """
-    if wavelength in chosen:
-        return [marked for marked in chosen if marked != wavelength]
-    return chosen + [wavelength]
+    if item in chosen:
+        return [marked for marked in chosen if marked != item]
+    return chosen + [item]
 
 
-def wavelength_button_text(chosen):
-    """Text of the wavelength button, e.g. "280, 254   Select more ▼"; "—" when none is marked."""
-    return f"{', '.join(chosen) or NO_WAVELENGTH}   {SELECT_MORE_TEXT}"
+def choice_button_text(chosen):
+    """Text of the button of a list, e.g. "280, 254   Select more ▼"; "—" when nothing is marked."""
+    return f"{', '.join(chosen) or NO_CHOICE}   {SELECT_MORE_TEXT}"
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -347,7 +350,7 @@ def create_interface():
     Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(45, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
-    wavelength_button = Menubutton(wavelength_row, text=wavelength_button_text(chosen_wavelengths), relief=RAISED)
+    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
@@ -357,8 +360,8 @@ def create_interface():
 
     def mark_wavelength(wavelength):
         # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button.
-        chosen_wavelengths[:] = toggle_wavelength(chosen_wavelengths, wavelength)
-        wavelength_button.config(text=wavelength_button_text(chosen_wavelengths))
+        chosen_wavelengths[:] = toggle_choice(chosen_wavelengths, wavelength)
+        wavelength_button.config(text=choice_button_text(chosen_wavelengths))
 
     def fill_wavelength_list(wavelengths):
         """Put the wavelengths of the folder in the list, with only the default one marked."""
@@ -369,7 +372,7 @@ def create_interface():
             wavelength_marks[wavelength] = BooleanVar(value=wavelength in chosen_wavelengths)
             wavelength_menu.add_checkbutton(label=wavelength, variable=wavelength_marks[wavelength],
                                             command=lambda wavelength=wavelength: mark_wavelength(wavelength))
-        wavelength_button.config(text=wavelength_button_text(chosen_wavelengths))
+        wavelength_button.config(text=choice_button_text(chosen_wavelengths))
 
     def update_wavelength_list():
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""

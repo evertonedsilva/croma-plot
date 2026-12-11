@@ -51,21 +51,23 @@ def test_default_wavelengths_marks_only_the_preferred_wavelength():
     assert default_wavelengths([]) == []
 
 
-def test_toggle_wavelength_marks_at_the_end_and_unmarks():
+def test_toggle_choice_marks_at_the_end_and_unmarks():
     # The order of the clicks is the order of the curves in the plot.
-    toggle_wavelength = chroma_plot_gui.toggle_wavelength
+    toggle_choice = chroma_plot_gui.toggle_choice
     chosen = ['280']
-    assert toggle_wavelength(chosen, '254') == ['280', '254']
-    assert toggle_wavelength(['280', '254'], '280') == ['254']
-    assert toggle_wavelength(['280'], '280') == []
+    assert toggle_choice(chosen, '254') == ['280', '254']
+    assert toggle_choice(['280', '254'], '280') == ['254']
+    assert toggle_choice(['280'], '280') == []
     assert chosen == ['280']  # the list given is not changed
+    # Any item, e.g. the curves of a y axis.
+    assert toggle_choice([], "pH (num)") == ["pH (num)"]
 
 
-def test_wavelength_button_text_shows_the_chosen_wavelengths_and_select_more():
-    wavelength_button_text = chroma_plot_gui.wavelength_button_text
-    assert wavelength_button_text(['280', '254']) == "280, 254   Select more ▼"
+def test_choice_button_text_shows_the_chosen_items_and_select_more():
+    choice_button_text = chroma_plot_gui.choice_button_text
+    assert choice_button_text(['280', '254']) == "280, 254   Select more ▼"
     # None chosen: the empty option "—".
-    assert wavelength_button_text([]) == "—   Select more ▼"
+    assert choice_button_text([]) == "—   Select more ▼"
 
 
 def window_choices(**changes):
