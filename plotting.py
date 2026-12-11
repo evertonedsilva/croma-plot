@@ -1,12 +1,11 @@
 
 import matplotlib.pyplot as plt
-from matplotlib.patches import Patch
 import pandas as pd
 import numpy as np
 import re
 import os
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, replace_x_unit,
                     convert_x_unit, find_curves, NO_UNIT)
@@ -492,14 +491,16 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
             # Bars with names, like the fractions, on an axis from 0 to 1: the names have no y value.
             # plot_curves with no curve only sets the label, ticks and limits of the axis.
             plot_curves(cfg, data_raw, [], [], axis_label, x_axis, FRACTION_AXIS, axes)
+            # The options of the selected fractions are only for the fractions: all the bars and all the
+            # names, with the categorical sizes (the names go above these bars).
+            cat_cfg = replace(cfg, only_selected_frac_bars=0, emphasize_selected_frac_bars=0,
+                              fraction_names_auto='y', selected_bar_height=cfg.cat_bar_height)
             for name, volume, column, _ in found:
                 # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.
-                bars = plot_fractions(cfg, data_raw, volume, column, name, x_axis, FRACTION_AXIS, axes,
+                bars = plot_fractions(cat_cfg, data_raw, volume, column, name, x_axis, FRACTION_AXIS, axes,
                                       hidden_names=())
-                # Always in the legend: with only the selected bars drawn, plot_fractions gives no bars for it,
-                # so a patch with the color of those bars stands for them.
-                legend_items.append(bars if bars is not None
-                                    else Patch(color='b', alpha=cfg.selected_bar_opacity, label=name))
+                if bars is not None:
+                    legend_items.append(bars)
             continue
         curves = [(name, volume, column) for name, volume, column, _ in found]
         y_axis = manual_y_limits(curves_axis(data_raw, curves, x_axis), *axis_limits)

@@ -1039,6 +1039,22 @@ def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_pa
     assert y2.get_ylabel() == "Run:10_Fraction (Fraction)"
 
 
+def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(tmp_path, monkeypatch):
+    # "Show Only Bars Selected", "Show Fraction Names: Selected" and "Emphasize" are only for the fractions:
+    # the categorical axis shows all its bars and all its names.
+    path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat",
+                        only_selected_frac_bars=1, fraction_names_auto='n', selected_fractions='2',
+                        emphasize_selected_frac_bars=1)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y2 = figure.axes[1]
+    assert len(y2.texts) == 10  # the 10 names of the file
+    assert len(y2.patches) == 10  # one bar for each
+
+
 def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
     # Even with "Show Only Bars Selected" on (the default), which keeps the fractions of the standard plot
     # out of the legend.
