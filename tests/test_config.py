@@ -33,6 +33,8 @@ def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
     # The curves chosen for each y axis (column names) start empty: nothing changes until they are used.
     # An empty unit means the unit that the program found ("Accept Suggested Units").
     cfg = PlotConfig()
+    # The custom y axes start off: the plot is the one of today.
+    assert cfg.custom_y_axes == 0
     assert (cfg.y1_curves, cfg.y2_curves, cfg.y3_curves) == ((), (), ())
     assert (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit) == ("", "", "")
     assert PlotConfig(y2_curves=("pH (pH)",), y2_unit="pH").y2_curves == ("pH (pH)",)

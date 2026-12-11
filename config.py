@@ -31,8 +31,10 @@ class PlotConfig:
     plot_frac_names: int = 1
     second_y_axis_distance: float = 50
 
+    # Custom y axes: 1 = plot only the curves chosen for each y axis below; 0 = the plot of the options above.
+    custom_y_axes: int = 0
     # Curves chosen by the user for each y axis (column names, e.g. "pH (pH)"), and the unit of the axis:
-    # "" = the unit that the program found ("Accept Suggested Units"). Not used by the plot yet.
+    # "" = the unit that the program found ("Accept Suggested Units"). Used only with custom_y_axes.
     y1_curves: tuple = ()
     y2_curves: tuple = ()
     y3_curves: tuple = ()

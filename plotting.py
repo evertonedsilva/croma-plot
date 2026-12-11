@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass
 from functools import partial
 from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, replace_x_unit,
-                    convert_x_unit, NO_UNIT)
+                    convert_x_unit, find_curves, NO_UNIT)
 
 # Texts shown in the plot, by language.
 LABELS = {
@@ -36,6 +36,7 @@ LABELS = {
 
 # Colors of the absorbance curves, in order; they repeat if there are more curves.
 # Blue, brown and yellow are left out: fractions, conductivity and gradient use them.
+# The curves of the custom y axes use them too.
 ABS_COLORS = ['r', 'g', 'tab:purple', 'tab:orange', 'm', 'c', 'tab:olive']
 
 # Possible distances between the tick marks of an axis.
@@ -422,6 +423,88 @@ def not_found_message(columns, curve, wavelength, label, missing_message, elutio
     return f"{label} is in {curve_unit}, not {elution_unit}"
 
 
+def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
+    """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
+
+    A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a warning.
+    The typed y limits apply only to Y1. Returns the lines, for the legend. Raises ValueError when none
+    of the chosen curves is in the file.
+    """
+    columns = list(data_raw.columns)
+    # For each axis, the chosen curves found in the file: (name, x column, y column, unit) each.
+    axes_curves = []
+    for chosen in (cfg.y1_curves, cfg.y2_curves, cfg.y3_curves):
+        found = []
+        for column in chosen:
+            # A curve is a value column (2nd, 4th...): its x column is the one right before it.
+            if column not in columns or columns.index(column) % 2 == 0:
+                warn(f"{column} missing")
+                continue
+            volume = columns[columns.index(column) - 1]
+            if not volume.endswith(f'({elution_unit})'):
+                warn(f"{column} is in {find_elution_unit([volume])}, not {elution_unit}")
+                continue
+            name, unit = find_curves([volume, column])[0]
+            found.append((name, volume, column, unit))
+        axes_curves.append(found)
+    all_curves = [curve for found in axes_curves for curve in found]
+    if not all_curves:
+        raise ValueError(f"none of the chosen curves in {file_name}")
+
+    # x axis: the whole run of the chosen curves, unless the user set the limits.
+    volumes = [volume for _, volume, _, _ in all_curves]
+    xmax = data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
+    xmin = data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
+    x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
+
+    plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
+    main_axes = plt.gca()
+    main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
+
+    legend_items = []
+    for position, (found, typed_unit) in enumerate(zip(axes_curves, (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)),
+                                                   start=1):
+        if not found:
+            continue
+        axes = main_axes if position == 1 else main_axes.twinx()
+        # Y3 goes further right, so it doesn't overlap Y2.
+        if position == 3:
+            axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
+        curves = [(name, volume, column) for name, volume, column, _ in found]
+        y_axis = curves_axis(data_raw, curves, x_axis)
+        if position == 1:
+            y_axis = manual_y_limits(cfg, y_axis)
+        # Label: the names of the curves and the unit typed by the user, or else their units.
+        units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found))
+        axis_label = f"{' / '.join(name for name, _, _, _ in found)} ({units})"
+        # The colors go on through the axes, so no two curves have the same color.
+        colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] for i in range(len(found))]
+        legend_items += plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes)
+    return legend_items
+
+
+def save_plot(cfg, legend_items, file_name, destination_dir):
+    """Put the legend and the title on the current figure, save it (PDF and/or PNG) and close it."""
+    plt.legend(handles=legend_items,
+               prop={"size": cfg.legend_font_size, 'family': cfg.font, 'weight': cfg.font_weight},
+               frameon=False, ncol=cfg.legend_columns, loc='upper left')
+
+    title_font = {'family': cfg.title_font, 'size': cfg.title_size,
+                    'weight': cfg.title_weight, 'fontstyle': cfg.title_style}
+    plt.title(file_name, fontdict=title_font, pad=cfg.title_distance, loc='center')
+    plt.tight_layout()
+
+    if cfg.plot_pdf:
+        file_path = os.path.join(destination_dir, f'{file_name}.pdf')
+        plt.savefig(file_path, format='pdf', bbox_inches='tight', dpi=cfg.plot_resolution)
+
+    if cfg.plot_png:
+        file_path = os.path.join(destination_dir, f'{file_name}.png')
+        plt.savefig(file_path, format='png', bbox_inches='tight', dpi=cfg.plot_resolution)
+
+    plt.close()
+
+
 def akta_plotting(cfg, file_path, destination_dir):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
@@ -447,6 +530,13 @@ def akta_plotting(cfg, file_path, destination_dir):
     # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),
     # or NO_UNIT if none was chosen. The curves in another unit are not found below, so they are skipped.
     elution_unit = (cfg.convert_to_unit if converting else cfg.x_unit) or NO_UNIT
+
+    # Custom y axes: only the curves chosen for Y1, Y2 and Y3; the curve options below are not used.
+    if cfg.custom_y_axes:
+        labels = LABELS.get(cfg.lang, LABELS['en'])
+        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name)
+        save_plot(cfg, legend_items, file_name, destination_dir)
+        return file_warnings
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []
@@ -533,24 +623,7 @@ def akta_plotting(cfg, file_path, destination_dir):
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
         legend_items += draw(cfg, file, labels, curve, axes, automatic_axis(file, curve))
 
-    plt.legend(handles=legend_items,
-               prop={"size": cfg.legend_font_size, 'family': cfg.font, 'weight': cfg.font_weight},
-               frameon=False, ncol=cfg.legend_columns, loc='upper left')
-
-    title_font = {'family': cfg.title_font, 'size': cfg.title_size,
-                    'weight': cfg.title_weight, 'fontstyle': cfg.title_style}
-    plt.title(file_name, fontdict=title_font, pad=cfg.title_distance, loc='center')
-    plt.tight_layout()
-
-    if cfg.plot_pdf:
-        file_path = os.path.join(destination_dir, f'{file_name}.pdf')
-        plt.savefig(file_path, format='pdf', bbox_inches='tight', dpi=cfg.plot_resolution)
-
-    if cfg.plot_png:
-        file_path = os.path.join(destination_dir, f'{file_name}.png')
-        plt.savefig(file_path, format='png', bbox_inches='tight', dpi=cfg.plot_resolution)
-
-    plt.close()
+    save_plot(cfg, legend_items, file_name, destination_dir)
     return file_warnings
 
 

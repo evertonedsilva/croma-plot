@@ -880,3 +880,109 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
 
     assert len(figure.axes) == 1
     assert akta_plotting(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
+
+
+# Custom y axes: the curves chosen for Y1, Y2 and Y3 (column names), each one on its axis.
+UV = "Run:10_UV1_280nm (mAU)"
+COND = "Run:10_Cond (mS/cm)"
+CONC = "Run:10_Conc (%)"
+
+
+def custom_file(folder):
+    """File with 280 nm, conductivity and gradient, all in ml."""
+    return write_asc(folder, "custom.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%")])
+
+
+def custom_config(**changes):
+    """Custom y axes on, in ml, PNG only; changes replace some fields."""
+    return PlotConfig(**{"x_unit": "ml", "plot_pdf": 0, "custom_y_axes": 1, **changes})
+
+
+def test_custom_y_axes_plot_only_the_chosen_curves_each_one_on_its_axis(tmp_path, monkeypatch):
+    # The absorbance is in the file but not chosen: it is not plotted.
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(COND,), y2_curves=(CONC,)),
+                                  custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert [axes.get_ylabel() for axes in figure.axes] == ["Run:10_Cond (mS/cm)", "Run:10_Conc (%)"]
+    assert [len(axes.get_lines()) for axes in figure.axes] == [1, 1]
+
+
+def test_custom_y_axes_put_several_curves_on_one_axis_with_their_names_and_units(tmp_path, monkeypatch):
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(UV, COND)), custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Run:10_UV1_280nm", "Run:10_Cond"]
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm / Run:10_Cond (mAU/mS/cm)"
+
+
+def test_custom_y_axes_use_the_unit_typed_by_the_user(tmp_path, monkeypatch):
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(UV,), y1_unit="AU"),
+                                  custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm (AU)"
+
+
+def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
+    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y3_curves=(CONC,), second_y_axis_distance=40)
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes) == 3
+    assert figure.axes[2].spines['right'].get_position() == ('outward', 40)
+
+
+def test_custom_y_axes_apply_the_typed_limits_only_to_y1(tmp_path, monkeypatch):
+    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylim() == (-5, 50)
+    assert figure.axes[1].get_ylim() != (-5, 50)
+
+
+def test_custom_y_axes_warn_about_a_chosen_curve_missing_and_plot_the_others(tmp_path):
+    assert akta_plotting(custom_config(y1_curves=(UV, "pH (pH)")), custom_file(tmp_path), tmp_path) == [
+        "pH (pH) missing"]
+    assert (tmp_path / "custom.png").exists()
+
+
+def test_custom_y_axes_warn_about_a_chosen_curve_in_another_unit(tmp_path):
+    path = write_asc(tmp_path, "mixed.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "min", "mS/cm")])
+    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,))
+    assert akta_plotting(cfg, path, tmp_path) == ["Run:10_Cond (mS/cm) is in min, not ml"]
+
+
+def test_custom_y_axes_with_none_of_the_chosen_curves_in_the_file_is_not_plotted(tmp_path):
+    with pytest.raises(ValueError, match="none of the chosen curves"):
+        akta_plotting(custom_config(y1_curves=("pH (pH)",)), custom_file(tmp_path), tmp_path)
+    assert not (tmp_path / "custom.png").exists()
+
+
+def test_custom_y_axes_plot_curves_that_the_program_does_not_know(tmp_path, monkeypatch):
+    # Any curve of the file can be chosen, not only UV, Cond, Conc or Frac: here pH and pressure.
+    # The file is written as an export: a line with the curve names and a line with the units.
+    lines = [
+        "UV 1_280\t\tpH\t\tPreC pressure\t",
+        "ml\tmAU\tml\tpH\tml\tMPa",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t7,{i}\t{i},0\t0,3{i}" for i in range(10)]
+    path = tmp_path / "ph_and_pressure.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    # The reader names the pH column "pH (num)": its unit is the same as its name (see new_column_names).
+    cfg = custom_config(y1_curves=("pH (num)",), y2_curves=("PreC pressure (MPa)",))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert [axes.get_ylabel() for axes in figure.axes] == ["pH (num)", "PreC pressure (MPa)"]
+    assert [len(axes.get_lines()) for axes in figure.axes] == [1, 1]
+
+
+def test_standard_plot_ignores_the_y_axes_lists(tmp_path, monkeypatch):
+    # custom_y_axes off (the default): the plot of today, whatever the lists have.
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_frac=0, y1_curves=(CONC,))
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "Absorbance 280nm (mAU)"
