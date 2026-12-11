@@ -355,6 +355,34 @@ def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axi
     return line
 
 
+def curves_axis(data_raw, curves, x_axis):
+    """Automatic y axis of the curves chosen for one axis, each one (name, x column, y column).
+
+    It covers all their values inside the x range, with 10 % of the range above (room for the legend)
+    and 1 % of the axis below; a flat curve takes 1 as its range.
+    """
+    low, high = absorbance_range(data_raw, curves, x_axis.min, x_axis.max)
+    ymax = high + ((high - low) or 1) * 0.1
+    ymin = low - (ymax - low) * 0.01
+    return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
+
+
+def plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes):
+    """Draw the curves chosen for one y axis on axes, each one (name, x column, y column) with its color
+    in colors, and set the label, limits and ticks of the axis. Returns the lines, for the legend."""
+    lines = []
+    for (name, volume, column), color in zip(curves, colors):
+        data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
+        line, = axes.plot(data[volume], data[column], color=color, linestyle='-', linewidth=cfg.line_width,
+                          label=name)
+        lines.append(line)
+    axes.set_ylabel(axis_label, **axis_label_style(cfg))
+    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
+    axes.set_xlim([x_axis.min, x_axis.max])
+    axes.set_ylim([y_axis.min, y_axis.max])
+    return lines
+
+
 def set_fractions_axis(cfg, labels, x_axis, y_axis, axes):
     """Label, limits and ticks of a plot with only fractions; the bars come from plot_fractions."""
     axes.set_ylabel(f"{labels['frac']} (num)", **axis_label_style(cfg))

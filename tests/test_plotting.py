@@ -10,7 +10,7 @@ from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, 
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, absorbance_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
-                      axis_order, settings_problem)
+                      axis_order, settings_problem, curves_axis, plot_curves)
 from config import PlotConfig
 
 
@@ -805,6 +805,43 @@ def test_plot_absorbance_draws_on_the_given_axes():
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
     assert given.get_ylabel() == "Absorbance 280nm (mAU)"
+
+
+def test_curves_axis_fits_every_curve_of_the_axis_inside_the_x_range():
+    # Two curves on one axis: the axis covers both. The point at x = 9 is outside the x range and does not count.
+    data = pd.DataFrame({"pH (ml)": [0, 1, 9], "pH (pH)": [5.0, 7.0, 99.0],
+                         "Temp (ml)": [0, 1, 9], "Temp (C)": [2.0, 20.0, 99.0]})
+    curves = [("pH", "pH (ml)", "pH (pH)"), ("Temp", "Temp (ml)", "Temp (C)")]
+    axis = curves_axis(data, curves, Axis(0, 2, 1))
+    assert axis.min < 2.0 and 20.0 < axis.max < 99.0
+
+
+def test_curves_axis_has_10_percent_of_the_range_above_and_1_percent_of_the_axis_below():
+    data = pd.DataFrame({"pH (ml)": [0, 1, 2], "pH (pH)": [0.0, 50.0, 100.0]})
+    axis = curves_axis(data, [("pH", "pH (ml)", "pH (pH)")], Axis(0, 2, 1))
+    assert axis.max == pytest.approx(110)
+    assert axis.min == pytest.approx(-1.1)
+
+
+def test_curves_axis_of_a_flat_curve_still_has_a_range():
+    data = pd.DataFrame({"P (ml)": [0, 1, 2], "P (MPa)": [0.3, 0.3, 0.3]})
+    axis = curves_axis(data, [("P", "P (ml)", "P (MPa)")], Axis(0, 2, 1))
+    assert axis.min < 0.3 < axis.max
+
+
+def test_plot_curves_draws_every_curve_on_the_given_axes_with_its_name_and_color():
+    data = pd.DataFrame({"pH (ml)": [0, 1, 2], "pH (pH)": [5.0, 6.0, 7.0],
+                         "Temp (ml)": [0, 1, 2], "Temp (C)": [20.0, 21.0, 22.0]})
+    curves = [("pH", "pH (ml)", "pH (pH)"), ("Temp", "Temp (ml)", "Temp (C)")]
+    figure, current, given = two_axes()
+    lines = plot_curves(PlotConfig(), data, curves, ["k", "tab:gray"], "pH / Temp (pH/C)",
+                        Axis(0, 2, 1), Axis(0, 25, 5), given)
+    plt.close(figure)
+    assert current.get_lines() == []
+    assert [line.get_label() for line in lines] == ["pH", "Temp"]
+    assert [line.get_color() for line in lines] == ["k", "tab:gray"]
+    assert given.get_ylabel() == "pH / Temp (pH/C)"
+    assert given.get_ylim() == (0, 25)
 
 
 def test_plot_gradient_draws_on_the_given_axes():
