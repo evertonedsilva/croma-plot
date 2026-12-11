@@ -2,9 +2,6 @@
 import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
-from mpl_toolkits.axes_grid1 import host_subplot
-import mpl_toolkits.axisartist as AA
-import pandas as pd
 import re
 import os
 import math
