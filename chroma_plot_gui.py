@@ -382,9 +382,9 @@ def create_interface():
     # Plot the bars of the fractions.
     plot_frac = IntVar(value=1)
     Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac).pack(side=LEFT, padx=(0, 60))
-    # Plot the names of the fractions.
-    plot_frac_names = IntVar(value=1)
-    Checkbutton(curves_row, text="Plot Fractions Names", variable=plot_frac_names).pack(side=LEFT)
+    # Plot the names of the categorical values (the fractions, or a categorical custom axis).
+    plot_cat_names = IntVar(value=1)
+    Checkbutton(curves_row, text="Plot Categorical Names", variable=plot_cat_names).pack(side=LEFT)
 
     # Row with the distance of the right axes and the choice of the fraction names to show.
     Label(plot_options, text="Second-Third Y Axes (Right) Distance:").grid(column=1, row=2, padx=(5, 2), pady=1, stick='e', columnspan=3)
@@ -639,21 +639,18 @@ def create_interface():
     Label(content_frame, text = 'FRAC BARS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='ne')
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
-    # First row: the bars of all fractions.
-    Label(frac_bars, text="General Frac Bar Size (Frac Volume %):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
-    percBar_width = DoubleVar(value=80)
-    percBar_width_field = Entry(frac_bars, textvariable=percBar_width, width=5)
-    percBar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    # First row: the bars of all the categorical values (all the fractions).
+    Label(frac_bars, text="Categorical Bar Width (% of Interval):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    cat_bar_width_percent = DoubleVar(value=80)
+    Entry(frac_bars, textvariable=cat_bar_width_percent, width=5).grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_bars, text="General Frac Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
-    percBar_height = DoubleVar(value=20)
-    percBar_height_field = Entry(frac_bars, textvariable=percBar_height, width=5)
-    percBar_height_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    Label(frac_bars, text="Categorical Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
+    cat_bar_height_percent = DoubleVar(value=20)
+    Entry(frac_bars, textvariable=cat_bar_height_percent, width=5).grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_bars, text="General Frac Bar opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
-    bar_all_inten = DoubleVar(value=50)
-    bar_all_inten_field = Entry(frac_bars, textvariable=bar_all_inten, width=5)
-    bar_all_inten_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+    Label(frac_bars, text="Categorical Bar Opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
+    cat_bar_opacity_percent = DoubleVar(value=50)
+    Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5).grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
     # Second row: the bars of the selected fractions.
     Label(frac_bars, text="Selected Frac Bar Size (Frac Volume %):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -680,31 +677,26 @@ def create_interface():
     Label(content_frame, text = 'FRAC LABELS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='ne')
     frac_labels = Frame(content_frame)
     frac_labels.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
-    # Largest size of the names of the fractions.
-    Label(frac_labels, text="Label Frac Size:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
-    fraction_label_size = DoubleVar(value=8)
-    fraction_label_size_field = Entry(frac_labels, textvariable=fraction_label_size, width=5)
-    fraction_label_size_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    # Largest size of the names of the categorical values (the fractions).
+    Label(frac_labels, text="Categorical Label Size:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    cat_label_size = DoubleVar(value=8)
+    Entry(frac_labels, textvariable=cat_label_size, width=5).grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_labels, text="Label Frac Size Relative to Bar Width (%):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
-    label_frac_perc = DoubleVar(value=100)
-    label_frac_perc_field = Entry(frac_labels, textvariable=label_frac_perc, width=5)
-    label_frac_perc_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    Label(frac_labels, text="Categorical Label Size Relative to Bar Width (%):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
+    cat_label_size_percent = DoubleVar(value=100)
+    Entry(frac_labels, textvariable=cat_label_size_percent, width=5).grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_labels, text="Label Bar Distance (% Bar Height):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
-    label_frac_bar_dist = DoubleVar(value=20)
-    label_frac_bar_dist_field = Entry(frac_labels, textvariable=label_frac_bar_dist, width=5)
-    label_frac_bar_dist_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+    Label(frac_labels, text="Categorical Label Distance (% Bar Height):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
+    cat_label_distance_percent = DoubleVar(value=20)
+    Entry(frac_labels, textvariable=cat_label_distance_percent, width=5).grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_labels, text="Label Frac Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
-    label_relative_position_perc = DoubleVar(value=75)
-    label_relative_position_perc_field = Entry(frac_labels, textvariable=label_relative_position_perc, width=5)
-    label_relative_position_perc_field.grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
+    Label(frac_labels, text="Categorical Label Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
+    cat_label_height_offset_percent = DoubleVar(value=75)
+    Entry(frac_labels, textvariable=cat_label_height_offset_percent, width=5).grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
 
-    Label(frac_labels, text="Label Frac Disposition (%):").grid(column=2, row=1, padx=(25, 2), pady=1, stick='e')
-    label_perc_center = DoubleVar(value=75)
-    label_perc_center_field = Entry(frac_labels, textvariable=label_perc_center, width=5)
-    label_perc_center_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    Label(frac_labels, text="Categorical Label Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, stick='e')
+    cat_label_center_percent = DoubleVar(value=75)
+    Entry(frac_labels, textvariable=cat_label_center_percent, width=5).grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
 
     row_interface +=1
 
@@ -747,7 +739,7 @@ def create_interface():
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()
         parameters['plot_frac']=plot_frac.get()
-        parameters['plot_frac_names']=plot_frac_names.get()
+        parameters['plot_cat_names']=plot_cat_names.get()
 
         parameters['second_y_axis_distance']=second_y_axes_dist.get()
 
@@ -806,28 +798,28 @@ def create_interface():
         parameters['ymax']=y_max_user.get()
 
 
-        # Sizes of the fraction names and of the numbers of the axes, and the fraction bars.
+        # Sizes of the categorical names and of the numbers of the axes, and the bars.
         # The values typed in % are sent as 0 to 1.
-        parameters['fraction_label_size'] = fraction_label_size.get()
+        parameters['cat_label_size'] = cat_label_size.get()
         parameters['tick_label_size'] = tick_label_size.get()
 
-        parameters['bar_width'] = percBar_width.get()/100
+        parameters['cat_bar_width'] = cat_bar_width_percent.get()/100
 
-        parameters['bar_height'] = percBar_height.get()/100
+        parameters['cat_bar_height'] = cat_bar_height_percent.get()/100
 
         parameters['selected_bar_width'] = percBar_width_selec_frac.get()/100
 
         parameters['selected_bar_height'] = percBar_height_selec_frac.get()/100
 
-        parameters['label_bar_distance'] = label_frac_bar_dist.get()/100
+        parameters['cat_label_distance'] = cat_label_distance_percent.get()/100
 
-        parameters['label_size_ratio'] = label_frac_perc.get()/100
+        parameters['cat_label_size_ratio'] = cat_label_size_percent.get()/100
 
-        parameters['label_height_offset'] = label_relative_position_perc.get()/100
+        parameters['cat_label_height_offset'] = cat_label_height_offset_percent.get()/100
 
-        parameters['label_center'] = label_perc_center.get()/100
+        parameters['cat_label_center'] = cat_label_center_percent.get()/100
 
-        parameters['bar_opacity'] = bar_all_inten.get()/100
+        parameters['cat_bar_opacity'] = cat_bar_opacity_percent.get()/100
 
         parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 

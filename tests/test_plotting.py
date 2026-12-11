@@ -403,7 +403,7 @@ def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monk
     ] + [f"{i},0\t{15 + i},0\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_far_from_zero.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0, label_bar_distance=0.5)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0, cat_label_distance=0.5)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -415,7 +415,7 @@ def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monk
 
 
 def test_fraction_labels_and_axis_numbers_have_each_one_size(tmp_path, monkeypatch):
-    # "Label Frac Size" (fraction_label_size) is only for the names of the fractions; the numbers
+    # "Categorical Label Size" (cat_label_size) is only for the names of the fractions; the numbers
     # of the axes have their own size (tick_label_size).
     lines = [
         "10\t\t10\t",
@@ -424,7 +424,7 @@ def test_fraction_labels_and_axis_numbers_have_each_one_size(tmp_path, monkeypat
     ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_and_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0, tick_label_size=6, fraction_label_size=3)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_grad=0, tick_label_size=6, cat_label_size=3)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)

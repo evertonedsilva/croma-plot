@@ -28,7 +28,7 @@ class PlotConfig:
     plot_grad: int = 1
     plot_cond: int = 1
     plot_frac: int = 1
-    plot_frac_names: int = 1
+    plot_cat_names: int = 1  # names of the categorical values (the fractions, or a categorical custom axis)
     second_y_axis_distance: float = 50
 
     # Custom y axes: 1 = plot only the curves chosen for each y axis below; 0 = the plot of the options above.
@@ -61,22 +61,24 @@ class PlotConfig:
     y3_max_auto: str = 'y'
     y3_max: float = 100
 
-    # Fractions
+    # Fractions only
     selected_fractions: str = '2,3,4,5'
     fraction_names_auto: str = 'y'  # 'y' = all fractions, 'n' = only selected_fractions
     only_selected_frac_bars: int = 1
     emphasize_selected_frac_bars: int = 1
-    fraction_label_size: float = 8  # largest size of the names of the fractions
-    bar_width: float = 0.8
-    bar_height: float = 0.2
     selected_bar_width: float = 0.8
     selected_bar_height: float = 0.2
-    bar_opacity: float = 0.5
     selected_bar_opacity: float = 0.5
-    label_size_ratio: float = 1.0
-    label_bar_distance: float = 0.2
-    label_height_offset: float = 0.75
-    label_center: float = 0.75
+
+    # Categorical values: bars with names (the fractions, or a categorical custom axis)
+    cat_label_size: float = 8  # largest size of the names
+    cat_bar_width: float = 0.8
+    cat_bar_height: float = 0.2
+    cat_bar_opacity: float = 0.5
+    cat_label_size_ratio: float = 1.0
+    cat_label_distance: float = 0.2
+    cat_label_height_offset: float = 0.75
+    cat_label_center: float = 0.75
 
     # Title
     title_font: str = 'Arial'

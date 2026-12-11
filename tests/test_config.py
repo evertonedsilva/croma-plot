@@ -10,11 +10,11 @@ def test_plot_config_field_names_are_in_english():
     assert not names & {"fonte", "fonte_titulo", "distancia_titulo", "gelFractions", "bar_selct_inten"}
 
 
-def test_plot_config_has_one_size_for_the_fraction_labels_and_another_for_the_axis_numbers():
+def test_plot_config_has_one_size_for_the_categorical_labels_and_another_for_the_axis_numbers():
     # They were one field (tick_label_size): "Label Frac Size" also changed the numbers of the axes.
-    cfg = PlotConfig(fraction_label_size=5, tick_label_size=9)
-    assert (cfg.fraction_label_size, cfg.tick_label_size) == (5, 9)
-    assert PlotConfig().fraction_label_size == 8
+    cfg = PlotConfig(cat_label_size=5, tick_label_size=9)
+    assert (cfg.cat_label_size, cfg.tick_label_size) == (5, 9)
+    assert PlotConfig().cat_label_size == 8
     assert PlotConfig().tick_label_size == 8
 
 
