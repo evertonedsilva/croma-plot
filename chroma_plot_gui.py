@@ -355,7 +355,8 @@ def create_interface():
 
     def update_wavelength_list():
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        wavelengths, unreadable, file_count, units = scan_folder(source_dir_var.get())
+        # The curves of the folder (the last item) are not used by the window yet.
+        wavelengths, unreadable, file_count, units, _ = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:

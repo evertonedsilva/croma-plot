@@ -387,6 +387,23 @@ def find_wavelengths(columns):
     return sorted(wavelengths, key=int)
 
 
+def find_curves(columns):
+    """The (name, unit) of each curve in the column names, each one once, in file order.
+
+    Columns come in pairs (x axis, value): the value columns (2nd, 4th...) are the curves, e.g.
+    'Cond (mS/cm)' -> ("Cond", "mS/cm"). A value column with no unit gets NO_UNIT, and the ".<position>"
+    that repeated "Untitled" names get is left out: they are the same curve.
+    """
+    curves = []
+    for column in columns[1::2]:
+        column = re.sub(r'\.\d+$', '', column)
+        match = re.fullmatch(r'(.*) \(([^()]*)\)', column)
+        curve = (match.group(1), match.group(2)) if match else (column, NO_UNIT)
+        if curve not in curves:
+            curves.append(curve)
+    return curves
+
+
 def sort_units(units):
     """The units as a list: "ml" first, then "min", then the others in alphabetical order."""
     first = [unit for unit in ('ml', 'min') if unit in units]
@@ -395,19 +412,21 @@ def sort_units(units):
 
 
 def scan_folder(folder):
-    """Return (wavelengths, unreadable, file_count, units) of the .txt/.asc files in folder.
+    """Return (wavelengths, unreadable, file_count, units, curves) of the .txt/.asc files in folder.
 
     wavelengths are the UV wavelengths of every file, e.g. ["254", "280"]. unreadable are the
     files that could not be read, as (file name, error message); they do not stop the others.
     file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
-    of a file is the one find_elution_unit gives; a file with no unit has none.
-    A missing folder gives ([], [], 0, []).
+    of a file is the one find_elution_unit gives; a file with no unit has none. curves are the
+    (name, unit) of the curves of every file, as find_curves gives them, each one once, in alphabetical order.
+    A missing folder gives ([], [], 0, [], []).
     """
     if not os.path.isdir(folder):
-        return [], [], 0, []
+        return [], [], 0, [], []
     wavelengths = set()
     units = set()
+    curves = set()
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
@@ -422,6 +441,8 @@ def scan_folder(folder):
                 unit = find_elution_unit(columns)
                 if unit:
                     units.add(unit)
+                curves.update(find_curves(columns))
             except Exception as error:
                 unreadable.append((name, str(error)))
-    return sorted(wavelengths, key=int), unreadable, file_count, sort_units(units)
+    curves = sorted(curves, key=lambda curve: (curve[0].lower(), curve[1].lower()))
+    return sorted(wavelengths, key=int), unreadable, file_count, sort_units(units), curves
