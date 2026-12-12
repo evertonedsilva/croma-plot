@@ -148,9 +148,13 @@ def choice_button_text(chosen):
 
 
 def curve_label(curve):
-    """Text of a curve in the lists of the y axes, e.g. ("Cond", "mS/cm") -> "Cond (mS/cm)"."""
+    """Text of a curve in the lists of the y axes, e.g. ("Cond", "mS/cm") -> "Cond (mS/cm)".
+
+    A curve with no unit (NO_UNIT) shows "-", so the user sees that none was found; only on the screen,
+    the column keeps its name.
+    """
     name, unit = curve
-    return f"{name} ({unit})"
+    return f"{name} ({'-' if unit == NO_UNIT else unit})"
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):

@@ -133,39 +133,79 @@ def find_unit_in_vocabulary(text):
     return None
 
 
+def is_accepted_unit(word):
+    """True if the word (already without the special characters at its ends) is accepted as a unit.
+
+    Not only digits, and short (see SHORT_UNIT_MAX_LENGTH) or with "/" or "^", or the whole word is an
+    entry of the vocabulary.
+    """
+    if not word or is_number(word):
+        return False
+    return (len(word) <= SHORT_UNIT_MAX_LENGTH or '/' in word or '^' in word
+            or find_unit_in_vocabulary(word) == word)
+
+
+def is_fraction_unit(word):
+    """True if the word means a fraction: "Frac", "Fraction" or "Fractions", in any case."""
+    return re.fullmatch(r'frac(?:tions?)?', word, re.IGNORECASE) is not None
+
+
 def split_x_name_and_unit(words, default_unit=NO_UNIT):
     """(name, unit) of an x axis column, from the words of its header (the last word has the unit).
 
-    The last word, without the special characters at its ends, is the unit when it is: not only
-    digits, and short (see SHORT_UNIT_MAX_LENGTH) or with "/" or "^", or an entry of the vocabulary.
-    The unit leaves the name only when it is the whole last word; one found inside a longer word
-    ("corrida1CV091226") stays in the name. If there is no unit, it is default_unit (the user's
-    choice; NO_UNIT if none) and the name has all the words.
+    The last word, without the special characters at its ends, is the unit when it is accepted
+    (see is_accepted_unit). The unit leaves the name only when it is the whole last word; one found
+    inside a longer word ("corrida1CV091226") stays in the name. If there is no unit, it is
+    default_unit (the user's choice; NO_UNIT if none) and the name has all the words.
     """
     last_word = clean_unit(words[-1])
+    if is_accepted_unit(last_word):
+        return ' '.join(words[:-1]), last_word
     if last_word and not is_number(last_word):
-        if len(last_word) <= SHORT_UNIT_MAX_LENGTH or '/' in last_word or '^' in last_word:
-            return ' '.join(words[:-1]), last_word
         unit = find_unit_in_vocabulary(last_word)
-        if unit == last_word:
-            return ' '.join(words[:-1]), unit
         if unit:
             return ' '.join(words), unit
     return ' '.join(words), default_unit
 
 
-def new_column_names(columns, default_unit=NO_UNIT):
+def split_value_name_and_unit(words, x_name, fractions_num=False, last_word_in_units_line=False):
+    """(name, unit) of a value column (a curve), from the words of its header; the unit is None if it has none.
+
+    x_name is the name of the x axis column right before it. last_word_in_units_line: the last word is
+    in the last header line of the column (the units line); then it is the unit, whatever it is
+    ("absorbância"). Otherwise the last word, without the special characters at its ends, is the unit
+    only when it is accepted (see is_accepted_unit). With no name of its own, the column takes x_name.
+    A last word that is not a unit stays in the name: the column has no unit, so the name is alone, and it
+    is different from the x axis column ("UV 1_280 (NaN)").
+    A fraction unit ("Frac", "Fraction"...) is "num", only with fractions_num. A header that only
+    repeats x_name (pandas adds ".1" to a repeat) has no unit, or "num" if it ends in a fraction word;
+    unless its last word is a unit ("pH" after "pH"), which is then the unit.
+    """
+    last_word = clean_unit(words[-1]) if words else ''
+    is_unit = last_word and (last_word_in_units_line or is_accepted_unit(last_word))
+    repeats_x_name = re.sub(r'\.\d+$', '', ' '.join(words)) == x_name and not is_unit
+    if not words or repeats_x_name:
+        ends_in_fraction = fractions_num and bool(x_name) and is_fraction_unit(x_name.split()[-1])
+        return x_name, 'num' if ends_in_fraction else None
+    if fractions_num and is_fraction_unit(last_word):
+        return ' '.join(words[:-1]) or x_name, 'num'
+    if is_unit:
+        return ' '.join(words[:-1]) or x_name, last_word
+    return ' '.join(words), None
+
+
+def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
-    default_unit is the unit of an x axis column whose header has no unit.
+    default_unit is the unit of an x axis column whose header has no unit. fractions_num: a value
+    column in a fraction unit ("Frac", "Fraction"...) ends in "num"; with it off, it is like the others.
 
     The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
     column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
-    (2nd, 4th...) the last word is the unit, and with no name of its own it takes the name of the
-    x axis column right before it, and only that one; with a blank header it is only that name,
-    with no unit. A value column that only repeats the name of the x axis column has no unit: it
-    ends in "num". Any other column with no name is "Untitled". A unit equal to the end of the name
-    becomes "num" (e.g. Fraction/Fraction). A column with no name and no unit is "Untitled (NaN)".
+    (2nd, 4th...) they come from split_value_name_and_unit: a word in the last header line (the units
+    line) is the unit; with no unit the column is only its name.
+    Any other column with no name is "Untitled". In an x axis column, a unit equal to the end of the
+    name becomes "num" (e.g. Fraction/Fraction). A column with no name and no unit is "Untitled (NaN)".
     The names "Untitled ..." that repeat get ".<position>" at the end, so every name stays different.
     """
     new_columns = []
@@ -175,12 +215,9 @@ def new_column_names(columns, default_unit=NO_UNIT):
         words = ' '.join(col).split()
         unit = None
         if i % 2 == 1:
-            if words:
-                unit = clean_unit(words[-1])
-            name = ' '.join(words[:-1]) or borrowed_name
-            # The header repeats the name of the x axis column: no unit (pandas adds ".1" to a repeat).
-            if borrowed_name and re.sub(r'\.\d+$', '', ' '.join(words)) == borrowed_name:
-                name, unit = borrowed_name, 'num'
+            # With more than one header line, the last one is the units line: a word there is the unit.
+            in_units_line = len(col) > 1 and bool(col[-1].split())
+            name, unit = split_value_name_and_unit(words, borrowed_name, fractions_num, in_units_line)
         elif words:
             name, unit = split_x_name_and_unit(words, default_unit)
             ref_x = name
@@ -190,7 +227,7 @@ def new_column_names(columns, default_unit=NO_UNIT):
             column = UNTITLED_COLUMN
         else:
             name = name or UNTITLED_NAME
-            if name.split()[-1:] == [unit]:
+            if i % 2 == 0 and name.split()[-1:] == [unit]:
                 unit = 'num'
             column = name if unit is None else f"{name} ({unit})"
         if column.startswith(UNTITLED_NAME) and column in new_columns:
@@ -231,19 +268,21 @@ def convert_x_unit(df, source_unit, target_unit, factor):
     return converted.rename(columns=renamed)
 
 
-def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT):
+def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False):
     """Read a Unicorn file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
     default_unit: the unit of the x axis of a column whose header has no unit.
+    fractions_num: a curve in a fraction unit ("Frac", "Fraction"...) ends in "num" (see new_column_names).
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
     exclude_monotone_line): usually the curve name and the unit, but there may be only one line.
-    The cells of each column are joined and the last word is the unit. Each curve takes two
+    The cells of each column are joined and the last word is the unit, if it is accepted as one
+    (see is_accepted_unit); a curve with no unit is only its name. Each curve takes two
     columns: the x axis (ml) and the value. The columns become, for example,
-    'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. When the unit is the same as the end of the name
-    (e.g. Fraction/Fraction), it becomes 'Fraction (num)'.
+    'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. A fraction curve (e.g. Fraction/Fraction) becomes
+    'Fraction (num)'.
     Also reads older exports (.asc, not UTF-16, with decimal comma).
 
     Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
@@ -271,7 +310,7 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT):
                        skipinitialspace=True, nrows=nrows)
     columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)
-    df.columns = new_column_names(columns, default_unit)
+    df.columns = new_column_names(columns, default_unit, fractions_num)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.
@@ -436,7 +475,9 @@ def scan_folder(folder):
                 # Only the header: reading whole files could freeze the window.
                 # default_unit "": a file with no unit is not counted as "NaN"; when plotting it gets
                 # the unit that the user chose.
-                columns = read_unicorn_file(os.path.join(folder, name), nrows=0, default_unit="").columns
+                # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
+                columns = read_unicorn_file(os.path.join(folder, name), nrows=0, default_unit="",
+                                            fractions_num=False).columns
                 wavelengths.update(find_wavelengths(columns))
                 unit = find_elution_unit(columns)
                 if unit:

@@ -81,8 +81,8 @@ def test_choice_button_text_shows_the_first_item_and_how_many_more():
 def test_curve_label_shows_the_name_and_the_unit():
     curve_label = chroma_plot_gui.curve_label
     assert curve_label(("Cond", "mS/cm")) == "Cond (mS/cm)"
-    # A curve with no unit shows NO_UNIT, as find_curves gives it.
-    assert curve_label(("Untitled", "NaN")) == "Untitled (NaN)"
+    # A curve with no unit (find_curves gives NO_UNIT) shows "-", only on the screen: the column keeps its name.
+    assert curve_label(("Run Log Text", "NaN")) == "Run Log Text (-)"
 
 
 def window_choices(**changes):

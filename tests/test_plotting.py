@@ -1014,14 +1014,44 @@ def test_custom_y_axes_plot_curves_that_the_program_does_not_know(tmp_path, monk
     ] + [f"{i},0\t{i * 10},0\t{i},0\t7,{i}\t{i},0\t0,3{i}" for i in range(10)]
     path = tmp_path / "ph_and_pressure.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    # The reader names the pH column "pH (num)": its unit is the same as its name (see new_column_names).
-    cfg = custom_config(y1_curves=("pH (num)",), y2_curves=("PreC pressure (MPa)",))
+    cfg = custom_config(y1_curves=("pH (pH)",), y2_curves=("PreC pressure (MPa)",))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
 
-    assert [axes.get_ylabel() for axes in figure.axes] == ["pH (num)", "PreC pressure (MPa)"]
+    assert [axes.get_ylabel() for axes in figure.axes] == ["pH (pH)", "PreC pressure (MPa)"]
     assert [len(axes.get_lines()) for axes in figure.axes] == [1, 1]
+
+
+def test_custom_y_axis_label_has_no_parentheses_for_a_curve_without_unit(tmp_path, monkeypatch):
+    # "Text" is not a unit (see is_accepted_unit): the column is only "Foo Text", and so is the label of its axis.
+    lines = [
+        "UV 1_280\t\tFoo\tFoo Text",
+        "ml\tmAU\tml\t",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "no_unit.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = custom_config(y1_curves=("Foo Text",))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "Foo Text"
+
+
+def test_custom_y_axis_label_of_curves_with_and_without_unit_shows_only_the_units_found(tmp_path, monkeypatch):
+    lines = [
+        "UV 1_280\t\tFoo\tFoo Text",
+        "ml\tmAU\tml\t",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "mixed_units.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = custom_config(y1_curves=("UV 1_280 (mAU)", "Foo Text"))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "UV 1_280 / Foo Text (mAU)"
 
 
 def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_path, monkeypatch):

@@ -484,9 +484,10 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
-        # Label: the names of the curves and the unit typed by the user, or else their units.
-        axis_units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found))
-        axis_label = f"{' / '.join(name for name, _, _, _ in found)} ({axis_units})"
+        # Label: the names of the curves and the unit typed by the user, or else their units. A curve with
+        # no unit (NO_UNIT) has none to show: with no unit at all, the label is only the names.
+        axis_units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found if unit != NO_UNIT))
+        axis_label = ' / '.join(name for name, _, _, _ in found) + (f" ({axis_units})" if axis_units else "")
         if axis_type == "cat":
             # Bars with names, like the fractions, on an axis from 0 to 1: the names have no y value.
             # plot_curves with no curve only sets the label, ticks and limits of the axis.
@@ -539,7 +540,10 @@ def akta_plotting(cfg, file_path, destination_dir):
     """
     file_name = os.path.basename(file_path).split('.')[0]
     # The unit chosen in the config is the one of the files that have no unit.
-    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT)
+    # A fraction curve ends in "num" only in the standard mode with "Plot Fractions"; in the custom mode it
+    # has the unit of the file, like the other curves.
+    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT,
+                                    fractions_num=bool(cfg.plot_frac and not cfg.custom_y_axes))
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     if converting:
         # The files are in x_unit and the user wants convert_to_unit.
