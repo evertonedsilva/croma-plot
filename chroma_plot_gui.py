@@ -8,7 +8,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import read_files, settings_problem
-from reader import scan_folder, NO_UNIT
+from reader import scan_folder, NO_UNIT, UNTITLED_NAME, UNTITLED_COLUMN
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -155,6 +155,17 @@ def curve_label(curve):
     """
     name, unit = curve
     return f"{name} ({'-' if unit == NO_UNIT else unit})"
+
+
+def curve_column(curve):
+    """Real name of the column of a curve (the one the plot looks for), e.g. ("Cond", "mS/cm") -> "Cond (mS/cm)".
+
+    A curve with no unit (NO_UNIT) is the column with only its name, with no "(-)": that one is only on the screen.
+    """
+    name, unit = curve
+    if unit != NO_UNIT:
+        return f"{name} ({unit})"
+    return UNTITLED_COLUMN if name == UNTITLED_NAME else name
 
 
 def custom_axes_settings(custom, y_axes):
@@ -442,7 +453,7 @@ def create_interface():
         apply_x_unit_state(units)
         # The curves of the files fill the lists of the custom y axes, in both modes.
         for y_axis in y_axes_columns:
-            fill_curve_list(y_axis, [curve_label(curve) for curve in curves])
+            fill_curve_list(y_axis, curves)
 
     # Row with the curves to plot.
     curves_row = Frame(first_rows)
@@ -667,8 +678,8 @@ def create_interface():
                         command=lambda field=field: toggle_entries_n("n", [field])).grid(column=2, row=row, sticky='w')
             field.grid(column=3, row=row, sticky='w')
             limits[limit] = (auto, value)
-        return {'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'accept_unit': accept_unit,
-                'unit': unit_text, 'type': axis_type, 'limits': limits}
+        return {'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
+                'accept_unit': accept_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits}
 
     def mark_curve(y_axis, label):
         # Called by a box of the list of a y axis: marks or unmarks its curve and shows the result on the button.
@@ -677,17 +688,22 @@ def create_interface():
 
     def y_axis_values(y_axis):
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
-        return {"chosen": y_axis['chosen'], "accept_unit": bool(y_axis['accept_unit'].get()),
+        # The list shows curve_label, but the plot looks for the real name of the column.
+        return {"chosen": [y_axis['columns'][label] for label in y_axis['chosen']],
+                "accept_unit": bool(y_axis['accept_unit'].get()),
                 "unit": y_axis['unit'].get(), "type": y_axis['type'].get(),
                 "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
 
-    def fill_curve_list(y_axis, labels):
+    def fill_curve_list(y_axis, curves):
         """Put the curves of the folder in the list of a y axis, with none marked: the custom mode needs the
-        user to choose them."""
+        user to choose them. The list shows curve_label; the real name of each column is kept to be sent."""
         y_axis['chosen'].clear()
         y_axis['menu'].delete(0, END)
         y_axis['marks'].clear()
-        for label in labels:
+        y_axis['columns'].clear()
+        for curve in curves:
+            label = curve_label(curve)
+            y_axis['columns'][label] = curve_column(curve)
             y_axis['marks'][label] = BooleanVar(value=False)
             y_axis['menu'].add_checkbutton(label=label, variable=y_axis['marks'][label],
                                            command=lambda label=label: mark_curve(y_axis, label))

@@ -2,6 +2,7 @@ import pytest
 
 import chroma_plot_gui
 import plotting
+import reader
 
 
 def test_interface_lives_in_gui_module():
@@ -83,6 +84,22 @@ def test_curve_label_shows_the_name_and_the_unit():
     assert curve_label(("Cond", "mS/cm")) == "Cond (mS/cm)"
     # A curve with no unit (find_curves gives NO_UNIT) shows "-", only on the screen: the column keeps its name.
     assert curve_label(("Run Log Text", "NaN")) == "Run Log Text (-)"
+
+
+def test_curve_column_is_the_real_name_of_the_column_of_the_curve():
+    curve_column = chroma_plot_gui.curve_column
+    assert curve_column(("Cond", "mS/cm")) == "Cond (mS/cm)"
+    # No unit: the column is only its name, with no "(-)" (that one is only on the screen).
+    assert curve_column(("Run Log Text", "NaN")) == "Run Log Text"
+    # The column with no name and no unit is "Untitled (NaN)".
+    assert curve_column(("Untitled", "NaN")) == "Untitled (NaN)"
+
+
+def test_curve_column_gives_back_the_column_that_find_curves_took_the_curve_from():
+    columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Foo (ml)", "Foo Text", "Untitled (NaN)", "Untitled (NaN).3"]
+    curves = reader.find_curves(columns)
+    assert [chroma_plot_gui.curve_column(curve) for curve in curves] == ["UV 1_280 (mAU)", "Foo Text", "Untitled (NaN)"]
+    assert all(chroma_plot_gui.curve_column(curve) in columns for curve in curves)
 
 
 def y_axis(**changes):
