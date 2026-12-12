@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
+import plotting
 from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
@@ -915,6 +916,25 @@ CONC = "Run:10_Conc (%)"
 def custom_file(folder):
     """File with 280 nm, conductivity and gradient, all in ml."""
     return write_asc(folder, "custom.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%")])
+
+
+@pytest.mark.parametrize("changes, expected", [
+    ({"plot_frac": 1}, True),
+    ({"plot_frac": 0}, False),
+    ({"plot_frac": 1, "custom_y_axes": 1}, False),
+    ({"plot_frac": 0, "custom_y_axes": 1}, False),
+])
+def test_fraction_unit_is_num_only_in_the_standard_mode_with_plot_fractions(tmp_path, monkeypatch, changes, expected):
+    calls = []
+
+    def stop_after_reading(path, **kwargs):
+        calls.append(kwargs)
+        raise ValueError("stop")
+
+    monkeypatch.setattr(plotting, "read_unicorn_file", stop_after_reading)
+    with pytest.raises(ValueError):
+        akta_plotting(PlotConfig(x_unit="ml", plot_pdf=0, **changes), "any.asc", tmp_path)
+    assert calls[0]["fractions_num"] is expected
 
 
 def custom_config(**changes):
