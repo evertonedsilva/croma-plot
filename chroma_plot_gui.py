@@ -15,8 +15,14 @@ from config import PlotConfig
 NO_WAVELENGTH = '—'
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
 NO_CHOICE = '—'
-# Text after the marked items, on the button that opens a list.
+# Text after the first marked item, on the button that opens a list: none, one, or more marked.
+SELECT_HERE_TEXT = 'Select here ▼'
 SELECT_MORE_TEXT = 'Select more ▼'
+SELECTED_MORE_TEXT = 'Selected +{} ▼'
+# Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
+# "Select ..." always fits.
+CHOICE_BUTTON_WIDTH = 42
+CHOICE_NAME_MAX = 26
 # What the "Detected X Unit(s)" box and the field of "Set All X Units To" show when there is no unit.
 NO_X_UNIT = '—'
 # Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
@@ -129,8 +135,22 @@ def toggle_choice(chosen, item):
 
 
 def choice_button_text(chosen):
-    """Text of the button of a list, e.g. "280, 254   Select more ▼"; "—" when nothing is marked."""
-    return f"{', '.join(chosen) or NO_CHOICE}   {SELECT_MORE_TEXT}"
+    """Text of the button of a list: only the first marked item and how many more, so long names do not
+    make the button too wide, e.g. "280   Selected +2 ▼", "280   Select more ▼" or "—   Select here ▼"."""
+    if not chosen:
+        return f"{NO_CHOICE}   {SELECT_HERE_TEXT}"
+    first = chosen[0]
+    if len(first) > CHOICE_NAME_MAX:
+        first = first[:CHOICE_NAME_MAX - 1] + "…"
+    if len(chosen) == 1:
+        return f"{first}   {SELECT_MORE_TEXT}"
+    return f"{first}   {SELECTED_MORE_TEXT.format(len(chosen) - 1)}"
+
+
+def curve_label(curve):
+    """Text of a curve in the lists of the y axes, e.g. ("Cond", "mS/cm") -> "Cond (mS/cm)"."""
+    name, unit = curve
+    return f"{name} ({unit})"
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -350,7 +370,8 @@ def create_interface():
     Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(45, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
-    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED)
+    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED,
+                                   width=CHOICE_BUTTON_WIDTH)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
@@ -376,8 +397,7 @@ def create_interface():
 
     def update_wavelength_list():
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        # The curves of the folder (the last item) are not used by the window yet.
-        wavelengths, unreadable, file_count, units, _ = scan_folder(source_dir_var.get())
+        wavelengths, unreadable, file_count, units, curves = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
@@ -390,6 +410,9 @@ def create_interface():
         fill_wavelength_list(wavelengths)
         # The units of the files fill the Detected X Unit(s) box (or lock the fields if there is none).
         apply_x_unit_state(units)
+        # The curves of the files fill the lists of the custom y axes, in both modes.
+        for y_axis in y_axes_columns:
+            fill_curve_list(y_axis, [curve_label(curve) for curve in curves])
 
     # Row with the curves to plot.
     curves_row = Frame(first_rows)
@@ -568,6 +591,80 @@ def create_interface():
     x_unit_row.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(6, 1))
     row_interface +=1
 
+    def make_y_axis_column(parent, axis):
+        """Make the column of one custom y axis ("Y1", "Y2" or "Y3") and return its variables: the chosen
+        curves and the button and menu of their list, the unit options, the type and the limits."""
+        column = Frame(parent)
+        column.pack(side=LEFT, anchor='n', padx=(5, 40))
+        # List of the curves of the Source folder, filled when the folder is chosen.
+        chosen = []
+        button = Menubutton(column, text=choice_button_text(chosen), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
+        menu = Menu(button, tearoff=0)
+        button.config(menu=menu)
+        button.grid(column=0, row=1, columnspan=4, sticky='w', pady=1)
+        # The name of the axis, above the button, starts at half the width of the button.
+        Label(column, text=axis).grid(column=0, row=0, columnspan=4, sticky='w',
+                                      padx=(button.winfo_reqwidth() // 2, 0))
+        # The unit of the axis: the one found in the files, or the one typed (on only when not accepted).
+        accept_unit = IntVar(value=1)
+        unit_text = StringVar(value='')
+        # The label and the field in one frame, so the field stays right after the label.
+        unit_row = Frame(column)
+        unit_row.grid(column=0, row=3, columnspan=4, sticky='w')
+        Label(unit_row, text=f"Inform Correct {axis} Unit:").pack(side=LEFT)
+        unit_field = Entry(unit_row, textvariable=unit_text, width=8, state=DISABLED)
+        unit_field.pack(side=LEFT, padx=(2, 0))
+        Checkbutton(column, text=f"Accept Suggested {axis} Units", variable=accept_unit,
+                    command=lambda: toggle_entries_n("y" if accept_unit.get() else "n", [unit_field])
+                    ).grid(column=0, row=2, columnspan=4, sticky='w')
+        # Type of the axis: lines (numbers) or bars with names (text values).
+        axis_type = StringVar(value='num')
+        type_row = Frame(column)
+        type_row.grid(column=0, row=4, columnspan=4, sticky='w')
+        Label(type_row, text="Type:").pack(side=LEFT)
+        Radiobutton(type_row, text="Numeric", variable=axis_type, value='num').pack(side=LEFT)
+        Radiobutton(type_row, text="Text Values", variable=axis_type, value='cat').pack(side=LEFT)
+        # Limits of the axis: automatic, or typed by the user (the field is on only with "Custom:").
+        limits = {}
+        for row, limit, default in ((5, 'min', 0), (6, 'max', 100)):
+            auto = StringVar(value='y')
+            value = DoubleVar(value=default)
+            field = Entry(column, textvariable=value, width=5, state=DISABLED)
+            Label(column, text=f"{axis} {limit}:").grid(column=0, row=row, sticky='e')
+            Radiobutton(column, text="Automatic", variable=auto, value='y',
+                        command=lambda field=field: toggle_entries_n("y", [field])).grid(column=1, row=row, sticky='w')
+            Radiobutton(column, text="Custom:", variable=auto, value='n',
+                        command=lambda field=field: toggle_entries_n("n", [field])).grid(column=2, row=row, sticky='w')
+            field.grid(column=3, row=row, sticky='w')
+            limits[limit] = (auto, value)
+        return {'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'accept_unit': accept_unit,
+                'unit': unit_text, 'type': axis_type, 'limits': limits}
+
+    def mark_curve(y_axis, label):
+        # Called by a box of the list of a y axis: marks or unmarks its curve and shows the result on the button.
+        y_axis['chosen'][:] = toggle_choice(y_axis['chosen'], label)
+        y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
+
+    def fill_curve_list(y_axis, labels):
+        """Put the curves of the folder in the list of a y axis, with none marked: the custom mode needs the
+        user to choose them."""
+        y_axis['chosen'].clear()
+        y_axis['menu'].delete(0, END)
+        y_axis['marks'].clear()
+        for label in labels:
+            y_axis['marks'][label] = BooleanVar(value=False)
+            y_axis['menu'].add_checkbutton(label=label, variable=y_axis['marks'][label],
+                                           command=lambda label=label: mark_curve(y_axis, label))
+        y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
+
+    # Block of the custom y axes, under the unit of the x axis: one column for each axis. It is shown only
+    # in the custom mode (apply_plot_mode). Not sent to the plot yet.
+    custom_axes_block = Frame(content_frame)
+    custom_axes_block.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
+    y_axes_columns = [make_y_axis_column(custom_axes_block, axis) for axis in ("Y1", "Y2", "Y3")]
+    custom_axes_block.grid_remove()
+    row_interface +=1
+
     # Distance of the third y axis from the second one (both on the right), under the unit of the x axis.
     axes_distance_row = Frame(content_frame)
     axes_distance_row.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
@@ -584,12 +681,14 @@ def create_interface():
             curves_row.pack(anchor='w', after=wavelength_row)
             plot_options.grid()
             y_limits.pack(side=LEFT, padx=(40, 0))
+            custom_axes_block.grid_remove()
         else:
             wavelength_row.pack_forget()
             curves_row.pack_forget()
             # The whole frame: a frame whose rows are all taken out keeps its last size.
             plot_options.grid_remove()
             y_limits.pack_forget()
+            custom_axes_block.grid()
 
     
     row_interface +=1

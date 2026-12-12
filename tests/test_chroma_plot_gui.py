@@ -63,11 +63,26 @@ def test_toggle_choice_marks_at_the_end_and_unmarks():
     assert toggle_choice([], "pH (num)") == ["pH (num)"]
 
 
-def test_choice_button_text_shows_the_chosen_items_and_select_more():
+def test_choice_button_text_shows_the_first_item_and_how_many_more():
+    # Only the first item, so long names do not make the button too wide.
     choice_button_text = chroma_plot_gui.choice_button_text
-    assert choice_button_text(['280', '254']) == "280, 254   Select more ▼"
+    assert choice_button_text(['280', '254', '215']) == "280   Selected +2 ▼"
+    # Only one chosen.
+    assert choice_button_text(['280']) == "280   Select more ▼"
     # None chosen: the empty option "—".
-    assert choice_button_text([]) == "—   Select more ▼"
+    assert choice_button_text([]) == "—   Select here ▼"
+    # A name longer than 26 characters is cut with "…", so "Select ..." always fits in the button.
+    long_name = "Conductivity Temperature Corrected (mS/cm)"
+    assert choice_button_text([long_name]) == "Conductivity Temperature …   Select more ▼"
+    # 26 characters: not cut.
+    assert choice_button_text(["a" * 26]) == "a" * 26 + "   Select more ▼"
+
+
+def test_curve_label_shows_the_name_and_the_unit():
+    curve_label = chroma_plot_gui.curve_label
+    assert curve_label(("Cond", "mS/cm")) == "Cond (mS/cm)"
+    # A curve with no unit shows NO_UNIT, as find_curves gives it.
+    assert curve_label(("Untitled", "NaN")) == "Untitled (NaN)"
 
 
 def window_choices(**changes):
