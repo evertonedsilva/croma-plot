@@ -157,6 +157,30 @@ def curve_label(curve):
     return f"{name} ({'-' if unit == NO_UNIT else unit})"
 
 
+def custom_axes_settings(custom, y_axes):
+    """Parameters of the custom y axes for the PlotConfig, from what the window shows: (parameters, problem).
+
+    custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
+    a dict with chosen (the curves), accept_unit, unit (the typed one), type ("num" or "cat") and limits
+    ({"min": (auto, value), "max": (auto, value)}). The typed unit is used only with accept_unit off; "" is
+    the unit found in the files. problem is the reason why the plot cannot go on, or None.
+    """
+    if not custom:
+        return {"custom_y_axes": 0}, None
+    parameters = {"custom_y_axes": 1}
+    for number, axis in enumerate(y_axes, start=1):
+        parameters[f"y{number}_curves"] = tuple(axis["chosen"])
+        parameters[f"y{number}_unit"] = "" if axis["accept_unit"] else axis["unit"].strip()
+        parameters[f"y{number}_type"] = axis["type"]
+        for limit in ("min", "max"):
+            auto, value = axis["limits"][limit]
+            parameters[f"y{number}_{limit}_auto"] = auto
+            parameters[f"y{number}_{limit}"] = value
+    if not any(axis["chosen"] for axis in y_axes):
+        return parameters, "choose a curve for Y1, Y2 or Y3"
+    return parameters, None
+
+
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
     """True when no curve is chosen: no wavelength, "Plot All Found" off and the gradient, the
     conductivity and the fractions off. A plot with no absorbance is fine (e.g. only the fractions)."""
@@ -651,6 +675,12 @@ def create_interface():
         y_axis['chosen'][:] = toggle_choice(y_axis['chosen'], label)
         y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
 
+    def y_axis_values(y_axis):
+        """What the window shows of a custom y axis, as custom_axes_settings wants it."""
+        return {"chosen": y_axis['chosen'], "accept_unit": bool(y_axis['accept_unit'].get()),
+                "unit": y_axis['unit'].get(), "type": y_axis['type'].get(),
+                "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
+
     def fill_curve_list(y_axis, labels):
         """Put the curves of the folder in the list of a y axis, with none marked: the custom mode needs the
         user to choose them."""
@@ -664,7 +694,7 @@ def create_interface():
         y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
 
     # Block of the custom y axes, under the unit of the x axis: one column for each axis. It is shown only
-    # in the custom mode (apply_plot_mode). Not sent to the plot yet.
+    # in the custom mode (apply_plot_mode).
     custom_axes_block = Frame(content_frame)
     custom_axes_block.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
     y_axes_columns = [make_y_axis_column(custom_axes_block, axis) for axis in ("Y1", "Y2", "Y3")]
@@ -866,10 +896,19 @@ def create_interface():
         parameters['fig_width_cm']=float(fig_width_cm_field.get())
         parameters['fig_height_cm']=float(fig_height_cm_field.get())
 
+        # The custom mode plots only the curves chosen for Y1, Y2 and Y3; the options of the standard plot are not used.
+        custom = plot_mode.get() == 'custom'
+        custom_parameters, custom_problem = custom_axes_settings(
+            custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [])
+        if custom_problem:
+            messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
+            return
+        parameters.update(custom_parameters)
+
         parameters['wavelengths']=tuple(chosen_wavelengths)
         parameters['all_wavelengths']=all_wavelengths.get()
-        if nothing_to_plot(parameters['wavelengths'], parameters['all_wavelengths'],
-                           plot_grad.get(), plot_cond.get(), plot_frac.get()):
+        if not custom and nothing_to_plot(parameters['wavelengths'], parameters['all_wavelengths'],
+                                          plot_grad.get(), plot_cond.get(), plot_frac.get()):
             messagebox.showwarning("Nothing to plot", "Choose a wavelength, Plot All Found or another curve")
             return
 

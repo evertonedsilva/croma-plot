@@ -85,6 +85,53 @@ def test_curve_label_shows_the_name_and_the_unit():
     assert curve_label(("Run Log Text", "NaN")) == "Run Log Text (-)"
 
 
+def y_axis(**changes):
+    """One custom y axis as the window shows it: nothing chosen, the unit accepted, numeric, automatic limits."""
+    axis = {"chosen": [], "accept_unit": True, "unit": "", "type": "num",
+            "limits": {"min": ("y", 0.0), "max": ("y", 100.0)}}
+    axis.update(changes)
+    return axis
+
+
+def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off():
+    parameters, problem = chroma_plot_gui.custom_axes_settings(False, [])
+    assert parameters == {"custom_y_axes": 0}
+    assert problem is None
+
+
+def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis():
+    y_axes = [
+        y_axis(chosen=["Cond (mS/cm)", "pH (pH)"]),
+        y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": ("n", 2.0), "max": ("y", 100.0)}),
+        y_axis(chosen=["UV 1_280 (mAU)"], accept_unit=False, unit="  AU ",
+               limits={"min": ("y", 0.0), "max": ("n", 305.0)}),
+    ]
+    parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes)
+    assert problem is None
+    assert parameters == {
+        "custom_y_axes": 1,
+        "y1_curves": ("Cond (mS/cm)", "pH (pH)"), "y1_unit": "", "y1_type": "num",
+        "y1_min_auto": "y", "y1_min": 0.0, "y1_max_auto": "y", "y1_max": 100.0,
+        "y2_curves": ("Fraction (Fraction)",), "y2_unit": "", "y2_type": "cat",
+        "y2_min_auto": "n", "y2_min": 2.0, "y2_max_auto": "y", "y2_max": 100.0,
+        "y3_curves": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
+        "y3_min_auto": "y", "y3_min": 0.0, "y3_max_auto": "n", "y3_max": 305.0,
+    }
+    # The PlotConfig takes all of them.
+    assert chroma_plot_gui.PlotConfig(**parameters).y2_type == "cat"
+
+
+def test_custom_axes_settings_ignore_the_typed_unit_while_the_suggested_one_is_accepted():
+    y_axes = [y_axis(chosen=["Cond (mS/cm)"], accept_unit=True, unit="AU"), y_axis(), y_axis()]
+    parameters, _ = chroma_plot_gui.custom_axes_settings(True, y_axes)
+    assert parameters["y1_unit"] == ""
+
+
+def test_custom_axes_settings_without_any_curve_say_what_is_missing():
+    parameters, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()])
+    assert problem == "choose a curve for Y1, Y2 or Y3"
+
+
 def window_choices(**changes):
     """Arguments of nothing_to_plot as the window starts: no wavelength, "Plot All Found" off and the
     three curves on; changes replace some."""
