@@ -289,6 +289,20 @@ def test_new_column_names_a_value_column_with_a_fraction_unit_ends_in_num(unit):
                                                              "10 Desalting HiTrap 2610_Fractions (num)"]
 
 
+def test_new_column_names_the_letter_after_conc_is_part_of_the_name_not_a_unit():
+    # "Conc B" is the buffer B: its letter is not a unit, so the column has no unit.
+    x_axis = ("Cond", "ml")
+    assert new_column_names([x_axis, ("Conc B",)]) == ["Cond (ml)", "Conc B"]
+    assert new_column_names([x_axis, ("conc a",)]) == ["Cond (ml)", "conc a"]
+    # A unit written after it is the unit, and the units line is always the unit.
+    assert new_column_names([x_axis, ("Conc B %",)]) == ["Cond (ml)", "Conc B (%)"]
+    assert new_column_names([("Conc B", "ml"), ("Conc B", "%")]) == ["Conc B (ml)", "Conc B (%)"]
+    # With the name of the run before "Conc": still part of the name.
+    assert new_column_names([x_axis, ("Run:10_Conc B",)]) == ["Cond (ml)", "Run:10_Conc B"]
+    # Only after "Conc": a letter after another name is still a unit.
+    assert new_column_names([x_axis, ("Sample B",)]) == ["Cond (ml)", "Sample (B)"]
+
+
 def test_new_column_names_a_value_column_with_a_last_word_that_is_not_a_unit_has_no_unit():
     # "Text" is not accepted as a unit (see is_accepted_unit): it stays in the name, and there is no unit.
     columns = [("Run Log", "ml"), ("Run Log Text",)]

@@ -168,13 +168,20 @@ def split_x_name_and_unit(words, default_unit=NO_UNIT):
     return ' '.join(words), default_unit
 
 
+def is_buffer_letter(words):
+    """True if the last word is the letter of a buffer after "Conc" ("Conc B", "Run:10_Conc B"): part of the
+    name, not a unit."""
+    return len(words) > 1 and words[-2].lower().endswith('conc') and len(words[-1]) == 1 and words[-1].isalpha()
+
+
 def split_value_name_and_unit(words, x_name, fractions_num=False, last_word_in_units_line=False):
     """(name, unit) of a value column (a curve), from the words of its header; the unit is None if it has none.
 
     x_name is the name of the x axis column right before it. last_word_in_units_line: the last word is
     in the last header line of the column (the units line); then it is the unit, whatever it is
     ("absorbância"). Otherwise the last word, without the special characters at its ends, is the unit
-    only when it is accepted (see is_accepted_unit). With no name of its own, the column takes x_name.
+    only when it is accepted (see is_accepted_unit) and it is not the letter of "Conc B" (is_buffer_letter).
+    With no name of its own, the column takes x_name.
     A last word that is not a unit stays in the name: the column has no unit, so the name is alone, and it
     is different from the x axis column ("UV 1_280 (NaN)").
     A fraction unit ("Frac", "Fraction"...) is "num", only with fractions_num. A header that only
@@ -182,7 +189,7 @@ def split_value_name_and_unit(words, x_name, fractions_num=False, last_word_in_u
     unless its last word is a unit ("pH" after "pH"), which is then the unit.
     """
     last_word = clean_unit(words[-1]) if words else ''
-    is_unit = last_word and (last_word_in_units_line or is_accepted_unit(last_word))
+    is_unit = last_word and (last_word_in_units_line or (is_accepted_unit(last_word) and not is_buffer_letter(words)))
     repeats_x_name = re.sub(r'\.\d+$', '', ' '.join(words)) == x_name and not is_unit
     if not words or repeats_x_name:
         ends_in_fraction = fractions_num and bool(x_name) and is_fraction_unit(x_name.split()[-1])
