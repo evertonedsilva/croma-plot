@@ -248,6 +248,8 @@ def create_interface():
     # Frame with all the fields and buttons; it is placed inside the canvas.
     content_frame = Frame(canvas)
     canvas.create_window((0, 0), window=content_frame, anchor="nw")
+    # The canvas scrolls over the whole content, and follows it when it changes size (e.g. in the other plot mode).
+    content_frame.bind("<Configure>", lambda event: canvas.config(scrollregion=canvas.bbox("all")))
 
     content_frame.columnconfigure(0, weight=2)
     content_frame.columnconfigure((0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20), weight=1)
@@ -988,9 +990,8 @@ def create_interface():
     for i in range(3):
         content_frame.grid_columnconfigure(i, weight=1)
 
-    # Tell the canvas how much it can scroll (the size of the content).
+    # The size of the content, to size the window (the scroll area follows it, see the <Configure> above).
     content_frame.update_idletasks()
-    canvas.config(scrollregion=canvas.bbox("all"))
     # The window is as wide as its content (and the vertical scroll bar), up to the width of the screen.
     window_width = content_frame.winfo_reqwidth() + scrollbar_y.winfo_reqwidth()
     window_height = content_frame.winfo_reqheight() + scrollbar_x.winfo_reqheight()
