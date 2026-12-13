@@ -1137,6 +1137,10 @@ def create_interface():
     window_height = content_frame.winfo_reqheight() + scrollbar_x.winfo_reqheight()
     main_window.geometry(f"{min(window_width, main_window.winfo_screenwidth())}x"
                          f"{min(window_height, main_window.winfo_screenheight())}")
+    # Every column keeps the width it has with all the blocks open, so opening or closing a block does not
+    # move the rest of the window sideways.
+    for column in range(content_frame.grid_size()[0]):
+        content_frame.columnconfigure(column, minsize=content_frame.grid_bbox(column, 0)[2])
     for show in blocks:
         show(False)
     plot_options_block(True)  # PLOT OPTIONS is the only block that starts open
