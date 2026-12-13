@@ -8,7 +8,7 @@ import pytest
 import plotting
 from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
-                      mean_fraction_width, parse_selected_fractions, read_files, round_axis_min,
+                      mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
                       axis_order, settings_problem, curves_axis, plot_curves, plot_fractions)
@@ -64,7 +64,7 @@ def test_round_axis_min_rounds_negative_values_down():
     assert round_axis_min(-0.7) == -1
 
 
-def test_read_files_plots_file_without_gradient(tmp_path):
+def test_check_and_process_files_to_plot_plots_file_without_gradient(tmp_path):
     # A file with only absorbance and conductivity: the gradient must be skipped, not fail.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
@@ -77,13 +77,13 @@ def test_read_files_plots_file_without_gradient(tmp_path):
     ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
     (source / "no_gradient.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=1), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=1), source, destination)
 
     assert failures == []
     assert (destination / "no_gradient.png").exists()
 
 
-def test_read_files_plots_file_with_only_absorbance(tmp_path):
+def test_check_and_process_files_to_plot_plots_file_with_only_absorbance(tmp_path):
     # Without conductivity, gradient and fractions, only the absorbance is plotted.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
@@ -96,13 +96,13 @@ def test_read_files_plots_file_with_only_absorbance(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_uv.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
 
     assert failures == []
     assert (destination / "only_uv.png").exists()
 
 
-def test_read_files_skips_bad_file_and_reports_it(tmp_path):
+def test_check_and_process_files_to_plot_skips_bad_file_and_reports_it(tmp_path):
     # A bad file in the folder must not stop the other files from being plotted.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
@@ -112,13 +112,13 @@ def test_read_files_skips_bad_file_and_reports_it(tmp_path):
     (source / "a_bad.txt").write_text("not a chromatography file")
     shutil.copy("examples/Desalting HiPrep.txt", source / "b_good.txt")
 
-    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
 
     assert (destination / "b_good.png").exists()
     assert [name for name, _ in failures] == ["a_bad.txt"]
 
 
-def test_read_files_uses_the_first_chosen_wavelength(tmp_path):
+def test_check_and_process_files_to_plot_uses_the_first_chosen_wavelength(tmp_path):
     # A wavelength other than the default (280) must be found and plotted:
     # creates a file with only a 254 nm curve, plots it choosing 254 nm,
     # and checks that no file failed and the PNG was saved.
@@ -133,7 +133,8 @@ def test_read_files_uses_the_first_chosen_wavelength(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_254.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('254',)), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('254',)),
+                                                  source, destination)
 
     assert failures == []
     assert (destination / "only_254.png").exists()
@@ -189,7 +190,7 @@ def test_values_range_covers_every_curve_inside_the_x_range():
     assert values_range(data, curves, 0, 2) == (-2, 20)
 
 
-def test_read_files_skips_only_the_missing_wavelength(tmp_path):
+def test_check_and_process_files_to_plot_skips_only_the_missing_wavelength(tmp_path):
     # 260 is not in the file: only that curve is skipped and the file is still plotted.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
@@ -202,7 +203,8 @@ def test_read_files_skips_only_the_missing_wavelength(tmp_path):
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_280.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('260', '280')), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('260', '280')),
+                                                  source, destination)
 
     assert failures == []
     assert (destination / "only_280.png").exists()
@@ -225,8 +227,9 @@ def test_akta_plotting_returns_a_warning_for_each_missing_curve(tmp_path):
         "no fraction data", "no conductivity data", "no gradient data"]
 
 
-def test_read_files_returns_the_warnings_of_each_file(tmp_path):
-    # read_files collects the warnings of every file, with the file name, for the window at the end.
+def test_check_and_process_files_to_plot_returns_the_warnings_of_each_file(tmp_path):
+    # check_and_process_files_to_plot collects the warnings of every file, with the file name, for the window
+    # at the end.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
     source.mkdir()
@@ -234,13 +237,13 @@ def test_read_files_returns_the_warnings_of_each_file(tmp_path):
     write_asc(source, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('260', '280'), plot_frac=0, plot_cond=0, plot_grad=0)
 
-    failures, warnings = read_files(cfg, source, destination)
+    failures, warnings = check_and_process_files_to_plot(cfg, source, destination)
 
     assert failures == []
     assert warnings == [("only_280.asc", "260 nm missing")]
 
 
-def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
+def test_check_and_process_files_to_plot_plots_two_wavelengths_of_a_real_file(tmp_path):
     # HisTrap 280&254nm has 254 and 280 nm.
     source = tmp_path / "source"
     destination = tmp_path / "destination"
@@ -248,7 +251,8 @@ def test_read_files_plots_two_wavelengths_of_a_real_file(tmp_path):
     destination.mkdir()
     shutil.copy("examples/HisTrap 280&254nm.asc", source)
 
-    failures, _ = read_files(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280', '254')), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280', '254')),
+                                                  source, destination)
 
     assert failures == []
     assert (destination / "HisTrap 280&254nm.png").exists()
@@ -555,7 +559,7 @@ def test_file_with_none_of_the_chosen_curves_is_not_plotted(tmp_path):
     destination.mkdir()
     write_asc(source, "only_220.asc", [("UV1_220nm", "ml", "mAU")])
 
-    failures, _ = read_files(PlotConfig(plot_pdf=0, wavelengths=('280',)), source, destination)
+    failures, _ = check_and_process_files_to_plot(PlotConfig(plot_pdf=0, wavelengths=('280',)), source, destination)
 
     assert [name for name, _ in failures] == ["only_220.asc"]
     assert not (destination / "only_220.png").exists()
@@ -698,13 +702,13 @@ def test_settings_problem_is_none_with_a_good_factor_or_without_conversion():
     assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=0, conversion_factor=-1)) is None
 
 
-def test_read_files_plots_nothing_when_the_conversion_factor_is_not_valid(tmp_path):
+def test_check_and_process_files_to_plot_plots_nothing_when_the_conversion_factor_is_not_valid(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
     write_asc(source, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(plot_pdf=0, x_unit="ml", convert_x_unit=1, conversion_factor=-1)
 
-    failures, warnings = read_files(cfg, source, tmp_path)
+    failures, warnings = check_and_process_files_to_plot(cfg, source, tmp_path)
 
     assert failures == [("Settings", "the conversion factor must be greater than zero")]
     assert warnings == []

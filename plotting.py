@@ -673,7 +673,15 @@ def settings_problem(cfg):
     return None
 
 
-def  read_files(cfg,source_dir, destination_dir):
+def check_and_process_files_to_plot(cfg, source_dir, destination_dir):
+    """Plot every .txt and .asc file of source_dir, saving the plots in destination_dir.
+
+    1. It checks the settings first (settings_problem): with a problem, no file is plotted.
+    2. It lists the files of the folder and calls akta_plotting for each one: the file is read and plotted there.
+    3. A file that fails does not stop the others.
+    Returns (failures, warnings): the (file name, error) of the files that failed and the (file name, warning)
+    of the ones plotted with a warning.
+    """
     # Settings that cannot be used: no file is plotted, and the problem is reported as a failure.
     problem = settings_problem(cfg)
     if problem:

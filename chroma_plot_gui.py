@@ -7,7 +7,7 @@ from tkinter import ttk
 
 from matplotlib import font_manager
 
-from plotting import read_files, settings_problem
+from plotting import check_and_process_files_to_plot, settings_problem
 from reader import scan_folder, NO_UNIT, UNTITLED_NAME, UNTITLED_COLUMN
 from config import PlotConfig
 
@@ -1108,7 +1108,7 @@ def create_interface():
         parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 
         
-        failures, warnings = read_files(PlotConfig(**parameters),source_dir, destination_dir)
+        failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir)
         # The notes about the x unit come first in the warnings of the report.
         warnings = [("X unit", note) for note in x_unit_notes] + warnings
         text = report_text(failures, warnings)
