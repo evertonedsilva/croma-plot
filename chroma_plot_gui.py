@@ -572,10 +572,15 @@ def create_interface():
         set_all_x_units_field.config(state=NORMAL if state['set_all_checked'] else DISABLED)
     row_interface +=1
 
+    # The blocks GRAPHIC AXES, FORMAT and TEXT VALUES open and close with the button that is their title
+    # (make_collapsible, after the last widget). The rows of each block are noted along the way.
+    axes_first_row = row_interface
+
     # Limits of the axes, right under the plot options: automatic, or typed by the user. The x limits and the
     # y limits are in two frames side by side, so the y ones (only for the standard plot) can be taken out
     # without changing anything else in the window.
-    Label(content_frame, text = 'GRAPHIC AXES:').grid(column=0, row=row_interface,padx = 2, pady=(4, 1), stick='ne')
+    axes_title = Button(content_frame, relief=FLAT, anchor='w')
+    axes_title.grid(column=0, row=row_interface, padx=2, pady=(4, 1), sticky='nw')
     axes_limits = Frame(content_frame)
     axes_limits.grid(column=1, row=row_interface, columnspan=20, pady=1, sticky='nw')
     x_limits = Frame(axes_limits)
@@ -724,10 +729,20 @@ def create_interface():
     second_y_axes_dist = DoubleVar(value=50)
     Entry(axes_distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
     row_interface +=1
+    axes_last_row = row_interface - 1
+
+    def update_custom_axes_block(axes_opened):
+        """The block of the custom y axes is inside GRAPHIC AXES: it shows only in the custom mode, with
+        that block open."""
+        if plot_mode.get() == 'custom' and axes_opened:
+            custom_axes_block.grid()
+        else:
+            custom_axes_block.grid_remove()
 
     def apply_plot_mode():
         """In the custom mode, take out the options that only the standard plot uses; put them back, as they
-        were, in the standard mode. The rows under them go up together, as one block."""
+        were, in the standard mode. The rows under them go up together, as one block. The custom mode opens
+        GRAPHIC AXES, where its y axes are; the standard mode leaves it as it is."""
         if plot_mode.get() == 'standard':
             wavelength_row.pack(anchor='w', after=size_row)
             curves_row.pack(anchor='w', after=wavelength_row)
@@ -740,7 +755,7 @@ def create_interface():
             # The whole frame: a frame whose rows are all taken out keeps its last size.
             plot_options.grid_remove()
             y_limits.pack_forget()
-            custom_axes_block.grid()
+            axes_block(True)
 
     
     row_interface +=1
@@ -748,8 +763,17 @@ def create_interface():
     Label(content_frame, text = '', font=('TkDefaultFont', 3)).grid(column=0, row=row_interface,padx = 2, pady=0, stick='e')
     row_interface +=1
 
+    format_first_row = row_interface
+
     # Title format: font, size, bold, italic and distance to the plot.
-    Label(content_frame, text = 'FORMAT:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
+    # Like TEXT VALUES: the button of the block and "TITLE:" share the cell of the first column.
+    format_cell = Frame(content_frame)
+    format_cell.grid(column=0, row=row_interface, padx=2, pady=1, sticky='we')
+    format_cell.columnconfigure(1, weight=1)
+    format_title = Button(format_cell, relief=FLAT, anchor='w')
+    format_title.grid(column=0, row=0, sticky='w')
+    format_name = Label(format_cell, text='TITLE:')
+    format_name.grid(column=1, row=0, sticky='e', padx=(10, 0))
     # The title options are in one frame, so the row does not depend on the columns of the other rows.
     Label(content_frame, text="Title Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
     title_row = Frame(content_frame)
@@ -780,7 +804,7 @@ def create_interface():
     row_interface +=1
 
     # Graphic format: font, size of the axis names and bold, in a frame like the title row.
-    Label(content_frame, text = 'GRAPHIC FORMAT:').grid(column=0, row=row_interface, padx=2, pady=1, stick='e')
+    Label(content_frame, text = 'GRAPHIC:').grid(column=0, row=row_interface, padx=2, pady=1, stick='e')
     Label(content_frame, text="Graphic Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
 
     graphic_row = Frame(content_frame)
@@ -839,13 +863,24 @@ def create_interface():
     row_interface +=1
 
     row_interface +=1
+    format_last_row = row_interface - 1
+    bars_first_row = row_interface
+
     # Empty row that separates the blocks.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=10, stick='e')
 
     # Size, height and opacity of the bars of the categorical values, in one frame,
     # so their texts are not cut by the columns of the other rows.
     # Centered in the row, like the fields beside it (the empty row above makes the row taller).
-    Label(content_frame, text = 'TEXT VALUES - BARS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
+    # The button of the block and "BARS:" share the cell of the first column: the button on the left and
+    # "BARS:" at the right edge, where "GRAPHIC:", "LEGEND:" and "LABELS:" also end.
+    bars_cell = Frame(content_frame)
+    bars_cell.grid(column=0, row=row_interface, padx=2, pady=(10, 2), sticky='we')
+    bars_cell.columnconfigure(1, weight=1)
+    bars_title = Button(bars_cell, relief=FLAT, anchor='w')
+    bars_title.grid(column=0, row=0, sticky='w')
+    bars_name = Label(bars_cell, text='BARS:')
+    bars_name.grid(column=1, row=0, sticky='e', padx=(10, 0))
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
     # First row: the bars of all the categorical values (all the fractions).
@@ -867,7 +902,7 @@ def create_interface():
 
     # Size and position of the names of the fractions, in one frame,
     # so their texts are not cut by the columns of the other rows.
-    Label(content_frame, text = 'TEXT VALUES - LABELS:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='ne')
+    Label(content_frame, text = 'LABELS:').grid(column=0, row=row_interface, padx=2, pady=1, sticky='ne')
     frac_labels = Frame(content_frame)
     # At the top of the row, like the title, so the title stays at the height of the first row of fields.
     frac_labels.grid(column=1, row=row_interface, pady=1, sticky='nw', columnspan=20)
@@ -893,6 +928,40 @@ def create_interface():
     Entry(frac_labels, textvariable=cat_label_center_percent, width=5).grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
 
     row_interface +=1
+    bars_last_row = row_interface - 1
+
+    def make_collapsible(title_button, title, first_row, last_row, keep=(), also_hide=(), on_change=None):
+        """Make title_button open and close a block: it shows or hides everything on the rows first_row to
+        last_row of the window, but the button itself and the widgets in keep, and also the widgets in
+        also_hide (that are inside one of the kept ones). on_change, if given, is called with True or False
+        each time the block opens or closes. The block starts closed.
+        Returns the function that opens it (show(True)) or closes it (show(False))."""
+        widgets = [widget for widget in content_frame.grid_slaves()
+                   if first_row <= int(widget.grid_info()['row']) <= last_row
+                   and widget is not title_button and widget not in keep] + list(also_hide)
+
+        def show(opened):
+            for widget in widgets:
+                if opened:
+                    widget.grid()
+                else:
+                    widget.grid_remove()
+            title_button.config(text=f"{'▼' if opened else '▶'} {title}", command=lambda: show(not opened))
+            show.is_open = opened
+            if on_change:
+                on_change(opened)
+
+        show(False)
+        return show
+
+    # The custom y axes are inside GRAPHIC AXES (update_custom_axes_block shows or hides them with it).
+    axes_block = make_collapsible(axes_title, "GRAPHIC AXES", axes_first_row, axes_last_row,
+                                  on_change=update_custom_axes_block)
+    blocks = [axes_block,
+              make_collapsible(format_title, "FORMAT", format_first_row, format_last_row,
+                               keep=(format_cell,), also_hide=(format_name,)),
+              make_collapsible(bars_title, "TEXT VALUES", bars_first_row, bars_last_row,
+                               keep=(bars_cell,), also_hide=(bars_name,))]
 
     def get_parameters():
         if folders_missing(source_chosen.get(), destination_chosen.get()):
@@ -1046,12 +1115,18 @@ def create_interface():
         content_frame.grid_columnconfigure(i, weight=1)
 
     # The size of the content, to size the window (the scroll area follows it, see the <Configure> above).
+    # It is measured with the blocks open, so the window has its full size and it stays the same when
+    # they open or close; they are closed again right after.
+    for show in blocks:
+        show(True)
     content_frame.update_idletasks()
     # The window is as wide as its content (and the vertical scroll bar), up to the width of the screen.
     window_width = content_frame.winfo_reqwidth() + scrollbar_y.winfo_reqwidth()
     window_height = content_frame.winfo_reqheight() + scrollbar_x.winfo_reqheight()
     main_window.geometry(f"{min(window_width, main_window.winfo_screenwidth())}x"
                          f"{min(window_height, main_window.winfo_screenheight())}")
+    for show in blocks:
+        show(False)
 
     # The content grows with the window.
     main_window.grid_rowconfigure(0, weight=1)
