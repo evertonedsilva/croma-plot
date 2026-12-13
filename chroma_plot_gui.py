@@ -355,7 +355,10 @@ def create_interface():
 
     # PLOT OPTIONS block in its own frame, with fixed column widths (PLOT_OPTIONS_COLUMN_WIDTHS),
     # so its spacing does not depend on the other rows.
-    Label(content_frame, text = 'PLOT OPTIONS:').grid(column=0, row=row_interface,padx = 2, pady = 1, stick='ne')
+    # Its title is the button that opens and closes it (make_collapsible, after the last widget); it starts open.
+    plot_first_row = row_interface
+    plot_title = Button(content_frame, relief=FLAT, anchor='w')
+    plot_title.grid(column=0, row=row_interface, padx=2, pady=1, sticky='nw')
     plot_options = Frame(content_frame)
     plot_options.grid(column=1, row=row_interface+1, pady=1, sticky='nw', columnspan=20)
     for column, width in PLOT_OPTIONS_COLUMN_WIDTHS.items():
@@ -398,6 +401,7 @@ def create_interface():
 
     row_interface +=1
     row_interface +=1
+    plot_last_row = row_interface - 1
 
     # row with the wavelengths
     wavelength_row = Frame(first_rows)
@@ -739,6 +743,12 @@ def create_interface():
         else:
             custom_axes_block.grid_remove()
 
+    def keep_plot_options_by_mode(opened):
+        """Opening the PLOT OPTIONS block shows all of its widgets; in the custom mode the frame of the
+        options that only the standard plot uses has to stay out."""
+        if opened and plot_mode.get() == 'custom':
+            plot_options.grid_remove()
+
     def apply_plot_mode():
         """In the custom mode, take out the options that only the standard plot uses; put them back, as they
         were, in the standard mode. The rows under them go up together, as one block. The custom mode opens
@@ -955,9 +965,11 @@ def create_interface():
         return show
 
     # The custom y axes are inside GRAPHIC AXES (update_custom_axes_block shows or hides them with it).
+    plot_options_block = make_collapsible(plot_title, "PLOT OPTIONS", plot_first_row, plot_last_row,
+                                          on_change=keep_plot_options_by_mode)
     axes_block = make_collapsible(axes_title, "GRAPHIC AXES", axes_first_row, axes_last_row,
                                   on_change=update_custom_axes_block)
-    blocks = [axes_block,
+    blocks = [plot_options_block, axes_block,
               make_collapsible(format_title, "FORMAT", format_first_row, format_last_row,
                                keep=(format_cell,), also_hide=(format_name,)),
               make_collapsible(bars_title, "TEXT VALUES", bars_first_row, bars_last_row,
@@ -1127,6 +1139,7 @@ def create_interface():
                          f"{min(window_height, main_window.winfo_screenheight())}")
     for show in blocks:
         show(False)
+    plot_options_block(True)  # PLOT OPTIONS is the only block that starts open
 
     # The content grows with the window.
     main_window.grid_rowconfigure(0, weight=1)
