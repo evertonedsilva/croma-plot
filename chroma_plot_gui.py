@@ -1,5 +1,6 @@
 """Window to choose the folders and plot settings, then plot every file."""
 import math
+from typing import NamedTuple
 from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
@@ -262,19 +263,6 @@ def number_problem(fields):
     """
     for name, text in fields:
         try:
-            float(text)
-        except ValueError:
-            return f"{name} must be a number"
-    return None
-
-
-def number_problem(fields):
-    """Reason why the plot cannot go on because of a typed number, or None if all are numbers.
-
-    fields are (name, text) of the number fields, in the order of the window; only the first wrong one is told.
-    """
-    for name, text in fields:
-        try:
             number = float(text)
         except ValueError:
             return f"{name} must be a number"
@@ -365,26 +353,38 @@ def bars_problem(texts):
 
     texts are the texts of the fields of BAR_PERCENT_FIELDS, in the same order. The first wrong one is told.
     """
-    return percent_problem([(name, text, minimum, maximum, minimum_allowed)
-                            for (name, minimum, maximum, minimum_allowed), text in zip(BAR_PERCENT_FIELDS, texts)])
+    return range_problem([(name, text, minimum, maximum, minimum_allowed)
+                          for (name, minimum, maximum, minimum_allowed), text in zip(BAR_PERCENT_FIELDS, texts)])
 
 
-def percent_problem(fields):
-    """Reason why a percentage typed in the window is not accepted, or None.
+class RangeField(NamedTuple):
+    """A number field of the window and the range it accepts: from minimum to maximum, or only above minimum
+    when minimum_allowed is False; only whole numbers when whole is True."""
+    name: str
+    text: str
+    minimum: float
+    maximum: float
+    minimum_allowed: bool = True
+    whole: bool = False
 
-    fields are (name, text, minimum, maximum, minimum_allowed) in the order of the window. Each one must be a
-    number up to maximum, and from minimum on (if minimum_allowed) or above it (if not). Only the first wrong
-    one is told.
+
+def range_problem(fields):
+    """Reason why a number typed in the window is not accepted, or None.
+
+    fields are RangeField (or tuples with the same items) in the order of the window. Only the first wrong one
+    is told.
     """
-    for name, text, minimum, maximum, minimum_allowed in fields:
+    for field in fields:
+        name, text, minimum, maximum, minimum_allowed, whole = RangeField(*field)
         problem = number_problem([(name, text)])
         if problem:
             return problem
         value = float(text)
-        if minimum_allowed and not minimum <= value <= maximum:
-            return f"{name} must be from {minimum} to {maximum}"
-        if not minimum_allowed and not minimum < value <= maximum:
-            return f"{name} must be greater than {minimum} and at most {maximum}"
+        inside = (minimum <= value if minimum_allowed else minimum < value) and value <= maximum
+        if not inside or (whole and value != int(value)):
+            if not minimum_allowed:
+                return f"{name} must be greater than {minimum} and at most {maximum}"
+            return f"{name} must be {'a whole number ' if whole else ''}from {minimum} to {maximum}"
     return None
 
 
@@ -392,13 +392,7 @@ def y_axes_distance_problem(text):
     """Reason why the distance of the third y axis (typed in the window, in points) is not accepted, or None.
 
     It must be a number from 0 to MAX_Y_AXES_DISTANCE: a negative one would put the axis over the second one."""
-    name = "Second-Third Y Axes Distance"
-    problem = number_problem([(name, text)])
-    if problem:
-        return problem
-    if not 0 <= float(text) <= MAX_Y_AXES_DISTANCE:
-        return f"{name} must be from 0 to {MAX_Y_AXES_DISTANCE}"
-    return None
+    return range_problem([("Second-Third Y Axes Distance", text, 0, MAX_Y_AXES_DISTANCE)])
 
 
 def selected_fractions_problem(text):
@@ -411,39 +405,20 @@ def selected_fractions_problem(text):
 def legend_columns_problem(text):
     """Reason why the number of columns of the legend (typed in the window) is not accepted, or None.
     It must be a whole number from 1 to MAX_LEGEND_COLUMNS: with more columns the legend does not fit in the plot."""
-    name = "Legend Columns"
-    problem = number_problem([(name, text)])
-    if problem:
-        return problem
-    columns = float(text)
-    if columns != int(columns) or not 1 <= columns <= MAX_LEGEND_COLUMNS:
-        return f"{name} must be a whole number from 1 to {MAX_LEGEND_COLUMNS}"
-    return None
+    return range_problem([("Legend Columns", text, 1, MAX_LEGEND_COLUMNS, True, True)])
 
 
 def line_size_problem(text):
     """Reason why the thickness of the lines of the curves (typed in the window, in points) is not accepted,
     or None. It must be a number above 0 and at most MAX_LINE_SIZE; it may have decimals, e.g. 0.5."""
-    name = "Line Signals Size"
-    problem = number_problem([(name, text)])
-    if problem:
-        return problem
-    if not 0 < float(text) <= MAX_LINE_SIZE:
-        return f"{name} must be greater than 0 and at most {MAX_LINE_SIZE}"
-    return None
+    return range_problem([("Line Signals Size", text, 0, MAX_LINE_SIZE, False)])
 
 
 def title_distance_problem(text):
     """Reason why the distance between the title and the graphic (typed in the window, in points) is not
     accepted, or None. It must be a number from -MAX_TITLE_DISTANCE to MAX_TITLE_DISTANCE; a negative one puts
     the title over the graphic."""
-    name = "Distance Title-Graphic"
-    problem = number_problem([(name, text)])
-    if problem:
-        return problem
-    if not -MAX_TITLE_DISTANCE <= float(text) <= MAX_TITLE_DISTANCE:
-        return f"{name} must be from -{MAX_TITLE_DISTANCE} to {MAX_TITLE_DISTANCE}"
-    return None
+    return range_problem([("Distance Title-Graphic", text, -MAX_TITLE_DISTANCE, MAX_TITLE_DISTANCE)])
 
 
 def font_sizes_problem(fields):
@@ -452,15 +427,7 @@ def font_sizes_problem(fields):
     fields are (name, text, whole) in the order of the window: whole is True when the size must be a whole
     number. Each size must be a number from MIN_FONT_SIZE to MAX_FONT_SIZE; only the first wrong one is told.
     """
-    for name, text, whole in fields:
-        problem = number_problem([(name, text)])
-        if problem:
-            return problem
-        size = float(text)
-        if (whole and size != int(size)) or not MIN_FONT_SIZE <= size <= MAX_FONT_SIZE:
-            kind = "a whole number" if whole else "a number"
-            return f"{name} must be {kind} from {MIN_FONT_SIZE} to {MAX_FONT_SIZE}"
-    return None
+    return range_problem([(name, text, MIN_FONT_SIZE, MAX_FONT_SIZE, True, whole) for name, text, whole in fields])
 
 
 class ErrorBalloon:

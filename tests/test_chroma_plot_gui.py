@@ -424,8 +424,8 @@ def test_font_sizes_problem_is_none_for_sizes_in_range(fields):
     (("Title Font Size", "12.5", True), "Title Font Size must be a whole number from 1 to 72"),
     (("Title Font Size", "0", True), "Title Font Size must be a whole number from 1 to 72"),
     (("Title Font Size", "73", True), "Title Font Size must be a whole number from 1 to 72"),
-    (("Ticks Size", "0.5", False), "Ticks Size must be a number from 1 to 72"),
-    (("Ticks Size", "72.5", False), "Ticks Size must be a number from 1 to 72"),
+    (("Ticks Size", "0.5", False), "Ticks Size must be from 1 to 72"),
+    (("Ticks Size", "72.5", False), "Ticks Size must be from 1 to 72"),
 ])
 def test_font_sizes_problem_tells_what_is_wrong(field, problem):
     assert chroma_plot_gui.font_sizes_problem([field]) == problem
@@ -437,13 +437,13 @@ def test_font_sizes_problem_stops_at_the_first_wrong_field():
 
 
 @pytest.mark.parametrize("text", ["0.1", "50", "100"])
-def test_percent_problem_is_none_for_a_value_in_range_without_its_minimum(text):
-    assert chroma_plot_gui.percent_problem([("Size", text, 0, 100, False)]) is None
+def test_range_problem_is_none_for_a_value_in_range_without_its_minimum(text):
+    assert chroma_plot_gui.range_problem([("Size", text, 0, 100, False)]) is None
 
 
 @pytest.mark.parametrize("text", ["0", "50", "100"])
-def test_percent_problem_is_none_for_a_value_in_range_with_its_minimum(text):
-    assert chroma_plot_gui.percent_problem([("Opacity", text, 0, 100, True)]) is None
+def test_range_problem_is_none_for_a_value_in_range_with_its_minimum(text):
+    assert chroma_plot_gui.range_problem([("Opacity", text, 0, 100, True)]) is None
 
 
 @pytest.mark.parametrize("field, problem", [
@@ -453,13 +453,13 @@ def test_percent_problem_is_none_for_a_value_in_range_with_its_minimum(text):
     (("Opacity", "-1", 0, 100, True), "Opacity must be from 0 to 100"),
     (("Opacity", "101", 0, 100, True), "Opacity must be from 0 to 100"),
 ])
-def test_percent_problem_tells_what_is_wrong(field, problem):
-    assert chroma_plot_gui.percent_problem([field]) == problem
+def test_range_problem_tells_what_is_wrong(field, problem):
+    assert chroma_plot_gui.range_problem([field]) == problem
 
 
-def test_percent_problem_stops_at_the_first_wrong_field():
+def test_range_problem_stops_at_the_first_wrong_field():
     fields = [("Size", "50", 0, 100, False), ("Height", "0", 0, 100, False), ("Opacity", "abc", 0, 100, True)]
-    assert chroma_plot_gui.percent_problem(fields) == "Height must be greater than 0 and at most 100"
+    assert chroma_plot_gui.range_problem(fields) == "Height must be greater than 0 and at most 100"
 
 
 @pytest.mark.parametrize("width, height, opacity", [
