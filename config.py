@@ -8,8 +8,8 @@ class PlotConfig:
     plot_pdf: int = 1
     plot_png: int = 1
     plot_resolution: float = 300
-    fig_width_cm: float = 18
-    fig_height_cm: float = 10
+    fig_width_cm: float = 17
+    fig_height_cm: float = 10.5
     lang: str = 'en'  # 'en' or 'pt'
 
     # Unit of the x axis: the unit of the plot and the unit of the files with no unit. "" = no unit,

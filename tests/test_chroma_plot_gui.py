@@ -267,6 +267,52 @@ def test_folders_missing_unless_both_the_source_and_the_destination_were_chosen(
     assert not folders_missing(True, True)
 
 
+def test_number_problem_is_none_when_every_field_is_a_number():
+    assert chroma_plot_gui.number_problem([("DPI", "300"), ("Width (cm)", "18"), ("Height (cm)", "10.5")]) is None
+
+
+@pytest.mark.parametrize("text", ["", "   ", "abc", "1,5", "12cm", "nan", "inf", "-inf"])
+def test_number_problem_names_the_field_that_is_not_a_number(text):
+    assert chroma_plot_gui.number_problem([("DPI", "300"), ("Width (cm)", text)]) == "Width (cm) must be a number"
+
+
+def test_number_problem_stops_at_the_first_wrong_field():
+    # Two wrong fields: only the first one, in the order of the window, is told.
+    assert chroma_plot_gui.number_problem([("DPI", "x"), ("Width (cm)", "y")]) == "DPI must be a number"
+
+
+def test_figure_size_problem_is_none_for_the_default_size():
+    assert chroma_plot_gui.figure_size_problem("300", "18", "10") is None
+
+
+@pytest.mark.parametrize("dpi, width, height, problem", [
+    ("abc", "18", "10", "DPI must be a number"),
+    ("300", "", "10", "Width (cm) must be a number"),
+    ("300", "18", "nan", "Height (cm) must be a number"),
+    ("0", "18", "10", "DPI must be greater than 0"),
+    ("300", "-18", "-10", "Width (cm) must be greater than 0"),
+])
+def test_figure_size_problem_tells_the_field_that_is_not_a_positive_number(dpi, width, height, problem):
+    assert chroma_plot_gui.figure_size_problem(dpi, width, height) == problem
+
+
+@pytest.mark.parametrize("dpi, width, height", [
+    ("1200", "50", "50"),  # 558 million pixels: too big
+    ("0.001", "18", "10"),  # a few pixels: too small
+])
+def test_figure_size_problem_when_the_image_in_pixels_is_out_of_range(dpi, width, height):
+    assert chroma_plot_gui.figure_size_problem(dpi, width, height) == \
+        "Figure size out of range: check Width, Height or DPI"
+
+
+@pytest.mark.parametrize("dpi, width, height", [
+    ("1200", "18", "10"),  # 40 million pixels
+    ("300", "50", "50"),  # 35 million pixels
+])
+def test_figure_size_problem_is_none_for_big_images_inside_the_range(dpi, width, height):
+    assert chroma_plot_gui.figure_size_problem(dpi, width, height) is None
+
+
 class FakeVariable:
     """Stands for a tkinter StringVar, which needs a window."""
     def __init__(self, value):

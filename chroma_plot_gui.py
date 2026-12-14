@@ -1,4 +1,5 @@
 """Window to choose the folders and plot settings, then plot every file."""
+import math
 from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
@@ -41,6 +42,15 @@ CONTENT_COLUMN_WIDTHS = {5: 80}
 DEFAULT_FONT = PlotConfig().font
 # Width (in characters) of the boxes to choose the font of the title and of the graphic.
 FONT_BOX_WIDTH = 25
+# Inches in one centimeter (the same value the plot uses), and the range accepted for the image in pixels.
+CM_TO_INCH = 0.3937
+# Figure size when the window opens, and the value a field goes back to when its size is not accepted:
+# a width of 17 cm (two columns of an article) and a height that follows the golden ratio.
+DEFAULT_DPI = 300
+DEFAULT_WIDTH_CM = 17
+DEFAULT_HEIGHT_CM = 10.5
+MIN_FIGURE_PIXELS = 100 * 100
+MAX_FIGURE_PIXELS = 100_000_000
 
 
 def font_choices(names):
@@ -203,6 +213,54 @@ def folders_missing(source_chosen, destination_chosen):
     return not (source_chosen and destination_chosen)
 
 
+def number_problem(fields):
+    """Reason why the plot cannot go on because of a typed number, or None if all are numbers.
+
+    fields are (name, text) of the number fields, in the order of the window; only the first wrong one is told.
+    """
+    for name, text in fields:
+        try:
+            float(text)
+        except ValueError:
+            return f"{name} must be a number"
+    return None
+
+
+def number_problem(fields):
+    """Reason why the plot cannot go on because of a typed number, or None if all are numbers.
+
+    fields are (name, text) of the number fields, in the order of the window; only the first wrong one is told.
+    """
+    for name, text in fields:
+        try:
+            number = float(text)
+        except ValueError:
+            return f"{name} must be a number"
+        if not math.isfinite(number):
+            return f"{name} must be a number"
+    return None
+
+
+def figure_size_problem(dpi_text, width_text, height_text):
+    """Reason why the figure size (DPI, Width and Height typed in the window) is not accepted, or None.
+
+    Each field must be a number greater than 0, and the image that the three make, in pixels, must be
+    between MIN_FIGURE_PIXELS and MAX_FIGURE_PIXELS.
+    """
+    fields = [("DPI", dpi_text), ("Width (cm)", width_text), ("Height (cm)", height_text)]
+    problem = number_problem(fields)
+    if problem:
+        return problem
+    for name, text in fields:
+        if float(text) <= 0:
+            return f"{name} must be greater than 0"
+    dpi, width, height = (float(text) for _, text in fields)
+    pixels = (width * CM_TO_INCH * dpi) * (height * CM_TO_INCH * dpi)
+    if not MIN_FIGURE_PIXELS <= pixels <= MAX_FIGURE_PIXELS:
+        return "Figure size out of range: check Width, Height or DPI"
+    return None
+
+
 def section_text(title, items):
     """The title and one line per (file name, message) in items."""
     return "\n".join([title] + [f"  {name}: {message}" for name, message in items])
@@ -242,6 +300,41 @@ def show_report(text, title="Plot report"):
     box.config(state=DISABLED)  # read-only
     box.pack(fill=BOTH, expand=True, padx=5, pady=5)
     Button(window, text="OK", command=window.destroy).pack(pady=5)
+
+
+class ErrorBalloon:
+    """Small balloon with an error text, under a widget. It closes with a click anywhere in the window, or after a while."""
+    CLOSE_AFTER_MS = 5000
+    # The click that opens the balloon (e.g. on another field) must not close it right away.
+    IGNORE_CLICKS_MS = 300
+
+    def __init__(self, window):
+        self.window = None
+        self.accepts_click = False
+        window.bind_all('<Button-1>', self.close_on_click, add='+')
+
+    def show(self, widget, text):
+        self.close()
+        self.accepts_click = False
+        self.window = Toplevel(widget)
+        self.window.overrideredirect(True)  # no title bar or border: only the text
+        self.window.geometry(f"+{widget.winfo_rootx()}+{widget.winfo_rooty() + widget.winfo_height() + 2}")
+        Label(self.window, text=text, bg='lightyellow', fg='red', relief=SOLID, borderwidth=1,
+              padx=4, pady=2).pack()
+        self.window.after(self.CLOSE_AFTER_MS, self.close)
+        self.window.after(self.IGNORE_CLICKS_MS, self.accept_click)
+
+    def accept_click(self):
+        self.accepts_click = True
+
+    def close_on_click(self, event):
+        if self.accepts_click:
+            self.close()
+
+    def close(self):
+        if self.window is not None:
+            self.window.destroy()
+            self.window = None
 
 
 def select_directory(path_var):
@@ -345,7 +438,7 @@ def create_interface():
     Checkbutton(destination_row, text="PNG", variable=plot_png ).pack(side=LEFT)
 
     Label(destination_row, text="DPI:").pack(side=LEFT, padx=(5, 2))
-    plot_resolution = DoubleVar(value=300)
+    plot_resolution = DoubleVar(value=DEFAULT_DPI)
     dpi_field = Entry(destination_row, textvariable=plot_resolution, width=5)
     dpi_field.pack(side=LEFT, padx=(2, 5))
 
@@ -386,11 +479,11 @@ def create_interface():
     size_row = Frame(first_rows)
     size_row.pack(anchor='w')
     Label(size_row, text="Width (cm):").pack(side=LEFT, padx=(5, 2))
-    width_default = StringVar(value=18)
+    width_default = StringVar(value=DEFAULT_WIDTH_CM)
     fig_width_cm_field = Entry(size_row, textvariable=width_default, width=5)
     fig_width_cm_field.pack(side=LEFT, padx=(2, 5))
     Label(size_row, text="Height (cm):").pack(side=LEFT, padx=(5, 2))
-    height_default = StringVar(value=10)
+    height_default = StringVar(value=DEFAULT_HEIGHT_CM)
     fig_height_cm_field = Entry(size_row, textvariable=height_default, width=5)
     fig_height_cm_field.pack(side=LEFT, padx=(2, 5))
     # Language of the texts of the plot, in the same row.
@@ -398,6 +491,27 @@ def create_interface():
     lang = StringVar(value='en')
     Radiobutton(size_row, text="English", variable=lang, value='en').pack(side=LEFT)
     Radiobutton(size_row, text="Português", variable=lang, value='pt').pack(side=LEFT, padx=(10, 0))
+    # Small balloon, under the field, with the problem of the figure size (DPI, Width, Height). It opens when one of
+    # the three fields loses the focus (and that field goes back to its default), and closes with a click
+    # anywhere in the window, or after 5 seconds.
+    figure_size_balloon = ErrorBalloon(main_window)
+    # The variable and the default value of each of the three fields.
+    figure_size_defaults = {dpi_field: (plot_resolution, DEFAULT_DPI),
+                            fig_width_cm_field: (width_default, DEFAULT_WIDTH_CM),
+                            fig_height_cm_field: (height_default, DEFAULT_HEIGHT_CM)}
+
+    def show_figure_size_problem(event):
+        figure_size_balloon.close()
+        problem = figure_size_problem(dpi_field.get(), fig_width_cm_field.get(), fig_height_cm_field.get())
+        if not problem:
+            return
+        # The field that was left goes back to its default value.
+        variable, default = figure_size_defaults[event.widget]
+        variable.set(default)
+        figure_size_balloon.show(event.widget, problem)
+
+    for field in (dpi_field, fig_width_cm_field, fig_height_cm_field):
+        field.bind('<FocusOut>', show_figure_size_problem)
 
     row_interface +=1
     row_interface +=1
@@ -978,6 +1092,10 @@ def create_interface():
     def get_parameters():
         if folders_missing(source_chosen.get(), destination_chosen.get()):
             messagebox.showwarning("No folder", "Choose the Source and Destination folders")
+            return
+        size_problem = figure_size_problem(dpi_field.get(), fig_width_cm_field.get(), fig_height_cm_field.get())
+        if size_problem:
+            messagebox.showwarning("Figure size", size_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
