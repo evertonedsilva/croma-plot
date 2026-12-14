@@ -63,6 +63,9 @@ DEFAULT_Y_MAX = 305
 # Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
 DEFAULT_Y_AXES_DISTANCE = 50
 MAX_Y_AXES_DISTANCE = 300
+# Distance (points) between the title and the graphic when the window opens, and the largest accepted (up or down).
+DEFAULT_TITLE_DISTANCE = 10
+MAX_TITLE_DISTANCE = 300
 # Font sizes (points) when the window opens, and the range accepted for all of them.
 DEFAULT_TITLE_FONT_SIZE = 12
 DEFAULT_GRAPHIC_FONT_SIZE = 10
@@ -366,6 +369,19 @@ def y_axes_distance_problem(text):
         return problem
     if not 0 <= float(text) <= MAX_Y_AXES_DISTANCE:
         return f"{name} must be from 0 to {MAX_Y_AXES_DISTANCE}"
+    return None
+
+
+def title_distance_problem(text):
+    """Reason why the distance between the title and the graphic (typed in the window, in points) is not
+    accepted, or None. It must be a number from -MAX_TITLE_DISTANCE to MAX_TITLE_DISTANCE; a negative one puts
+    the title over the graphic."""
+    name = "Distance Title-Graphic"
+    problem = number_problem([(name, text)])
+    if problem:
+        return problem
+    if not -MAX_TITLE_DISTANCE <= float(text) <= MAX_TITLE_DISTANCE:
+        return f"{name} must be from -{MAX_TITLE_DISTANCE} to {MAX_TITLE_DISTANCE}"
     return None
 
 
@@ -1040,8 +1056,11 @@ def create_interface():
 
     # Distance between the title and the plot.
     Label(title_row, text="Distance Title-Graphic:").pack(side=LEFT, padx=(10, 2))
-    title_distance = DoubleVar(value=10)
-    Entry(title_row, textvariable=title_distance, width=5).pack(side=LEFT, padx=(2, 5))
+    title_distance = DoubleVar(value=DEFAULT_TITLE_DISTANCE)
+    title_distance_field = Entry(title_row, textvariable=title_distance, width=5)
+    title_distance_field.pack(side=LEFT, padx=(2, 5))
+    balloon_on_focus_out({title_distance_field: (title_distance, DEFAULT_TITLE_DISTANCE)},
+                         lambda: title_distance_problem(title_distance_field.get()))
     row_interface +=1
 
     # Graphic format: font, size of the axis names and bold, in a frame like the title row.
@@ -1240,6 +1259,10 @@ def create_interface():
             ("Name Label Size", cat_label_size_field.get(), False)])
         if font_problem:
             messagebox.showwarning("Font sizes", font_problem)
+            return
+        title_problem = title_distance_problem(title_distance_field.get())
+        if title_problem:
+            messagebox.showwarning("Title distance", title_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')

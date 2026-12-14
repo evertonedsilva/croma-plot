@@ -337,6 +337,21 @@ def test_selected_bars_problem_names_the_field_that_is_wrong(size, height, opaci
     assert chroma_plot_gui.selected_bars_problem(size, height, opacity) == problem
 
 
+@pytest.mark.parametrize("text", ["10", "0", "300", "-300", "-2.5"])
+def test_title_distance_problem_is_none_for_values_in_range(text):
+    assert chroma_plot_gui.title_distance_problem(text) is None
+
+
+@pytest.mark.parametrize("text, problem", [
+    ("abc", "Distance Title-Graphic must be a number"),
+    ("", "Distance Title-Graphic must be a number"),
+    ("300.5", "Distance Title-Graphic must be from -300 to 300"),
+    ("-300.5", "Distance Title-Graphic must be from -300 to 300"),
+])
+def test_title_distance_problem_tells_what_is_wrong(text, problem):
+    assert chroma_plot_gui.title_distance_problem(text) == problem
+
+
 @pytest.mark.parametrize("text", ["50", "0", "300", "12.5"])
 def test_y_axes_distance_problem_is_none_for_values_in_range(text):
     assert chroma_plot_gui.y_axes_distance_problem(text) is None
