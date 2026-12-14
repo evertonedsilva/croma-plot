@@ -337,6 +337,16 @@ def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, 
     assert selected_bars_problem(size, height, opacity) == problem
 
 
+@pytest.mark.parametrize("text", ["2,3,4,5", "A1", " A1 , 12 ", "7,"])
+def test_selected_fractions_problem_is_none_with_at_least_one_name(text):
+    assert chroma_plot_gui.selected_fractions_problem(text) is None
+
+
+@pytest.mark.parametrize("text", ["", "   ", ",", " , ,"])
+def test_selected_fractions_problem_tells_the_list_is_empty(text):
+    assert chroma_plot_gui.selected_fractions_problem(text) == "Fractions list is empty"
+
+
 @pytest.mark.parametrize("text", ["1", "4", "7", "4.0"])
 def test_legend_columns_problem_is_none_for_values_in_range(text):
     assert chroma_plot_gui.legend_columns_problem(text) is None

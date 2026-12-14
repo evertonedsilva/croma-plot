@@ -8,7 +8,7 @@ from tkinter import ttk
 
 from matplotlib import font_manager
 
-from plotting import check_and_process_files_to_plot, settings_problem
+from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
 from reader import scan_folder, NO_UNIT, UNTITLED_NAME, UNTITLED_COLUMN
 from config import PlotConfig
 
@@ -72,6 +72,8 @@ DEFAULT_Y_MAX = 305
 # Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
 DEFAULT_Y_AXES_DISTANCE = 50
 MAX_Y_AXES_DISTANCE = 300
+# Fractions typed after "Selected:" when the window opens.
+DEFAULT_SELECTED_FRACTIONS = '2,3,4,5'
 # Columns of the legend when the window opens, and the most that fit in the plot.
 DEFAULT_LEGEND_COLUMNS = 4
 MAX_LEGEND_COLUMNS = 7
@@ -396,6 +398,13 @@ def y_axes_distance_problem(text):
         return problem
     if not 0 <= float(text) <= MAX_Y_AXES_DISTANCE:
         return f"{name} must be from 0 to {MAX_Y_AXES_DISTANCE}"
+    return None
+
+
+def selected_fractions_problem(text):
+    """Reason why the fractions typed after "Selected:" are not accepted, or None: the list must have a name."""
+    if not parse_selected_fractions(text):
+        return "Fractions list is empty"
     return None
 
 
@@ -767,9 +776,11 @@ def create_interface():
     fraction_names_name_user_button = Radiobutton(fraction_names_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_user_button.pack(side=LEFT, padx=(10, 0))
     # Fractions typed by the user, separated by commas (on only with "Selected:").
-    fraction_names_user = StringVar(value='2,3,4,5')
+    fraction_names_user = StringVar(value=DEFAULT_SELECTED_FRACTIONS)
     fraction_names_field = Entry(fraction_names_row, state=DISABLED, textvariable=fraction_names_user, width=SELECTED_FRACTIONS_FIELD_WIDTH)
     fraction_names_field.pack(side=LEFT, padx=(2, 5))
+    balloon_on_focus_out({fraction_names_field: (fraction_names_user, DEFAULT_SELECTED_FRACTIONS)},
+                         lambda: selected_fractions_problem(fraction_names_field.get()))
 
     # Row with the size, height and opacity of the bars of the selected fractions, right under the
     # choice of the fraction names; in one frame, so it does not depend on the columns of the block.
@@ -1350,6 +1361,11 @@ def create_interface():
         if legend_problem:
             messagebox.showwarning("Legend columns", legend_problem)
             return
+        if fraction_names_aut.get() == 'n':  # the typed list is used only with "Selected:"
+            fractions_problem = selected_fractions_problem(fraction_names_field.get())
+            if fractions_problem:
+                messagebox.showwarning("Selected fractions", fractions_problem)
+                return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
 

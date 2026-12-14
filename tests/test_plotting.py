@@ -860,6 +860,39 @@ def test_plot_fractions_draws_on_the_given_axes_with_the_given_legend_name():
     assert bars.get_label() == "Injections"
 
 
+def plot_fractions_warnings(cfg, x_axis=Axis(0, 4, 1)):
+    """The warnings that plot_fractions gives for a file with the fractions A1, 2 and 3."""
+    data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": ["A1", "2", "3"]})
+    figure, axes = plt.subplots()
+    warnings = []
+    plot_fractions(cfg, data, "Frac (ml)", "Frac (num)", "Fractions", x_axis, Axis(0, 1, 0.2), axes,
+                   warn=warnings.append)
+    plt.close(figure)
+    return warnings
+
+
+def test_plot_fractions_warns_about_the_selected_fractions_that_are_not_in_the_file():
+    cfg = PlotConfig(fraction_names_auto='n', selected_fractions='A1, 7, B9')
+    assert plot_fractions_warnings(cfg) == ["Fractions not found: 7, B9"]
+
+
+def test_plot_fractions_does_not_warn_when_all_the_selected_fractions_are_in_the_file():
+    cfg = PlotConfig(fraction_names_auto='n', selected_fractions='A1, 3')
+    assert plot_fractions_warnings(cfg) == []
+
+
+def test_plot_fractions_does_not_warn_about_the_typed_list_when_all_the_names_are_shown():
+    # With "All" the typed list is not used.
+    cfg = PlotConfig(fraction_names_auto='y', selected_fractions='7')
+    assert plot_fractions_warnings(cfg) == []
+
+
+def test_plot_fractions_does_not_warn_about_a_selected_fraction_outside_the_x_range():
+    # The fraction 3 is in the file; it only is not in the range of the x axis (0 to 2.5).
+    cfg = PlotConfig(fraction_names_auto='n', selected_fractions='3')
+    assert plot_fractions_warnings(cfg, Axis(0, 2.5, 1)) == []
+
+
 def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
     # The fractions hide "Waste" and "Out 1"; the categorical curves of the custom y axes hide nothing.
     data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": ["1", "Waste", "3"]})

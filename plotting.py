@@ -255,11 +255,14 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     return lines
 
 
-def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hidden_names=HIDDEN_FRACTIONS):
+def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hidden_names=HIDDEN_FRACTIONS,
+                   warn=None):
     """Draw the fraction bars and names on axes, with legend_label in the legend. Returns the bars for the
     legend, or None. Also draws any categorical curve of the custom y axes (names in place of fractions).
 
-    The names in hidden_names (Waste / Out 1) get no bar and no name.
+    The names in hidden_names (Waste / Out 1) get no bar and no name. warn, if given, is called with the message
+    "Fractions not found: ..." when a fraction typed in selected_fractions (used with fraction_names_auto 'n')
+    is not in the file.
     """
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
     fraction_data = data_raw[data_raw[volume].notna()][[volume, names]].copy()
@@ -268,6 +271,11 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
 
     fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], hidden_names)
     fraction_data = fraction_data[~fraction_data[names].isin(hidden_names)]
+    if warn and cfg.fraction_names_auto == 'n':
+        names_in_file = set(fraction_data[names].astype(str))
+        not_found = [name for name in parse_selected_fractions(cfg.selected_fractions) if name not in names_in_file]
+        if not_found:
+            warn(f"Fractions not found: {', '.join(not_found)}")
     delta_x = x_axis.max - x_axis.min
     delta_y = y_axis.max - y_axis.min
 
@@ -644,7 +652,8 @@ def akta_plotting(cfg, file_path, destination_dir):
 
     # Before the right axes are made: the bars are drawn on the current axes, Y1.
     if plot_frac == 1:
-        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis, main_axes)
+        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis, main_axes,
+                              warn=warn)
         if bars is not None:
             legend_items.append(bars)
 
