@@ -540,6 +540,14 @@ def create_interface():
     # The canvas scrolls over the whole content, and follows it when it changes size (e.g. in the other plot mode).
     content_frame.bind("<Configure>", lambda event: canvas.config(scrollregion=canvas.bbox("all")))
 
+    def scroll_with_mouse_wheel(event):
+        # Only in the main window (the report window has its own scroll). On Windows, event.delta is 120 for each
+        # step of the wheel, positive when it turns up.
+        if event.widget.winfo_toplevel() is main_window:
+            canvas.yview_scroll(-(event.delta // 120), "units")
+
+    main_window.bind_all("<MouseWheel>", scroll_with_mouse_wheel)
+
     content_frame.columnconfigure(0, weight=2)
     content_frame.columnconfigure((0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20), weight=1)
     for column, width in CONTENT_COLUMN_WIDTHS.items():
