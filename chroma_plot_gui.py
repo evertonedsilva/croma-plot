@@ -543,6 +543,10 @@ def create_interface():
         for field in defaults:
             field.bind('<FocusOut>', show_problem)
 
+    def balloon_for_number_field(field, variable, default, name):
+        """balloon_on_focus_out for one field that only has to be a number; name is how the balloon calls it."""
+        balloon_on_focus_out({field: (variable, default)}, lambda: number_problem([(name, field.get())]))
+
     balloon_on_focus_out({dpi_field: (plot_resolution, DEFAULT_DPI),
                           fig_width_cm_field: (width_default, DEFAULT_WIDTH_CM),
                           fig_height_cm_field: (height_default, DEFAULT_HEIGHT_CM)},
@@ -760,8 +764,7 @@ def create_interface():
     x_min_user = DoubleVar(value=DEFAULT_X_MIN)
     x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
     x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
-    balloon_on_focus_out({x_min_user_field: (x_min_user, DEFAULT_X_MIN)},
-                         lambda: number_problem([("X min", x_min_user_field.get())]))
+    balloon_for_number_field(x_min_user_field, x_min_user, DEFAULT_X_MIN, "X min")
 
     # Maximum of the x axis, under its minimum.
     Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -773,8 +776,7 @@ def create_interface():
     x_max_user = DoubleVar(value=DEFAULT_X_MAX)
     x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
     x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
-    balloon_on_focus_out({x_max_user_field: (x_max_user, DEFAULT_X_MAX)},
-                         lambda: number_problem([("X max", x_max_user_field.get())]))
+    balloon_for_number_field(x_max_user_field, x_max_user, DEFAULT_X_MAX, "X max")
 
     # Minimum of the y axis.
     Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
@@ -786,8 +788,7 @@ def create_interface():
     y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
     y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
     y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
-    balloon_on_focus_out({y_min_user_field: (y_min_user, DEFAULT_Y_MIN)},
-                         lambda: number_problem([("Y min", y_min_user_field.get())]))
+    balloon_for_number_field(y_min_user_field, y_min_user, DEFAULT_Y_MIN, "Y min")
 
     # Maximum of the y axis, under its minimum.
     Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -799,8 +800,7 @@ def create_interface():
     y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
     y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
     y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
-    balloon_on_focus_out({y_max_user_field: (y_max_user, DEFAULT_Y_MAX)},
-                         lambda: number_problem([("Y max", y_max_user_field.get())]))
+    balloon_for_number_field(y_max_user_field, y_max_user, DEFAULT_Y_MAX, "Y max")
     row_interface +=1
 
     # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
@@ -842,6 +842,7 @@ def create_interface():
         Radiobutton(type_row, text="Text Values", variable=axis_type, value='cat').pack(side=LEFT)
         # Limits of the axis: automatic, or typed by the user (the field is on only with "Custom:").
         limits = {}
+        limit_fields = {}
         for row, limit, default in ((5, 'min', 0), (6, 'max', 100)):
             auto = StringVar(value='y')
             value = DoubleVar(value=default)
@@ -852,9 +853,12 @@ def create_interface():
             Radiobutton(column, text="Custom:", variable=auto, value='n',
                         command=lambda field=field: toggle_entries_n("n", [field])).grid(column=2, row=row, sticky='w')
             field.grid(column=3, row=row, sticky='w')
+            balloon_for_number_field(field, value, default, f"{axis} {limit}")
             limits[limit] = (auto, value)
+            limit_fields[limit] = field
         return {'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
-                'accept_unit': accept_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits}
+                'accept_unit': accept_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits,
+                'limit_fields': limit_fields}
 
     def mark_curve(y_axis, label):
         # Called by a box of the list of a y axis: marks or unmarks its curve and shows the result on the button.
@@ -1175,6 +1179,13 @@ def create_interface():
 
         # The custom mode plots only the curves chosen for Y1, Y2 and Y3; the options of the standard plot are not used.
         custom = plot_mode.get() == 'custom'
+        if custom:
+            y_limits_problem = number_problem(
+                [(f"Y{number} {limit}", y_axis['limit_fields'][limit].get())
+                 for number, y_axis in enumerate(y_axes_columns, start=1) for limit in ('min', 'max')])
+            if y_limits_problem:
+                messagebox.showwarning("Y axes limits", y_limits_problem)
+                return
         custom_parameters, custom_problem = custom_axes_settings(
             custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [])
         if custom_problem:
