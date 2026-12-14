@@ -285,6 +285,13 @@ def limits_order_problem(axes):
     return None
 
 
+def output_problem(pdf, png):
+    """Reason why the output formats marked in the window are not accepted, or None: with none, nothing is saved."""
+    if not (pdf or png):
+        return "Choose at least one output"
+    return None
+
+
 def figure_size_problem(dpi_text, width_text, height_text):
     """Reason why the figure size (DPI, Width and Height typed in the window) is not accepted, or None.
 
@@ -588,11 +595,22 @@ def create_interface():
 
     Label(destination_row, text = 'Output format:').pack(side=LEFT, padx=(25, 2))
 
+    def keep_one_output(variable, button):
+        """Called by the PDF and PNG boxes: the last one marked cannot be unmarked, and the balloon tells why."""
+        problem = output_problem(plot_pdf.get(), plot_png.get())
+        if problem:
+            variable.set(1)
+            error_balloon.show(button, problem)
+
     plot_pdf = IntVar(value=1)
-    Checkbutton(destination_row, text="PDF", variable=plot_pdf).pack(side=LEFT)
+    pdf_button = Checkbutton(destination_row, text="PDF", variable=plot_pdf,
+                             command=lambda: keep_one_output(plot_pdf, pdf_button))
+    pdf_button.pack(side=LEFT)
 
     plot_png = IntVar(value=1)
-    Checkbutton(destination_row, text="PNG", variable=plot_png ).pack(side=LEFT)
+    png_button = Checkbutton(destination_row, text="PNG", variable=plot_png,
+                             command=lambda: keep_one_output(plot_png, png_button))
+    png_button.pack(side=LEFT)
 
     Label(destination_row, text="DPI:").pack(side=LEFT, padx=(5, 2))
     plot_resolution = DoubleVar(value=DEFAULT_DPI)

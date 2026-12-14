@@ -303,6 +303,16 @@ def test_the_balloon_shows_the_limits_order_problem_whole():
     assert chroma_plot_gui.without_field_name(problem) == problem
 
 
+@pytest.mark.parametrize("pdf, png", [(1, 1), (1, 0), (0, 1)])
+def test_output_problem_is_none_with_at_least_one_output(pdf, png):
+    assert chroma_plot_gui.output_problem(pdf, png) is None
+
+
+def test_output_problem_without_any_output():
+    # Nothing would be saved.
+    assert chroma_plot_gui.output_problem(0, 0) == "Choose at least one output"
+
+
 def test_limits_order_problem_stops_at_the_first_wrong_axis():
     assert chroma_plot_gui.limits_order_problem([("X", "n", "1", "n", "2"), ("Y1", "n", "9", "n", "3"),
                                                  ("Y2", "n", "9", "n", "3")]) == "Y1 min has to be less than Y1 max"
