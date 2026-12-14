@@ -63,6 +63,9 @@ DEFAULT_Y_MAX = 305
 # Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
 DEFAULT_Y_AXES_DISTANCE = 50
 MAX_Y_AXES_DISTANCE = 300
+# Columns of the legend when the window opens, and the most that fit in the plot.
+DEFAULT_LEGEND_COLUMNS = 4
+MAX_LEGEND_COLUMNS = 7
 # Thickness (points) of the lines of the curves when the window opens, and the largest accepted.
 DEFAULT_LINE_SIZE = 1
 MAX_LINE_SIZE = 20
@@ -372,6 +375,19 @@ def y_axes_distance_problem(text):
         return problem
     if not 0 <= float(text) <= MAX_Y_AXES_DISTANCE:
         return f"{name} must be from 0 to {MAX_Y_AXES_DISTANCE}"
+    return None
+
+
+def legend_columns_problem(text):
+    """Reason why the number of columns of the legend (typed in the window) is not accepted, or None.
+    It must be a whole number from 1 to MAX_LEGEND_COLUMNS: with more columns the legend does not fit in the plot."""
+    name = "Legend Columns"
+    problem = number_problem([(name, text)])
+    if problem:
+        return problem
+    columns = float(text)
+    if columns != int(columns) or not 1 <= columns <= MAX_LEGEND_COLUMNS:
+        return f"{name} must be a whole number from 1 to {MAX_LEGEND_COLUMNS}"
     return None
 
 
@@ -1132,8 +1148,11 @@ def create_interface():
     balloon_for_font_size(legend_font_size_field, legend_font_size, DEFAULT_LEGEND_FONT_SIZE, "Legend Font Size", True)
 
     Label(content_frame, text="Legend Columns:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
-    legcol = IntVar(value=4)
-    Entry(content_frame, textvariable=legcol, width=5).grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    legcol = IntVar(value=DEFAULT_LEGEND_COLUMNS)
+    legcol_field = Entry(content_frame, textvariable=legcol, width=5)
+    legcol_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    balloon_on_focus_out({legcol_field: (legcol, DEFAULT_LEGEND_COLUMNS)},
+                         lambda: legend_columns_problem(legcol_field.get()))
 
     # Distance between the legend and the plot (turned off for now).
     #Label(content_frame, text="Distance Legend-Graphic:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
@@ -1284,6 +1303,10 @@ def create_interface():
         line_problem = line_size_problem(line_size_field.get())
         if line_problem:
             messagebox.showwarning("Line size", line_problem)
+            return
+        legend_problem = legend_columns_problem(legcol_field.get())
+        if legend_problem:
+            messagebox.showwarning("Legend columns", legend_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')

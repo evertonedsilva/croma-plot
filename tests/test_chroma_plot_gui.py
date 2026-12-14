@@ -337,6 +337,22 @@ def test_selected_bars_problem_names_the_field_that_is_wrong(size, height, opaci
     assert chroma_plot_gui.selected_bars_problem(size, height, opacity) == problem
 
 
+@pytest.mark.parametrize("text", ["1", "4", "7", "4.0"])
+def test_legend_columns_problem_is_none_for_values_in_range(text):
+    assert chroma_plot_gui.legend_columns_problem(text) is None
+
+
+@pytest.mark.parametrize("text, problem", [
+    ("abc", "Legend Columns must be a number"),
+    ("", "Legend Columns must be a number"),
+    ("0", "Legend Columns must be a whole number from 1 to 7"),
+    ("8", "Legend Columns must be a whole number from 1 to 7"),
+    ("2.5", "Legend Columns must be a whole number from 1 to 7"),
+])
+def test_legend_columns_problem_tells_what_is_wrong(text, problem):
+    assert chroma_plot_gui.legend_columns_problem(text) == problem
+
+
 @pytest.mark.parametrize("text", ["1", "0.5", "0.01", "20"])
 def test_line_size_problem_is_none_for_values_in_range(text):
     assert chroma_plot_gui.line_size_problem(text) is None
