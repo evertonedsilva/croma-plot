@@ -11,7 +11,7 @@ from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, 
                       mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
-                      axis_order, settings_problem, curves_axis, plot_curves, plot_fractions)
+                      axis_order, settings_problem, curves_axis, plot_curves, plot_fractions, no_curve_message)
 from config import PlotConfig
 
 
@@ -582,12 +582,33 @@ def write_asc(folder, name, curves):
     return path
 
 
+def test_no_curve_message_gives_the_warnings_of_the_file_as_the_reason():
+    assert no_curve_message(["280 nm is in min, not ml", "no fraction data"]) == \
+        "nothing to plot: 280 nm is in min, not ml; no fraction data"
+
+
+def test_no_curve_message_without_warnings_is_only_nothing_to_plot():
+    assert no_curve_message([]) == "nothing to plot"
+
+
+def test_a_file_with_only_the_254_nm_in_min_and_the_280_nm_in_ml_asked_says_why_nothing_is_plotted(tmp_path):
+    # The 254 nm is not asked for, so it is ignored; the 280 nm is not in the file in any unit.
+    path = write_asc(tmp_path, "only_254_in_min.asc", [("UV1_254nm", "min", "mAU")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',))
+
+    with pytest.raises(ValueError) as error:
+        akta_plotting(cfg, path, tmp_path)
+
+    assert str(error.value) == ("nothing to plot: 280 nm missing; no fraction data; no conductivity data; "
+                                "no gradient data")
+
+
 def test_without_a_master_unit_a_file_in_minutes_is_not_plotted(tmp_path):
     # The unit of the plot is the one of the config, never searched in the file: with none (""),
     # the plot has no unit (NaN), so the curve in min is not found and there is nothing to plot.
     path = write_asc(tmp_path, "minutes.asc", [("UV1_280nm", "min", "mAU")])
 
-    with pytest.raises(ValueError, match="no absorbance data"):
+    with pytest.raises(ValueError, match="nothing to plot"):
         akta_plotting(PlotConfig(plot_pdf=0), path, tmp_path)
     assert not (tmp_path / "minutes.png").exists()
 
@@ -641,7 +662,7 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     path = write_asc(tmp_path, "wrong_unit.asc", [("UV1_280nm", "ml", "mAU")])
     # Without the override, the curve in "ml" does not fit the unit "min" of the plot: nothing to plot.
     plain = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min")
-    with pytest.raises(ValueError, match="no absorbance data"):
+    with pytest.raises(ValueError, match="nothing to plot: 280 nm is in ml, not min"):
         akta_plotting(plain, path, tmp_path)
 
     override = PlotConfig(plot_pdf=0, plot_frac=0, plot_cond=0, plot_grad=0, x_unit="min", x_unit_override=1)

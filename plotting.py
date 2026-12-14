@@ -439,6 +439,13 @@ def not_found_message(columns, curve, wavelength, label, missing_message, elutio
     return f"{label} is in {curve_unit}, not {elution_unit}"
 
 
+def no_curve_message(file_warnings):
+    """Error of a file with no curve to plot: "nothing to plot", and the warnings of the file as the reason."""
+    if not file_warnings:
+        return "nothing to plot"
+    return "nothing to plot: " + "; ".join(file_warnings)
+
+
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
@@ -621,7 +628,7 @@ def akta_plotting(cfg, file_path, destination_dir):
                  if plotted}
     order = axis_order(available)
     if not order:
-        raise ValueError(f"no absorbance data in {file_name}")
+        raise ValueError(no_curve_message(file_warnings))
 
     # x axis: whole run of the curve(s) on Y1, unless the user set the limits.
     volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [cond_X], 'grad': [grad_X],
