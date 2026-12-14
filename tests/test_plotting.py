@@ -1081,6 +1081,27 @@ def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
     assert figure.axes[2].spines['right'].get_position() == ('outward', 40)
 
 
+def test_custom_y_axes_hide_an_empty_y1_and_keep_y2_on_the_right(tmp_path, monkeypatch):
+    # The user may want the curve on the right on purpose: Y2 stays there, and the empty Y1 shows nothing.
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y2_curves=(COND,)), custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    y1, y2 = figure.axes
+    assert not y1.yaxis.get_visible()
+    # The line of Y1 is drawn by every axes: none of them shows it.
+    assert not any(axes.spines['left'].get_visible() for axes in figure.axes)
+    assert y2.yaxis.get_visible() and y2.get_ylabel() == "Run:10_Cond (mS/cm)"
+
+
+def test_custom_y_axes_show_y1_when_it_has_a_curve(tmp_path, monkeypatch):
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(UV,), y2_curves=(COND,)),
+                                  custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].yaxis.get_visible()
+    assert all(axes.spines['left'].get_visible() for axes in figure.axes)
+
+
 def test_custom_y_axes_apply_the_typed_limits_of_each_axis_to_it(tmp_path, monkeypatch):
     cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y3_curves=(CONC,),
                         y1_min_auto='n', y1_min=-5, y1_max_auto='n', y1_max=50,

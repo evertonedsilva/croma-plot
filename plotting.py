@@ -495,6 +495,12 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
     main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
+    # Y1 is the main axes, so it always exists: with no curve, its numbers, label and line are hidden. Y2 and Y3
+    # stay where they are (the user may want the curves on the right on purpose).
+    y1_empty = not axes_curves[0]
+    if y1_empty:
+        main_axes.yaxis.set_visible(False)
+        main_axes.spines['left'].set_visible(False)
 
     units = (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)
     types = (cfg.y1_type, cfg.y2_type, cfg.y3_type)
@@ -508,6 +514,9 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
+        # The right axes also draw the line of Y1: hidden too when Y1 is empty.
+        if y1_empty:
+            axes.spines['left'].set_visible(False)
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
