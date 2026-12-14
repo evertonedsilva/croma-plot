@@ -313,6 +313,35 @@ def test_figure_size_problem_is_none_for_big_images_inside_the_range(dpi, width,
     assert chroma_plot_gui.figure_size_problem(dpi, width, height) is None
 
 
+@pytest.mark.parametrize("size, height, opacity", [
+    ("80", "20", "50"),  # the values of the window when it opens
+    ("1000", "1000", "100"),  # the largest accepted
+    ("0.1", "0.1", "0"),  # just above 0 for the size and the height; 0 is a transparent bar
+])
+def test_selected_bars_problem_is_none_for_values_in_range(size, height, opacity):
+    assert chroma_plot_gui.selected_bars_problem(size, height, opacity) is None
+
+
+@pytest.mark.parametrize("size, height, opacity, problem", [
+    ("abc", "20", "50", "Selected Frac Bar Size must be a number"),
+    ("80", "", "50", "Selected Frac Bar Height must be a number"),
+    ("80", "20", "nan", "Selected Frac Bar Opacity must be a number"),
+    ("0", "20", "50", "Selected Frac Bar Size must be greater than 0 and at most 1000"),
+    ("1000.5", "20", "50", "Selected Frac Bar Size must be greater than 0 and at most 1000"),
+    ("80", "-1", "50", "Selected Frac Bar Height must be greater than 0 and at most 1000"),
+    ("80", "1001", "50", "Selected Frac Bar Height must be greater than 0 and at most 1000"),
+    ("80", "20", "-1", "Selected Frac Bar Opacity must be from 0 to 100"),
+    ("80", "20", "101", "Selected Frac Bar Opacity must be from 0 to 100"),
+])
+def test_selected_bars_problem_names_the_field_that_is_wrong(size, height, opacity, problem):
+    assert chroma_plot_gui.selected_bars_problem(size, height, opacity) == problem
+
+
+def test_selected_bars_problem_stops_at_the_first_wrong_field():
+    assert chroma_plot_gui.selected_bars_problem("0", "-1", "500") == \
+        "Selected Frac Bar Size must be greater than 0 and at most 1000"
+
+
 class FakeVariable:
     """Stands for a tkinter StringVar, which needs a window."""
     def __init__(self, value):

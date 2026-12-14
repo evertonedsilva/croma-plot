@@ -49,6 +49,12 @@ CM_TO_INCH = 0.3937
 DEFAULT_DPI = 300
 DEFAULT_WIDTH_CM = 17
 DEFAULT_HEIGHT_CM = 10.5
+# Bars of the selected fractions when the window opens (Size %, Height %, Opacity %); Size and Height accept
+# up to MAX_SELECTED_BAR_PERCENT (a bar wider or taller than its space is fine, e.g. to go over the neighbors).
+DEFAULT_SELECTED_BAR_SIZE = 80
+DEFAULT_SELECTED_BAR_HEIGHT = 20
+DEFAULT_SELECTED_BAR_OPACITY = 50
+MAX_SELECTED_BAR_PERCENT = 1000
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
 
@@ -302,6 +308,27 @@ def show_report(text, title="Plot report"):
     Button(window, text="OK", command=window.destroy).pack(pady=5)
 
 
+def selected_bars_problem(size_text, height_text, opacity_text):
+    """Reason why the bars of the selected fractions (Size, Height and Opacity typed in the window) are not
+    accepted, or None.
+
+    Size and Height must be greater than 0 and at most MAX_SELECTED_BAR_PERCENT (%); Opacity, from 0 to 100 (%).
+    The first wrong field, in the order of the window, is told.
+    """
+    fields = [("Selected Frac Bar Size", size_text), ("Selected Frac Bar Height", height_text),
+              ("Selected Frac Bar Opacity", opacity_text)]
+    problem = number_problem(fields)
+    if problem:
+        return problem
+    size, height, opacity = (float(text) for _, text in fields)
+    for (name, _), value in zip(fields[:2], (size, height)):
+        if not 0 < value <= MAX_SELECTED_BAR_PERCENT:
+            return f"{name} must be greater than 0 and at most {MAX_SELECTED_BAR_PERCENT}"
+    if not 0 <= opacity <= 100:
+        return "Selected Frac Bar Opacity must be from 0 to 100"
+    return None
+
+
 class ErrorBalloon:
     """Small balloon with an error text, under a widget. It closes with a click anywhere in the window, or after a while."""
     CLOSE_AFTER_MS = 5000
@@ -494,24 +521,28 @@ def create_interface():
     # Small balloon, under the field, with the problem of the figure size (DPI, Width, Height). It opens when one of
     # the three fields loses the focus (and that field goes back to its default), and closes with a click
     # anywhere in the window, or after 5 seconds.
-    figure_size_balloon = ErrorBalloon(main_window)
-    # The variable and the default value of each of the three fields.
-    figure_size_defaults = {dpi_field: (plot_resolution, DEFAULT_DPI),
-                            fig_width_cm_field: (width_default, DEFAULT_WIDTH_CM),
-                            fig_height_cm_field: (height_default, DEFAULT_HEIGHT_CM)}
+    error_balloon = ErrorBalloon(main_window)
 
-    def show_figure_size_problem(event):
-        figure_size_balloon.close()
-        problem = figure_size_problem(dpi_field.get(), fig_width_cm_field.get(), fig_height_cm_field.get())
-        if not problem:
-            return
-        # The field that was left goes back to its default value.
-        variable, default = figure_size_defaults[event.widget]
-        variable.set(default)
-        figure_size_balloon.show(event.widget, problem)
+    def balloon_on_focus_out(defaults, problem_of):
+        """When a field of defaults loses the focus, show problem_of() (None if all is fine) in the balloon and
+        send that field back to its default value. defaults is {field: (variable, default value)}."""
+        def show_problem(event):
+            error_balloon.close()
+            problem = problem_of()
+            if not problem:
+                return
+            variable, default = defaults[event.widget]
+            variable.set(default)
+            error_balloon.show(event.widget, problem)
 
-    for field in (dpi_field, fig_width_cm_field, fig_height_cm_field):
-        field.bind('<FocusOut>', show_figure_size_problem)
+        for field in defaults:
+            field.bind('<FocusOut>', show_problem)
+
+    balloon_on_focus_out({dpi_field: (plot_resolution, DEFAULT_DPI),
+                          fig_width_cm_field: (width_default, DEFAULT_WIDTH_CM),
+                          fig_height_cm_field: (height_default, DEFAULT_HEIGHT_CM)},
+                         lambda: figure_size_problem(dpi_field.get(), fig_width_cm_field.get(),
+                                                     fig_height_cm_field.get()))
 
     row_interface +=1
     row_interface +=1
@@ -612,14 +643,22 @@ def create_interface():
     selected_bars_row = Frame(plot_options)
     selected_bars_row.grid(column=1, row=3, columnspan=9, sticky='w', pady=1)
     Label(selected_bars_row, text="Selected Frac Bar Size (Frac Volume %):").pack(side=LEFT, padx=(5, 2))
-    percBar_width_selec_frac = DoubleVar(value=80)
-    Entry(selected_bars_row, textvariable=percBar_width_selec_frac, width=5).pack(side=LEFT, padx=(2, 5))
+    percBar_width_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_SIZE)
+    selected_bar_size_field = Entry(selected_bars_row, textvariable=percBar_width_selec_frac, width=5)
+    selected_bar_size_field.pack(side=LEFT, padx=(2, 5))
     Label(selected_bars_row, text="Selected Frac Bar Height (Y %):").pack(side=LEFT, padx=(25, 2))
-    percBar_height_selec_frac = DoubleVar(value=20)
-    Entry(selected_bars_row, textvariable=percBar_height_selec_frac, width=5).pack(side=LEFT, padx=(2, 5))
+    percBar_height_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_HEIGHT)
+    selected_bar_height_field = Entry(selected_bars_row, textvariable=percBar_height_selec_frac, width=5)
+    selected_bar_height_field.pack(side=LEFT, padx=(2, 5))
     Label(selected_bars_row, text="Selected Frac Bar opacity (%):").pack(side=LEFT, padx=(25, 2))
-    bar_select_inten = DoubleVar(value=50)
-    Entry(selected_bars_row, textvariable=bar_select_inten, width=5).pack(side=LEFT, padx=(2, 5))
+    bar_select_inten = DoubleVar(value=DEFAULT_SELECTED_BAR_OPACITY)
+    selected_bar_opacity_field = Entry(selected_bars_row, textvariable=bar_select_inten, width=5)
+    selected_bar_opacity_field.pack(side=LEFT, padx=(2, 5))
+    balloon_on_focus_out({selected_bar_size_field: (percBar_width_selec_frac, DEFAULT_SELECTED_BAR_SIZE),
+                          selected_bar_height_field: (percBar_height_selec_frac, DEFAULT_SELECTED_BAR_HEIGHT),
+                          selected_bar_opacity_field: (bar_select_inten, DEFAULT_SELECTED_BAR_OPACITY)},
+                         lambda: selected_bars_problem(selected_bar_size_field.get(), selected_bar_height_field.get(),
+                                                       selected_bar_opacity_field.get()))
 
     # Row with the options of the selected fractions.
     # Show only the bars of the selected fractions.
@@ -1096,6 +1135,11 @@ def create_interface():
         size_problem = figure_size_problem(dpi_field.get(), fig_width_cm_field.get(), fig_height_cm_field.get())
         if size_problem:
             messagebox.showwarning("Figure size", size_problem)
+            return
+        bars_problem = selected_bars_problem(selected_bar_size_field.get(), selected_bar_height_field.get(),
+                                             selected_bar_opacity_field.get())
+        if bars_problem:
+            messagebox.showwarning("Selected fractions bars", bars_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
