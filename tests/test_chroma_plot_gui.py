@@ -337,6 +337,21 @@ def test_selected_bars_problem_names_the_field_that_is_wrong(size, height, opaci
     assert chroma_plot_gui.selected_bars_problem(size, height, opacity) == problem
 
 
+@pytest.mark.parametrize("text", ["50", "0", "300", "12.5"])
+def test_y_axes_distance_problem_is_none_for_values_in_range(text):
+    assert chroma_plot_gui.y_axes_distance_problem(text) is None
+
+
+@pytest.mark.parametrize("text, problem", [
+    ("abc", "Second-Third Y Axes Distance must be a number"),
+    ("", "Second-Third Y Axes Distance must be a number"),
+    ("-1", "Second-Third Y Axes Distance must be from 0 to 300"),
+    ("300.5", "Second-Third Y Axes Distance must be from 0 to 300"),
+])
+def test_y_axes_distance_problem_tells_what_is_wrong(text, problem):
+    assert chroma_plot_gui.y_axes_distance_problem(text) == problem
+
+
 def test_selected_bars_problem_stops_at_the_first_wrong_field():
     assert chroma_plot_gui.selected_bars_problem("0", "-1", "500") == \
         "Selected Frac Bar Size must be greater than 0 and at most 1000"

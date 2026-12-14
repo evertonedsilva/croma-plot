@@ -60,6 +60,9 @@ DEFAULT_X_MIN = 3
 DEFAULT_X_MAX = 160
 DEFAULT_Y_MIN = -0.2
 DEFAULT_Y_MAX = 305
+# Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
+DEFAULT_Y_AXES_DISTANCE = 50
+MAX_Y_AXES_DISTANCE = 300
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
 
@@ -331,6 +334,19 @@ def selected_bars_problem(size_text, height_text, opacity_text):
             return f"{name} must be greater than 0 and at most {MAX_SELECTED_BAR_PERCENT}"
     if not 0 <= opacity <= 100:
         return "Selected Frac Bar Opacity must be from 0 to 100"
+    return None
+
+
+def y_axes_distance_problem(text):
+    """Reason why the distance of the third y axis (typed in the window, in points) is not accepted, or None.
+
+    It must be a number from 0 to MAX_Y_AXES_DISTANCE: a negative one would put the axis over the second one."""
+    name = "Second-Third Y Axes Distance"
+    problem = number_problem([(name, text)])
+    if problem:
+        return problem
+    if not 0 <= float(text) <= MAX_Y_AXES_DISTANCE:
+        return f"{name} must be from 0 to {MAX_Y_AXES_DISTANCE}"
     return None
 
 
@@ -900,8 +916,11 @@ def create_interface():
     axes_distance_row = Frame(content_frame)
     axes_distance_row.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
     Label(axes_distance_row, text="Second-Third Y Axes (Right) Distance:").pack(side=LEFT, padx=(5, 2))
-    second_y_axes_dist = DoubleVar(value=50)
-    Entry(axes_distance_row, textvariable=second_y_axes_dist, width=5).pack(side=LEFT, padx=(2, 5))
+    second_y_axes_dist = DoubleVar(value=DEFAULT_Y_AXES_DISTANCE)
+    second_y_axes_dist_field = Entry(axes_distance_row, textvariable=second_y_axes_dist, width=5)
+    second_y_axes_dist_field.pack(side=LEFT, padx=(2, 5))
+    balloon_on_focus_out({second_y_axes_dist_field: (second_y_axes_dist, DEFAULT_Y_AXES_DISTANCE)},
+                         lambda: y_axes_distance_problem(second_y_axes_dist_field.get()))
     row_interface +=1
     axes_last_row = row_interface - 1
 
@@ -1162,6 +1181,10 @@ def create_interface():
                                          ("Y min", y_min_user_field.get()), ("Y max", y_max_user_field.get())])
         if limits_problem:
             messagebox.showwarning("Axis limits", limits_problem)
+            return
+        distance_problem = y_axes_distance_problem(second_y_axes_dist_field.get())
+        if distance_problem:
+            messagebox.showwarning("Y axes distance", distance_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
