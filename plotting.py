@@ -191,7 +191,10 @@ def manual_y_limits(axis, min_auto, typed_min, max_auto, typed_max):
 
 
 def conductivity_axis(data_raw, volume, conductivity, x_axis):
-    """Automatic y axis of the conductivity: its values inside the x range, with margins."""
+    """Automatic y axis of the conductivity: its values inside the x range, with margins.
+
+    With no value in the whole run (an empty column), 0 to 1, like the absorbance with no values.
+    """
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
     cond_max = data[conductivity].max()
     cond_min = data[conductivity].min()
@@ -200,6 +203,8 @@ def conductivity_axis(data_raw, volume, conductivity, x_axis):
         cond_max = data_raw[conductivity].max()
     if math.isnan(cond_min):
         cond_min = data_raw[conductivity].min()
+    if math.isnan(cond_max):
+        return Axis(0, 1, axis_step(0, 1, 7))
 
     delta = cond_max - cond_min
     cond_max = cond_max + delta * 0.4
@@ -634,6 +639,9 @@ def akta_plotting(cfg, file_path, destination_dir):
     if cond_X is None and plot_cond == 1:
         warn(not_found_message(columns, "Cond", None, "conductivity", "no conductivity data", elution_unit))
         plot_cond = 0
+    elif plot_cond == 1 and df_data_raw[cond_Y].isna().all():
+        # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
+        warn("conductivity empty")
 
     if grad_X is None and plot_grad == 1:
         warn(not_found_message(columns, "Conc", None, "gradient", "no gradient data", elution_unit))

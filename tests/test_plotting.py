@@ -580,6 +580,29 @@ def test_automatic_axis_of_the_gradient_is_0_to_100_percent():
     assert automatic_axis(file_data(pd.DataFrame()), 'grad') == GRADIENT_AXIS
 
 
+def test_automatic_axis_of_an_empty_conductivity_is_0_to_1():
+    # Like the absorbance with no values: the axis is shown, empty.
+    data = pd.DataFrame({"c (ml)": [0.0, 1.0, 2.0], "c (mS/cm)": [float('nan')] * 3})
+    axis = automatic_axis(file_data(data, cond=("c (ml)", "c (mS/cm)")), 'cond')
+    assert (axis.min, axis.max) == (0, 1)
+
+
+def test_akta_plotting_plots_a_file_with_an_empty_conductivity_and_warns(tmp_path):
+    # The conductivity column is in the file, but has no value.
+    lines = [
+        "10\t\t10\t",
+        "Run:10_UV1_280nm\t\tRun:10_Cond\t",
+        "ml\t mAU\tml\t mS/cm",
+    ] + [f"{i},0\t{i * 10},0\t{i},0\t" for i in range(10)]
+    path = tmp_path / "empty_cond.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+
+    warnings = akta_plotting(PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=0, plot_frac=0), path, tmp_path)
+
+    assert warnings == ["conductivity empty"]
+    assert (tmp_path / "empty_cond.png").exists()
+
+
 def test_automatic_axis_of_the_fractions_is_0_to_1():
     # The fractions have no y value: the axis only holds the bars.
     axis = automatic_axis(file_data(pd.DataFrame()), 'frac')
