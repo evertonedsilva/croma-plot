@@ -49,12 +49,16 @@ CM_TO_INCH = 0.3937
 DEFAULT_DPI = 300
 DEFAULT_WIDTH_CM = 17
 DEFAULT_HEIGHT_CM = 10.5
-# Bars of the selected fractions when the window opens (Size %, Height %, Opacity %); Size and Height accept
-# up to MAX_SELECTED_BAR_PERCENT (a bar wider or taller than its space is fine, e.g. to go over the neighbors).
+# Bars of the selected fractions and bars of TEXT VALUES when the window opens (Size or Width %, Height %,
+# Opacity %); Size, Width and Height accept up to MAX_BAR_PERCENT (a bar wider or taller than its space is fine,
+# e.g. to go over the neighbors).
 DEFAULT_SELECTED_BAR_SIZE = 80
 DEFAULT_SELECTED_BAR_HEIGHT = 20
 DEFAULT_SELECTED_BAR_OPACITY = 50
-MAX_SELECTED_BAR_PERCENT = 1000
+DEFAULT_BAR_WIDTH = 80
+DEFAULT_BAR_HEIGHT = 20
+DEFAULT_BAR_OPACITY = 50
+MAX_BAR_PERCENT = 1000
 # Limits of the axes when the window opens (typed in the fields; they are used only with "Custom:").
 DEFAULT_X_MIN = 3
 DEFAULT_X_MAX = 160
@@ -333,17 +337,24 @@ def show_report(text, title="Plot report"):
     Button(window, text="OK", command=window.destroy).pack(pady=5)
 
 
-def selected_bars_problem(size_text, height_text, opacity_text):
-    """Reason why the bars of the selected fractions (Size, Height and Opacity typed in the window) are not
-    accepted, or None.
+# The percentage fields of the bars, in the order of the window: the bars of the selected fractions, then the
+# bars of TEXT VALUES. Each one is (name, minimum, maximum, minimum_allowed), as percent_problem wants.
+BAR_PERCENT_FIELDS = (
+    ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
+    ("Selected Frac Bar Height", 0, MAX_BAR_PERCENT, False),
+    ("Selected Frac Bar Opacity", 0, 100, True),
+    ("Bar Width", 0, MAX_BAR_PERCENT, False),
+    ("Bar Height", 0, MAX_BAR_PERCENT, False),
+    ("Bar Opacity", 0, 100, True))
 
-    Size and Height must be greater than 0 and at most MAX_SELECTED_BAR_PERCENT (%); Opacity, from 0 to 100 (%).
-    The first wrong field, in the order of the window, is told.
+
+def bars_problem(texts):
+    """Reason why the percentages of the bars typed in the window are not accepted, or None.
+
+    texts are the texts of the fields of BAR_PERCENT_FIELDS, in the same order. The first wrong one is told.
     """
-    return percent_problem([
-        ("Selected Frac Bar Size", size_text, 0, MAX_SELECTED_BAR_PERCENT, False),
-        ("Selected Frac Bar Height", height_text, 0, MAX_SELECTED_BAR_PERCENT, False),
-        ("Selected Frac Bar Opacity", opacity_text, 0, 100, True)])
+    return percent_problem([(name, text, minimum, maximum, minimum_allowed)
+                            for (name, minimum, maximum, minimum_allowed), text in zip(BAR_PERCENT_FIELDS, texts)])
 
 
 def percent_problem(fields):
@@ -766,11 +777,6 @@ def create_interface():
     bar_select_inten = DoubleVar(value=DEFAULT_SELECTED_BAR_OPACITY)
     selected_bar_opacity_field = Entry(selected_bars_row, textvariable=bar_select_inten, width=5)
     selected_bar_opacity_field.pack(side=LEFT, padx=(2, 5))
-    balloon_on_focus_out({selected_bar_size_field: (percBar_width_selec_frac, DEFAULT_SELECTED_BAR_SIZE),
-                          selected_bar_height_field: (percBar_height_selec_frac, DEFAULT_SELECTED_BAR_HEIGHT),
-                          selected_bar_opacity_field: (bar_select_inten, DEFAULT_SELECTED_BAR_OPACITY)},
-                         lambda: selected_bars_problem(selected_bar_size_field.get(), selected_bar_height_field.get(),
-                                                       selected_bar_opacity_field.get()))
 
     # Row with the options of the selected fractions.
     # Show only the bars of the selected fractions.
@@ -1185,16 +1191,35 @@ def create_interface():
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
     # First row: the bars of all the categorical values (all the fractions).
     Label(frac_bars, text="Bar Width (% of Interval):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
-    cat_bar_width_percent = DoubleVar(value=80)
-    Entry(frac_bars, textvariable=cat_bar_width_percent, width=5).grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_bar_width_percent = DoubleVar(value=DEFAULT_BAR_WIDTH)
+    cat_bar_width_field = Entry(frac_bars, textvariable=cat_bar_width_percent, width=5)
+    cat_bar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_bars, text="Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
-    cat_bar_height_percent = DoubleVar(value=20)
-    Entry(frac_bars, textvariable=cat_bar_height_percent, width=5).grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_bar_height_percent = DoubleVar(value=DEFAULT_BAR_HEIGHT)
+    cat_bar_height_field = Entry(frac_bars, textvariable=cat_bar_height_percent, width=5)
+    cat_bar_height_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_bars, text="Bar Opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
-    cat_bar_opacity_percent = DoubleVar(value=50)
-    Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5).grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_bar_opacity_percent = DoubleVar(value=DEFAULT_BAR_OPACITY)
+    cat_bar_opacity_field = Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5)
+    cat_bar_opacity_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+
+    # The percentages of the bars (the selected fractions' and these ones) are checked together, in the order of
+    # BAR_PERCENT_FIELDS: the fields, each with its variable and default value.
+    bar_percent_fields = [
+        (selected_bar_size_field, percBar_width_selec_frac, DEFAULT_SELECTED_BAR_SIZE),
+        (selected_bar_height_field, percBar_height_selec_frac, DEFAULT_SELECTED_BAR_HEIGHT),
+        (selected_bar_opacity_field, bar_select_inten, DEFAULT_SELECTED_BAR_OPACITY),
+        (cat_bar_width_field, cat_bar_width_percent, DEFAULT_BAR_WIDTH),
+        (cat_bar_height_field, cat_bar_height_percent, DEFAULT_BAR_HEIGHT),
+        (cat_bar_opacity_field, cat_bar_opacity_percent, DEFAULT_BAR_OPACITY)]
+
+    def bar_percent_problem():
+        return bars_problem([field.get() for field, _, _ in bar_percent_fields])
+
+    balloon_on_focus_out({field: (variable, default) for field, variable, default in bar_percent_fields},
+                         bar_percent_problem)
 
     row_interface +=1
     # Empty row that separates the blocks.
@@ -1275,10 +1300,9 @@ def create_interface():
         if size_problem:
             messagebox.showwarning("Figure size", size_problem)
             return
-        bars_problem = selected_bars_problem(selected_bar_size_field.get(), selected_bar_height_field.get(),
-                                             selected_bar_opacity_field.get())
-        if bars_problem:
-            messagebox.showwarning("Selected fractions bars", bars_problem)
+        percent_bars_problem = bar_percent_problem()
+        if percent_bars_problem:
+            messagebox.showwarning("Bars", percent_bars_problem)
             return
         limits_problem = number_problem([("X min", x_min_user_field.get()), ("X max", x_max_user_field.get()),
                                          ("Y min", y_min_user_field.get()), ("Y max", y_max_user_field.get())])

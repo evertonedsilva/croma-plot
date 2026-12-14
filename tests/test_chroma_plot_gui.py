@@ -318,8 +318,8 @@ def test_figure_size_problem_is_none_for_big_images_inside_the_range(dpi, width,
     ("1000", "1000", "100"),  # the largest accepted
     ("0.1", "0.1", "0"),  # just above 0 for the size and the height; 0 is a transparent bar
 ])
-def test_selected_bars_problem_is_none_for_values_in_range(size, height, opacity):
-    assert chroma_plot_gui.selected_bars_problem(size, height, opacity) is None
+def test_bars_problem_is_none_for_selected_bars_in_range(size, height, opacity):
+    assert selected_bars_problem(size, height, opacity) is None
 
 
 @pytest.mark.parametrize("size, height, opacity, problem", [
@@ -333,8 +333,8 @@ def test_selected_bars_problem_is_none_for_values_in_range(size, height, opacity
     ("80", "20", "-1", "Selected Frac Bar Opacity must be from 0 to 100"),
     ("80", "20", "101", "Selected Frac Bar Opacity must be from 0 to 100"),
 ])
-def test_selected_bars_problem_names_the_field_that_is_wrong(size, height, opacity, problem):
-    assert chroma_plot_gui.selected_bars_problem(size, height, opacity) == problem
+def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, opacity, problem):
+    assert selected_bars_problem(size, height, opacity) == problem
 
 
 @pytest.mark.parametrize("text", ["1", "4", "7", "4.0"])
@@ -452,8 +452,44 @@ def test_percent_problem_stops_at_the_first_wrong_field():
     assert chroma_plot_gui.percent_problem(fields) == "Height must be greater than 0 and at most 100"
 
 
+@pytest.mark.parametrize("width, height, opacity", [
+    ("80", "20", "50"),  # the values of the window when it opens
+    ("1000", "1000", "100"),  # the largest accepted
+    ("0.1", "0.1", "0"),
+])
+def test_bars_problem_is_none_for_text_values_bars_in_range(width, height, opacity):
+    assert text_values_bars_problem(width, height, opacity) is None
+
+
+@pytest.mark.parametrize("width, height, opacity, problem", [
+    ("abc", "20", "50", "Bar Width must be a number"),
+    ("80", "0", "50", "Bar Height must be greater than 0 and at most 1000"),
+    ("1001", "20", "50", "Bar Width must be greater than 0 and at most 1000"),
+    ("80", "20", "101", "Bar Opacity must be from 0 to 100"),
+    ("80", "20", "-1", "Bar Opacity must be from 0 to 100"),
+])
+def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, opacity, problem):
+    assert text_values_bars_problem(width, height, opacity) == problem
+
+
+def test_bars_problem_tells_the_selected_bars_before_the_text_values_bars():
+    # The order of the window: the bars of the selected fractions come first.
+    assert chroma_plot_gui.bars_problem(["0", "20", "50", "0", "20", "50"]) == \
+        "Selected Frac Bar Size must be greater than 0 and at most 1000"
+
+
+def selected_bars_problem(size, height, opacity):
+    """bars_problem with the Size, Height and Opacity of the selected bars; the bars of TEXT VALUES are fine."""
+    return chroma_plot_gui.bars_problem([size, height, opacity, "80", "20", "50"])
+
+
+def text_values_bars_problem(width, height, opacity):
+    """bars_problem with the Width, Height and Opacity of the bars of TEXT VALUES; the selected bars are fine."""
+    return chroma_plot_gui.bars_problem(["80", "20", "50", width, height, opacity])
+
+
 def test_selected_bars_problem_stops_at_the_first_wrong_field():
-    assert chroma_plot_gui.selected_bars_problem("0", "-1", "500") == \
+    assert selected_bars_problem("0", "-1", "500") == \
         "Selected Frac Bar Size must be greater than 0 and at most 1000"
 
 
