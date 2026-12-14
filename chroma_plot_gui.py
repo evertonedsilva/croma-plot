@@ -383,9 +383,16 @@ def range_problem(fields):
         inside = (minimum <= value if minimum_allowed else minimum < value) and value <= maximum
         if not inside or (whole and value != int(value)):
             if not minimum_allowed:
-                return f"{name} must be greater than {minimum} and at most {maximum}"
-            return f"{name} must be {'a whole number ' if whole else ''}from {minimum} to {maximum}"
+                return f"{name} must be above {minimum} and up to {maximum}"
+            return f"{name} must be {'an integer ' if whole else ''}between {minimum} and {maximum}"
     return None
+
+
+def without_field_name(message):
+    """The message of a problem without the name of the field, e.g. "DPI must be a number" -> "must be a number":
+    the error balloon is under the field. A message with no "must be", e.g. "Fractions list is empty", stays."""
+    _, must_be, rest = message.partition(" must be ")
+    return f"must be {rest}" if must_be else message
 
 
 def y_axes_distance_problem(text):
@@ -642,7 +649,7 @@ def create_interface():
                 return
             variable, default = defaults[event.widget]
             variable.set(default)
-            error_balloon.show(event.widget, problem)
+            error_balloon.show(event.widget, without_field_name(problem))
 
         for field in defaults:
             field.bind('<FocusOut>', show_problem)

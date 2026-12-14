@@ -326,15 +326,27 @@ def test_bars_problem_is_none_for_selected_bars_in_range(size, height, opacity):
     ("abc", "20", "50", "Selected Frac Bar Size must be a number"),
     ("80", "", "50", "Selected Frac Bar Height must be a number"),
     ("80", "20", "nan", "Selected Frac Bar Opacity must be a number"),
-    ("0", "20", "50", "Selected Frac Bar Size must be greater than 0 and at most 1000"),
-    ("1000.5", "20", "50", "Selected Frac Bar Size must be greater than 0 and at most 1000"),
-    ("80", "-1", "50", "Selected Frac Bar Height must be greater than 0 and at most 1000"),
-    ("80", "1001", "50", "Selected Frac Bar Height must be greater than 0 and at most 1000"),
-    ("80", "20", "-1", "Selected Frac Bar Opacity must be from 0 to 100"),
-    ("80", "20", "101", "Selected Frac Bar Opacity must be from 0 to 100"),
+    ("0", "20", "50", "Selected Frac Bar Size must be above 0 and up to 1000"),
+    ("1000.5", "20", "50", "Selected Frac Bar Size must be above 0 and up to 1000"),
+    ("80", "-1", "50", "Selected Frac Bar Height must be above 0 and up to 1000"),
+    ("80", "1001", "50", "Selected Frac Bar Height must be above 0 and up to 1000"),
+    ("80", "20", "-1", "Selected Frac Bar Opacity must be between 0 and 100"),
+    ("80", "20", "101", "Selected Frac Bar Opacity must be between 0 and 100"),
 ])
 def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, opacity, problem):
     assert selected_bars_problem(size, height, opacity) == problem
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("DPI must be a number", "must be a number"),
+    ("Name Label Distance (% Bar Height) must be between -1000 and 1000", "must be between -1000 and 1000"),
+    ("Legend Columns must be an integer between 1 and 7", "must be an integer between 1 and 7"),
+    ("Fractions list is empty", "Fractions list is empty"),
+    ("Figure size out of range: check Width, Height or DPI", "Figure size out of range: check Width, Height or DPI"),
+])
+def test_without_field_name_keeps_only_what_the_field_must_be(message, expected):
+    # The error balloon is under the field, so the name of the field is left out.
+    assert chroma_plot_gui.without_field_name(message) == expected
 
 
 @pytest.mark.parametrize("text", ["2,3,4,5", "A1", " A1 , 12 ", "7,"])
@@ -355,9 +367,9 @@ def test_legend_columns_problem_is_none_for_values_in_range(text):
 @pytest.mark.parametrize("text, problem", [
     ("abc", "Legend Columns must be a number"),
     ("", "Legend Columns must be a number"),
-    ("0", "Legend Columns must be a whole number from 1 to 7"),
-    ("8", "Legend Columns must be a whole number from 1 to 7"),
-    ("2.5", "Legend Columns must be a whole number from 1 to 7"),
+    ("0", "Legend Columns must be an integer between 1 and 7"),
+    ("8", "Legend Columns must be an integer between 1 and 7"),
+    ("2.5", "Legend Columns must be an integer between 1 and 7"),
 ])
 def test_legend_columns_problem_tells_what_is_wrong(text, problem):
     assert chroma_plot_gui.legend_columns_problem(text) == problem
@@ -371,9 +383,9 @@ def test_line_size_problem_is_none_for_values_in_range(text):
 @pytest.mark.parametrize("text, problem", [
     ("abc", "Line Signals Size must be a number"),
     ("", "Line Signals Size must be a number"),
-    ("0", "Line Signals Size must be greater than 0 and at most 20"),
-    ("-1", "Line Signals Size must be greater than 0 and at most 20"),
-    ("20.5", "Line Signals Size must be greater than 0 and at most 20"),
+    ("0", "Line Signals Size must be above 0 and up to 20"),
+    ("-1", "Line Signals Size must be above 0 and up to 20"),
+    ("20.5", "Line Signals Size must be above 0 and up to 20"),
 ])
 def test_line_size_problem_tells_what_is_wrong(text, problem):
     assert chroma_plot_gui.line_size_problem(text) == problem
@@ -387,8 +399,8 @@ def test_title_distance_problem_is_none_for_values_in_range(text):
 @pytest.mark.parametrize("text, problem", [
     ("abc", "Distance Title-Graphic must be a number"),
     ("", "Distance Title-Graphic must be a number"),
-    ("300.5", "Distance Title-Graphic must be from -300 to 300"),
-    ("-300.5", "Distance Title-Graphic must be from -300 to 300"),
+    ("300.5", "Distance Title-Graphic must be between -300 and 300"),
+    ("-300.5", "Distance Title-Graphic must be between -300 and 300"),
 ])
 def test_title_distance_problem_tells_what_is_wrong(text, problem):
     assert chroma_plot_gui.title_distance_problem(text) == problem
@@ -402,8 +414,8 @@ def test_y_axes_distance_problem_is_none_for_values_in_range(text):
 @pytest.mark.parametrize("text, problem", [
     ("abc", "Second-Third Y Axes Distance must be a number"),
     ("", "Second-Third Y Axes Distance must be a number"),
-    ("-1", "Second-Third Y Axes Distance must be from 0 to 300"),
-    ("300.5", "Second-Third Y Axes Distance must be from 0 to 300"),
+    ("-1", "Second-Third Y Axes Distance must be between 0 and 300"),
+    ("300.5", "Second-Third Y Axes Distance must be between 0 and 300"),
 ])
 def test_y_axes_distance_problem_tells_what_is_wrong(text, problem):
     assert chroma_plot_gui.y_axes_distance_problem(text) == problem
@@ -421,11 +433,11 @@ def test_font_sizes_problem_is_none_for_sizes_in_range(fields):
 @pytest.mark.parametrize("field, problem", [
     (("Title Font Size", "abc", True), "Title Font Size must be a number"),
     (("Ticks Size", "", False), "Ticks Size must be a number"),
-    (("Title Font Size", "12.5", True), "Title Font Size must be a whole number from 1 to 72"),
-    (("Title Font Size", "0", True), "Title Font Size must be a whole number from 1 to 72"),
-    (("Title Font Size", "73", True), "Title Font Size must be a whole number from 1 to 72"),
-    (("Ticks Size", "0.5", False), "Ticks Size must be from 1 to 72"),
-    (("Ticks Size", "72.5", False), "Ticks Size must be from 1 to 72"),
+    (("Title Font Size", "12.5", True), "Title Font Size must be an integer between 1 and 72"),
+    (("Title Font Size", "0", True), "Title Font Size must be an integer between 1 and 72"),
+    (("Title Font Size", "73", True), "Title Font Size must be an integer between 1 and 72"),
+    (("Ticks Size", "0.5", False), "Ticks Size must be between 1 and 72"),
+    (("Ticks Size", "72.5", False), "Ticks Size must be between 1 and 72"),
 ])
 def test_font_sizes_problem_tells_what_is_wrong(field, problem):
     assert chroma_plot_gui.font_sizes_problem([field]) == problem
@@ -433,7 +445,7 @@ def test_font_sizes_problem_tells_what_is_wrong(field, problem):
 
 def test_font_sizes_problem_stops_at_the_first_wrong_field():
     fields = [("Title Font Size", "12", True), ("Label XY Size", "0", True), ("Ticks Size", "abc", False)]
-    assert chroma_plot_gui.font_sizes_problem(fields) == "Label XY Size must be a whole number from 1 to 72"
+    assert chroma_plot_gui.font_sizes_problem(fields) == "Label XY Size must be an integer between 1 and 72"
 
 
 @pytest.mark.parametrize("text", ["0.1", "50", "100"])
@@ -448,10 +460,10 @@ def test_range_problem_is_none_for_a_value_in_range_with_its_minimum(text):
 
 @pytest.mark.parametrize("field, problem", [
     (("Size", "abc", 0, 100, False), "Size must be a number"),
-    (("Size", "0", 0, 100, False), "Size must be greater than 0 and at most 100"),
-    (("Size", "100.5", 0, 100, False), "Size must be greater than 0 and at most 100"),
-    (("Opacity", "-1", 0, 100, True), "Opacity must be from 0 to 100"),
-    (("Opacity", "101", 0, 100, True), "Opacity must be from 0 to 100"),
+    (("Size", "0", 0, 100, False), "Size must be above 0 and up to 100"),
+    (("Size", "100.5", 0, 100, False), "Size must be above 0 and up to 100"),
+    (("Opacity", "-1", 0, 100, True), "Opacity must be between 0 and 100"),
+    (("Opacity", "101", 0, 100, True), "Opacity must be between 0 and 100"),
 ])
 def test_range_problem_tells_what_is_wrong(field, problem):
     assert chroma_plot_gui.range_problem([field]) == problem
@@ -459,7 +471,7 @@ def test_range_problem_tells_what_is_wrong(field, problem):
 
 def test_range_problem_stops_at_the_first_wrong_field():
     fields = [("Size", "50", 0, 100, False), ("Height", "0", 0, 100, False), ("Opacity", "abc", 0, 100, True)]
-    assert chroma_plot_gui.range_problem(fields) == "Height must be greater than 0 and at most 100"
+    assert chroma_plot_gui.range_problem(fields) == "Height must be above 0 and up to 100"
 
 
 @pytest.mark.parametrize("width, height, opacity", [
@@ -473,10 +485,10 @@ def test_bars_problem_is_none_for_text_values_bars_in_range(width, height, opaci
 
 @pytest.mark.parametrize("width, height, opacity, problem", [
     ("abc", "20", "50", "Bar Width must be a number"),
-    ("80", "0", "50", "Bar Height must be greater than 0 and at most 1000"),
-    ("1001", "20", "50", "Bar Width must be greater than 0 and at most 1000"),
-    ("80", "20", "101", "Bar Opacity must be from 0 to 100"),
-    ("80", "20", "-1", "Bar Opacity must be from 0 to 100"),
+    ("80", "0", "50", "Bar Height must be above 0 and up to 1000"),
+    ("1001", "20", "50", "Bar Width must be above 0 and up to 1000"),
+    ("80", "20", "101", "Bar Opacity must be between 0 and 100"),
+    ("80", "20", "-1", "Bar Opacity must be between 0 and 100"),
 ])
 def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, opacity, problem):
     assert text_values_bars_problem(width, height, opacity) == problem
@@ -485,7 +497,7 @@ def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, o
 def test_bars_problem_tells_the_selected_bars_before_the_text_values_bars():
     # The order of the window: the bars of the selected fractions come first.
     assert chroma_plot_gui.bars_problem(["0", "20", "50", "0", "20", "50"] + LABELS_OF_THE_WINDOW) == \
-        "Selected Frac Bar Size must be greater than 0 and at most 1000"
+        "Selected Frac Bar Size must be above 0 and up to 1000"
 
 
 LABELS_OF_THE_WINDOW = ["100", "20", "75", "75"]  # the values of the names of the fractions when the window opens
@@ -517,11 +529,11 @@ def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance
 
 @pytest.mark.parametrize("size, distance, oscillate, position, problem", [
     ("abc", "20", "75", "75", "Name Label Size (% Bar Width) must be a number"),
-    ("0", "20", "75", "75", "Name Label Size (% Bar Width) must be greater than 0 and at most 1000"),
-    ("1001", "20", "75", "75", "Name Label Size (% Bar Width) must be greater than 0 and at most 1000"),
-    ("100", "1001", "75", "75", "Name Label Distance (% Bar Height) must be from -1000 to 1000"),
-    ("100", "20", "-1001", "75", "Name Label Height Oscillate must be from -1000 to 1000"),
-    ("100", "20", "75", "1001", "Name Label Position must be from -1000 to 1000"),
+    ("0", "20", "75", "75", "Name Label Size (% Bar Width) must be above 0 and up to 1000"),
+    ("1001", "20", "75", "75", "Name Label Size (% Bar Width) must be above 0 and up to 1000"),
+    ("100", "1001", "75", "75", "Name Label Distance (% Bar Height) must be between -1000 and 1000"),
+    ("100", "20", "-1001", "75", "Name Label Height Oscillate must be between -1000 and 1000"),
+    ("100", "20", "75", "1001", "Name Label Position must be between -1000 and 1000"),
 ])
 def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size, distance, oscillate, position, problem):
     assert labels_problem(size, distance, oscillate, position) == problem
@@ -529,7 +541,7 @@ def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size,
 
 def test_selected_bars_problem_stops_at_the_first_wrong_field():
     assert selected_bars_problem("0", "-1", "500") == \
-        "Selected Frac Bar Size must be greater than 0 and at most 1000"
+        "Selected Frac Bar Size must be above 0 and up to 1000"
 
 
 class FakeVariable:
