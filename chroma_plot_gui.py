@@ -63,6 +63,9 @@ DEFAULT_Y_MAX = 305
 # Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
 DEFAULT_Y_AXES_DISTANCE = 50
 MAX_Y_AXES_DISTANCE = 300
+# Thickness (points) of the lines of the curves when the window opens, and the largest accepted.
+DEFAULT_LINE_SIZE = 1
+MAX_LINE_SIZE = 20
 # Distance (points) between the title and the graphic when the window opens, and the largest accepted (up or down).
 DEFAULT_TITLE_DISTANCE = 10
 MAX_TITLE_DISTANCE = 300
@@ -369,6 +372,18 @@ def y_axes_distance_problem(text):
         return problem
     if not 0 <= float(text) <= MAX_Y_AXES_DISTANCE:
         return f"{name} must be from 0 to {MAX_Y_AXES_DISTANCE}"
+    return None
+
+
+def line_size_problem(text):
+    """Reason why the thickness of the lines of the curves (typed in the window, in points) is not accepted,
+    or None. It must be a number above 0 and at most MAX_LINE_SIZE; it may have decimals, e.g. 0.5."""
+    name = "Line Signals Size"
+    problem = number_problem([(name, text)])
+    if problem:
+        return problem
+    if not 0 < float(text) <= MAX_LINE_SIZE:
+        return f"{name} must be greater than 0 and at most {MAX_LINE_SIZE}"
     return None
 
 
@@ -1096,9 +1111,11 @@ def create_interface():
 
     # Thickness of the lines of the curves
     Label(content_frame, text="Line Signals Size:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
-    line_size = IntVar(value=1)
+    line_size = DoubleVar(value=DEFAULT_LINE_SIZE)
     line_size_field = Entry(content_frame, textvariable=line_size, width=5)
     line_size_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    balloon_on_focus_out({line_size_field: (line_size, DEFAULT_LINE_SIZE)},
+                         lambda: line_size_problem(line_size_field.get()))
     row_interface +=1
 
    
@@ -1264,6 +1281,10 @@ def create_interface():
         if title_problem:
             messagebox.showwarning("Title distance", title_problem)
             return
+        line_problem = line_size_problem(line_size_field.get())
+        if line_problem:
+            messagebox.showwarning("Line size", line_problem)
+            return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
 
@@ -1361,7 +1382,7 @@ def create_interface():
         parameters['legend_font_size']=legend_font_size.get()
         
 
-        parameters['line_width'] = int(line_size.get())
+        parameters['line_width'] = line_size.get()
 
         parameters['x_min_auto'] = x_min_aut.get()
         parameters['xmin'] = x_min_user.get()

@@ -94,7 +94,7 @@ class PlotConfig:
     font_weight: str = 'bold'
     legend_columns: int = 4
     legend_font_size: int = 8
-    line_width: int = 1
+    line_width: float = 1
 
     # Axis limits ('y' = automatic, 'n' = use the value below)
     x_min_auto: str = 'y'
