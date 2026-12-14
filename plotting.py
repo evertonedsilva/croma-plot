@@ -69,6 +69,16 @@ def fraction_bar_widths(volumes, names, hidden_names=HIDDEN_FRACTIONS):
     return widths.where(~names.isin(hidden_names), 0)
 
 
+def fraction_name(value):
+    """Name of a fraction as text: 2.0 -> "2"; text and other numbers stay as they are (7.25 -> "7.25").
+
+    Names that are only numbers ("1", "2"...) are read as 1.0, 2.0..., but the user types them as text.
+    """
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def mean_fraction_width(widths):
     """Mean width (ml) of the fraction bars, used to size the fraction labels."""
     return widths.mean()
@@ -268,6 +278,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     fraction_data = data_raw[data_raw[volume].notna()][[volume, names]].copy()
     if fraction_data.empty:
         return None
+    fraction_data[names] = fraction_data[names].map(fraction_name)
 
     fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], hidden_names)
     fraction_data = fraction_data[~fraction_data[names].isin(hidden_names)]

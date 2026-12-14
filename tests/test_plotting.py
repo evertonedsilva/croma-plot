@@ -11,7 +11,8 @@ from plotting import (LABELS, ABS_COLORS, Axis, akta_plotting, plot_absorbance, 
                       mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
-                      axis_order, settings_problem, curves_axis, plot_curves, plot_fractions, no_curve_message)
+                      axis_order, settings_problem, curves_axis, plot_curves, plot_fractions, no_curve_message,
+                      fraction_name)
 from config import PlotConfig
 
 
@@ -927,6 +928,23 @@ def test_plot_fractions_does_not_warn_about_a_selected_fraction_outside_the_x_ra
     # The fraction 3 is in the file; it only is not in the range of the x axis (0 to 2.5).
     cfg = PlotConfig(fraction_names_auto='n', selected_fractions='3')
     assert plot_fractions_warnings(cfg, Axis(0, 2.5, 1)) == []
+
+
+@pytest.mark.parametrize("value, name", [(2.0, "2"), (7.25, "7.25"), ("A1", "A1"), ("2", "2")])
+def test_fraction_name_is_text_without_the_zero_of_whole_numbers(value, name):
+    assert fraction_name(value) == name
+
+
+def test_plot_fractions_finds_the_selected_fractions_when_all_the_names_are_numbers():
+    # Names that are only numbers are read as 1.0, 2.0...: the typed "2" must still be found and shown as "2".
+    data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": [1.0, 2.0, 3.0]})
+    figure, axes = plt.subplots()
+    warnings = []
+    plot_fractions(PlotConfig(fraction_names_auto='n', selected_fractions='2'), data, "Frac (ml)", "Frac (num)",
+                   "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2), axes, warn=warnings.append)
+    plt.close(figure)
+    assert warnings == []
+    assert [text.get_text() for text in axes.texts] == ["2"]
 
 
 def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
