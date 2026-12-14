@@ -331,17 +331,28 @@ def selected_bars_problem(size_text, height_text, opacity_text):
     Size and Height must be greater than 0 and at most MAX_SELECTED_BAR_PERCENT (%); Opacity, from 0 to 100 (%).
     The first wrong field, in the order of the window, is told.
     """
-    fields = [("Selected Frac Bar Size", size_text), ("Selected Frac Bar Height", height_text),
-              ("Selected Frac Bar Opacity", opacity_text)]
-    problem = number_problem(fields)
-    if problem:
-        return problem
-    size, height, opacity = (float(text) for _, text in fields)
-    for (name, _), value in zip(fields[:2], (size, height)):
-        if not 0 < value <= MAX_SELECTED_BAR_PERCENT:
-            return f"{name} must be greater than 0 and at most {MAX_SELECTED_BAR_PERCENT}"
-    if not 0 <= opacity <= 100:
-        return "Selected Frac Bar Opacity must be from 0 to 100"
+    return percent_problem([
+        ("Selected Frac Bar Size", size_text, 0, MAX_SELECTED_BAR_PERCENT, False),
+        ("Selected Frac Bar Height", height_text, 0, MAX_SELECTED_BAR_PERCENT, False),
+        ("Selected Frac Bar Opacity", opacity_text, 0, 100, True)])
+
+
+def percent_problem(fields):
+    """Reason why a percentage typed in the window is not accepted, or None.
+
+    fields are (name, text, minimum, maximum, minimum_allowed) in the order of the window. Each one must be a
+    number up to maximum, and from minimum on (if minimum_allowed) or above it (if not). Only the first wrong
+    one is told.
+    """
+    for name, text, minimum, maximum, minimum_allowed in fields:
+        problem = number_problem([(name, text)])
+        if problem:
+            return problem
+        value = float(text)
+        if minimum_allowed and not minimum <= value <= maximum:
+            return f"{name} must be from {minimum} to {maximum}"
+        if not minimum_allowed and not minimum < value <= maximum:
+            return f"{name} must be greater than {minimum} and at most {maximum}"
     return None
 
 
