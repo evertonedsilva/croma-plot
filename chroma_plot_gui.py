@@ -55,6 +55,11 @@ DEFAULT_SELECTED_BAR_SIZE = 80
 DEFAULT_SELECTED_BAR_HEIGHT = 20
 DEFAULT_SELECTED_BAR_OPACITY = 50
 MAX_SELECTED_BAR_PERCENT = 1000
+# Limits of the axes when the window opens (typed in the fields; they are used only with "Custom:").
+DEFAULT_X_MIN = 3
+DEFAULT_X_MAX = 160
+DEFAULT_Y_MIN = -0.2
+DEFAULT_Y_MAX = 305
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
 
@@ -752,9 +757,11 @@ def create_interface():
     Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=1, row=0, sticky="we")
     Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
-    x_min_user = DoubleVar(value=3)
+    x_min_user = DoubleVar(value=DEFAULT_X_MIN)
     x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
     x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    balloon_on_focus_out({x_min_user_field: (x_min_user, DEFAULT_X_MIN)},
+                         lambda: number_problem([("X min", x_min_user_field.get())]))
 
     # Maximum of the x axis, under its minimum.
     Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -763,9 +770,11 @@ def create_interface():
     Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=1, row=1, sticky="we")
     Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
-    x_max_user = DoubleVar(value=160)
+    x_max_user = DoubleVar(value=DEFAULT_X_MAX)
     x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
     x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    balloon_on_focus_out({x_max_user_field: (x_max_user, DEFAULT_X_MAX)},
+                         lambda: number_problem([("X max", x_max_user_field.get())]))
 
     # Minimum of the y axis.
     Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
@@ -774,9 +783,11 @@ def create_interface():
     Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=1, row=0, sticky="we")
     Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
-    y_min_user = DoubleVar(value=-0.2)
+    y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
     y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
     y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    balloon_on_focus_out({y_min_user_field: (y_min_user, DEFAULT_Y_MIN)},
+                         lambda: number_problem([("Y min", y_min_user_field.get())]))
 
     # Maximum of the y axis, under its minimum.
     Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -785,9 +796,11 @@ def create_interface():
     Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=1, row=1, sticky="we")
     Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
-    y_max_user = DoubleVar(value=305)
+    y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
     y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
     y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    balloon_on_focus_out({y_max_user_field: (y_max_user, DEFAULT_Y_MAX)},
+                         lambda: number_problem([("Y max", y_max_user_field.get())]))
     row_interface +=1
 
     # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
@@ -1140,6 +1153,11 @@ def create_interface():
                                              selected_bar_opacity_field.get())
         if bars_problem:
             messagebox.showwarning("Selected fractions bars", bars_problem)
+            return
+        limits_problem = number_problem([("X min", x_min_user_field.get()), ("X max", x_max_user_field.get()),
+                                         ("Y min", y_min_user_field.get()), ("Y max", y_max_user_field.get())])
+        if limits_problem:
+            messagebox.showwarning("Axis limits", limits_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')
