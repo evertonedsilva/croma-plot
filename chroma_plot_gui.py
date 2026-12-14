@@ -271,6 +271,20 @@ def number_problem(fields):
     return None
 
 
+def limits_order_problem(axes):
+    """Reason why the typed limits of an axis are not accepted, or None: the minimum must be less than the maximum.
+
+    axes are (name, min auto, min text, max auto, max text), in the order of the window; the texts are numbers
+    ('y' = automatic). Only an axis with both limits typed is checked: an automatic one is only known when each
+    file is plotted. Only the first wrong one is told. The message has no "must be", so the balloon shows it whole
+    (see without_field_name): it is about the two fields, and it shows under either of them.
+    """
+    for name, min_auto, min_text, max_auto, max_text in axes:
+        if min_auto == 'n' and max_auto == 'n' and float(min_text) >= float(max_text):
+            return f"{name} min has to be less than {name} max"
+    return None
+
+
 def figure_size_problem(dpi_text, width_text, height_text):
     """Reason why the figure size (DPI, Width and Height typed in the window) is not accepted, or None.
 
@@ -654,9 +668,19 @@ def create_interface():
         for field in defaults:
             field.bind('<FocusOut>', show_problem)
 
-    def balloon_for_number_field(field, variable, default, name):
-        """balloon_on_focus_out for one field that only has to be a number; name is how the balloon calls it."""
-        balloon_on_focus_out({field: (variable, default)}, lambda: number_problem([(name, field.get())]))
+    def balloon_for_limits(name, min_limit, max_limit):
+        """balloon_on_focus_out for the minimum and maximum fields of an axis (name, e.g. "X"): each one has to be a
+        number, and the minimum less than the maximum when both are typed. Each limit is (field, variable,
+        default value, variable of Automatic/Custom)."""
+        min_field, min_variable, min_default, min_auto = min_limit
+        max_field, max_variable, max_default, max_auto = max_limit
+
+        def problem():
+            return (number_problem([(f"{name} min", min_field.get()), (f"{name} max", max_field.get())])
+                    or limits_order_problem([(name, min_auto.get(), min_field.get(), max_auto.get(),
+                                              max_field.get())]))
+
+        balloon_on_focus_out({min_field: (min_variable, min_default), max_field: (max_variable, max_default)}, problem)
 
     def balloon_for_font_size(field, variable, default, name, whole):
         """balloon_on_focus_out for the field of a font size; whole is True when it must be a whole number."""
@@ -876,7 +900,6 @@ def create_interface():
     x_min_user = DoubleVar(value=DEFAULT_X_MIN)
     x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
     x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
-    balloon_for_number_field(x_min_user_field, x_min_user, DEFAULT_X_MIN, "X min")
 
     # Maximum of the x axis, under its minimum.
     Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -888,7 +911,8 @@ def create_interface():
     x_max_user = DoubleVar(value=DEFAULT_X_MAX)
     x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
     x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
-    balloon_for_number_field(x_max_user_field, x_max_user, DEFAULT_X_MAX, "X max")
+    balloon_for_limits("X", (x_min_user_field, x_min_user, DEFAULT_X_MIN, x_min_aut),
+                       (x_max_user_field, x_max_user, DEFAULT_X_MAX, x_max_aut))
 
     # Minimum of the y axis.
     Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
@@ -900,7 +924,6 @@ def create_interface():
     y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
     y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
     y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
-    balloon_for_number_field(y_min_user_field, y_min_user, DEFAULT_Y_MIN, "Y min")
 
     # Maximum of the y axis, under its minimum.
     Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
@@ -912,7 +935,8 @@ def create_interface():
     y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
     y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
     y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
-    balloon_for_number_field(y_max_user_field, y_max_user, DEFAULT_Y_MAX, "Y max")
+    balloon_for_limits("Y", (y_min_user_field, y_min_user, DEFAULT_Y_MIN, y_min_aut),
+                       (y_max_user_field, y_max_user, DEFAULT_Y_MAX, y_max_aut))
     row_interface +=1
 
     # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
@@ -955,6 +979,7 @@ def create_interface():
         # Limits of the axis: automatic, or typed by the user (the field is on only with "Custom:").
         limits = {}
         limit_fields = {}
+        balloon_limits = {}  # what balloon_for_limits wants of each limit
         for row, limit, default in ((5, 'min', 0), (6, 'max', 100)):
             auto = StringVar(value='y')
             value = DoubleVar(value=default)
@@ -965,9 +990,10 @@ def create_interface():
             Radiobutton(column, text="Custom:", variable=auto, value='n',
                         command=lambda field=field: toggle_entries_n("n", [field])).grid(column=2, row=row, sticky='w')
             field.grid(column=3, row=row, sticky='w')
-            balloon_for_number_field(field, value, default, f"{axis} {limit}")
             limits[limit] = (auto, value)
             limit_fields[limit] = field
+            balloon_limits[limit] = (field, value, default, auto)
+        balloon_for_limits(axis, balloon_limits['min'], balloon_limits['max'])
         return {'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
                 'accept_unit': accept_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits,
                 'limit_fields': limit_fields}
@@ -1320,6 +1346,14 @@ def create_interface():
         if limits_problem:
             messagebox.showwarning("Axis limits", limits_problem)
             return
+        # The Y limits of this row are used only in the standard mode.
+        typed_axes = [("X", x_min_aut.get(), x_min_user_field.get(), x_max_aut.get(), x_max_user_field.get())]
+        if plot_mode.get() == 'standard':
+            typed_axes.append(("Y", y_min_aut.get(), y_min_user_field.get(), y_max_aut.get(), y_max_user_field.get()))
+        order_problem = limits_order_problem(typed_axes)
+        if order_problem:
+            messagebox.showwarning("Axis limits", order_problem)
+            return
         distance_problem = y_axes_distance_problem(second_y_axes_dist_field.get())
         if distance_problem:
             messagebox.showwarning("Y axes distance", distance_problem)
@@ -1370,6 +1404,13 @@ def create_interface():
                  for number, y_axis in enumerate(y_axes_columns, start=1) for limit in ('min', 'max')])
             if y_limits_problem:
                 messagebox.showwarning("Y axes limits", y_limits_problem)
+                return
+            y_order_problem = limits_order_problem(
+                [(f"Y{number}", y_axis['limits']['min'][0].get(), y_axis['limit_fields']['min'].get(),
+                  y_axis['limits']['max'][0].get(), y_axis['limit_fields']['max'].get())
+                 for number, y_axis in enumerate(y_axes_columns, start=1)])
+            if y_order_problem:
+                messagebox.showwarning("Y axes limits", y_order_problem)
                 return
         custom_parameters, custom_problem = custom_axes_settings(
             custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [])

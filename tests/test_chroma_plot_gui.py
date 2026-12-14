@@ -281,6 +281,33 @@ def test_number_problem_stops_at_the_first_wrong_field():
     assert chroma_plot_gui.number_problem([("DPI", "x"), ("Width (cm)", "y")]) == "DPI must be a number"
 
 
+@pytest.mark.parametrize("min_text, max_text", [("100", "50"), ("50", "50")])
+def test_limits_order_problem_when_both_limits_are_typed_and_min_is_not_below_max(min_text, max_text):
+    assert chroma_plot_gui.limits_order_problem([("X", "n", min_text, "n", max_text)]) == \
+        "X min has to be less than X max"
+
+
+@pytest.mark.parametrize("min_auto, max_auto", [("y", "n"), ("n", "y"), ("y", "y")])
+def test_limits_order_problem_is_none_when_a_limit_is_automatic(min_auto, max_auto):
+    # The automatic limit is only known when each file is plotted.
+    assert chroma_plot_gui.limits_order_problem([("X", min_auto, "100", max_auto, "50")]) is None
+
+
+def test_limits_order_problem_is_none_when_min_is_below_max():
+    assert chroma_plot_gui.limits_order_problem([("X", "n", "-0.2", "n", "305")]) is None
+
+
+def test_the_balloon_shows_the_limits_order_problem_whole():
+    # It is about the two fields: "less than X max" alone would make no sense under the X max field.
+    problem = chroma_plot_gui.limits_order_problem([("X", "n", "9", "n", "3")])
+    assert chroma_plot_gui.without_field_name(problem) == problem
+
+
+def test_limits_order_problem_stops_at_the_first_wrong_axis():
+    assert chroma_plot_gui.limits_order_problem([("X", "n", "1", "n", "2"), ("Y1", "n", "9", "n", "3"),
+                                                 ("Y2", "n", "9", "n", "3")]) == "Y1 min has to be less than Y1 max"
+
+
 def test_figure_size_problem_is_none_for_the_default_size():
     assert chroma_plot_gui.figure_size_problem("300", "18", "10") is None
 
