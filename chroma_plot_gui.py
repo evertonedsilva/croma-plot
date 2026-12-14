@@ -63,6 +63,14 @@ DEFAULT_Y_MAX = 305
 # Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
 DEFAULT_Y_AXES_DISTANCE = 50
 MAX_Y_AXES_DISTANCE = 300
+# Font sizes (points) when the window opens, and the range accepted for all of them.
+DEFAULT_TITLE_FONT_SIZE = 12
+DEFAULT_GRAPHIC_FONT_SIZE = 10
+DEFAULT_TICKS_SIZE = 8
+DEFAULT_LEGEND_FONT_SIZE = 8
+DEFAULT_NAME_LABEL_SIZE = 8
+MIN_FONT_SIZE = 1
+MAX_FONT_SIZE = 72
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
 
@@ -350,6 +358,23 @@ def y_axes_distance_problem(text):
     return None
 
 
+def font_sizes_problem(fields):
+    """Reason why a font size typed in the window is not accepted, or None.
+
+    fields are (name, text, whole) in the order of the window: whole is True when the size must be a whole
+    number. Each size must be a number from MIN_FONT_SIZE to MAX_FONT_SIZE; only the first wrong one is told.
+    """
+    for name, text, whole in fields:
+        problem = number_problem([(name, text)])
+        if problem:
+            return problem
+        size = float(text)
+        if (whole and size != int(size)) or not MIN_FONT_SIZE <= size <= MAX_FONT_SIZE:
+            kind = "a whole number" if whole else "a number"
+            return f"{name} must be {kind} from {MIN_FONT_SIZE} to {MAX_FONT_SIZE}"
+    return None
+
+
 class ErrorBalloon:
     """Small balloon with an error text, under a widget. It closes with a click anywhere in the window, or after a while."""
     CLOSE_AFTER_MS = 5000
@@ -562,6 +587,10 @@ def create_interface():
     def balloon_for_number_field(field, variable, default, name):
         """balloon_on_focus_out for one field that only has to be a number; name is how the balloon calls it."""
         balloon_on_focus_out({field: (variable, default)}, lambda: number_problem([(name, field.get())]))
+
+    def balloon_for_font_size(field, variable, default, name, whole):
+        """balloon_on_focus_out for the field of a font size; whole is True when it must be a whole number."""
+        balloon_on_focus_out({field: (variable, default)}, lambda: font_sizes_problem([(name, field.get(), whole)]))
 
     balloon_on_focus_out({dpi_field: (plot_resolution, DEFAULT_DPI),
                           fig_width_cm_field: (width_default, DEFAULT_WIDTH_CM),
@@ -986,8 +1015,10 @@ def create_interface():
 
     # Title size field
     Label(title_row, text="Title Font Size:", width=14, anchor='e').pack(side=LEFT, padx=(5, 2))
-    size_title = IntVar(value=12)
-    Entry(title_row, textvariable=size_title, width=5).pack(side=LEFT, padx=(2, 5))
+    size_title = IntVar(value=DEFAULT_TITLE_FONT_SIZE)
+    size_title_field = Entry(title_row, textvariable=size_title, width=5)
+    size_title_field.pack(side=LEFT, padx=(2, 5))
+    balloon_for_font_size(size_title_field, size_title, DEFAULT_TITLE_FONT_SIZE, "Title Font Size", True)
 
     # button to make the title bold
     title_bold = IntVar(value=1)
@@ -1015,9 +1046,10 @@ def create_interface():
 
     # Size of the names of the axes (X and Y).
     Label(graphic_row, text="Label XY Size:", width=14, anchor='e').pack(side=LEFT, padx=(5, 2))
-    graphic_font_size = IntVar(value=10)
+    graphic_font_size = IntVar(value=DEFAULT_GRAPHIC_FONT_SIZE)
     graphic_font_size_field = Entry(graphic_row, textvariable=graphic_font_size, width=5)
     graphic_font_size_field.pack(side=LEFT, padx=(2, 5))
+    balloon_for_font_size(graphic_font_size_field, graphic_font_size, DEFAULT_GRAPHIC_FONT_SIZE, "Label XY Size", True)
     # Bold for the texts of the plot.
     graphic_bold = IntVar(value=1)
     graphic_bold_opt = Checkbutton(graphic_row, text="Graphic Bold", variable=graphic_bold)
@@ -1027,9 +1059,10 @@ def create_interface():
     # Row below "Graphic Font": size of the numbers of the axes and thickness of the lines.
     # The fields are in the same columns as the ones of the legend row.
     Label(content_frame, text="Ticks Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
-    tick_label_size = DoubleVar(value=8)
+    tick_label_size = DoubleVar(value=DEFAULT_TICKS_SIZE)
     tick_label_size_field = Entry(content_frame, textvariable=tick_label_size, width=5)
     tick_label_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    balloon_for_font_size(tick_label_size_field, tick_label_size, DEFAULT_TICKS_SIZE, "Ticks Size", False)
 
     # Thickness of the lines of the curves
     Label(content_frame, text="Line Signals Size:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
@@ -1046,8 +1079,10 @@ def create_interface():
 
     Label(content_frame, text = 'LEGEND:').grid(column=0, row=row_interface,padx = 2, pady=5, stick='e')
     Label(content_frame, text="Legend Font Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
-    legend_font_size = IntVar(value=8)
-    Entry(content_frame, textvariable=legend_font_size, width=5).grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    legend_font_size = IntVar(value=DEFAULT_LEGEND_FONT_SIZE)
+    legend_font_size_field = Entry(content_frame, textvariable=legend_font_size, width=5)
+    legend_font_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    balloon_for_font_size(legend_font_size_field, legend_font_size, DEFAULT_LEGEND_FONT_SIZE, "Legend Font Size", True)
 
     Label(content_frame, text="Legend Columns:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
     legcol = IntVar(value=4)
@@ -1107,8 +1142,10 @@ def create_interface():
     frac_labels.grid(column=1, row=row_interface, pady=1, sticky='nw', columnspan=20)
     # Largest size of the names of the categorical values (the fractions).
     Label(frac_labels, text="Name Label Size:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
-    cat_label_size = DoubleVar(value=8)
-    Entry(frac_labels, textvariable=cat_label_size, width=5).grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_label_size = DoubleVar(value=DEFAULT_NAME_LABEL_SIZE)
+    cat_label_size_field = Entry(frac_labels, textvariable=cat_label_size, width=5)
+    cat_label_size_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    balloon_for_font_size(cat_label_size_field, cat_label_size, DEFAULT_NAME_LABEL_SIZE, "Name Label Size", False)
 
     Label(frac_labels, text="Name Label Size (% Bar Width):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
     cat_label_size_percent = DoubleVar(value=100)
@@ -1185,6 +1222,13 @@ def create_interface():
         distance_problem = y_axes_distance_problem(second_y_axes_dist_field.get())
         if distance_problem:
             messagebox.showwarning("Y axes distance", distance_problem)
+            return
+        font_problem = font_sizes_problem([
+            ("Title Font Size", size_title_field.get(), True), ("Label XY Size", graphic_font_size_field.get(), True),
+            ("Ticks Size", tick_label_size_field.get(), False), ("Legend Font Size", legend_font_size_field.get(), True),
+            ("Name Label Size", cat_label_size_field.get(), False)])
+        if font_problem:
+            messagebox.showwarning("Font sizes", font_problem)
             return
         parameters = {}
         source_dir = source_dir_var.get().replace("/", '\\\\')

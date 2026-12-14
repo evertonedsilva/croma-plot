@@ -352,6 +352,33 @@ def test_y_axes_distance_problem_tells_what_is_wrong(text, problem):
     assert chroma_plot_gui.y_axes_distance_problem(text) == problem
 
 
+@pytest.mark.parametrize("fields", [
+    [("Title Font Size", "12", True), ("Ticks Size", "8.5", False)],
+    [("Title Font Size", "1", True), ("Ticks Size", "72", False)],  # the two ends of the range
+    [("Title Font Size", "12.0", True)],  # a whole number written with a decimal point
+])
+def test_font_sizes_problem_is_none_for_sizes_in_range(fields):
+    assert chroma_plot_gui.font_sizes_problem(fields) is None
+
+
+@pytest.mark.parametrize("field, problem", [
+    (("Title Font Size", "abc", True), "Title Font Size must be a number"),
+    (("Ticks Size", "", False), "Ticks Size must be a number"),
+    (("Title Font Size", "12.5", True), "Title Font Size must be a whole number from 1 to 72"),
+    (("Title Font Size", "0", True), "Title Font Size must be a whole number from 1 to 72"),
+    (("Title Font Size", "73", True), "Title Font Size must be a whole number from 1 to 72"),
+    (("Ticks Size", "0.5", False), "Ticks Size must be a number from 1 to 72"),
+    (("Ticks Size", "72.5", False), "Ticks Size must be a number from 1 to 72"),
+])
+def test_font_sizes_problem_tells_what_is_wrong(field, problem):
+    assert chroma_plot_gui.font_sizes_problem([field]) == problem
+
+
+def test_font_sizes_problem_stops_at_the_first_wrong_field():
+    fields = [("Title Font Size", "12", True), ("Label XY Size", "0", True), ("Ticks Size", "abc", False)]
+    assert chroma_plot_gui.font_sizes_problem(fields) == "Label XY Size must be a whole number from 1 to 72"
+
+
 def test_selected_bars_problem_stops_at_the_first_wrong_field():
     assert chroma_plot_gui.selected_bars_problem("0", "-1", "500") == \
         "Selected Frac Bar Size must be greater than 0 and at most 1000"
