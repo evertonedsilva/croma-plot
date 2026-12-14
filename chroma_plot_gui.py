@@ -58,6 +58,11 @@ DEFAULT_SELECTED_BAR_OPACITY = 50
 DEFAULT_BAR_WIDTH = 80
 DEFAULT_BAR_HEIGHT = 20
 DEFAULT_BAR_OPACITY = 50
+# The names of the fractions (Size % of the bar width, Distance % of the bar height, Height Oscillate, Position).
+DEFAULT_LABEL_SIZE_PERCENT = 100
+DEFAULT_LABEL_DISTANCE = 20
+DEFAULT_LABEL_OSCILLATE = 75
+DEFAULT_LABEL_POSITION = 75
 MAX_BAR_PERCENT = 1000
 # Limits of the axes when the window opens (typed in the fields; they are used only with "Custom:").
 DEFAULT_X_MIN = 3
@@ -337,15 +342,20 @@ def show_report(text, title="Plot report"):
     Button(window, text="OK", command=window.destroy).pack(pady=5)
 
 
-# The percentage fields of the bars, in the order of the window: the bars of the selected fractions, then the
-# bars of TEXT VALUES. Each one is (name, minimum, maximum, minimum_allowed), as percent_problem wants.
+# The percentage fields of the bars, in the order of the window: the bars of the selected fractions, the bars of
+# TEXT VALUES, then the names of the fractions. Each one is (name, minimum, maximum, minimum_allowed), as
+# percent_problem wants.
 BAR_PERCENT_FIELDS = (
     ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
     ("Selected Frac Bar Height", 0, MAX_BAR_PERCENT, False),
     ("Selected Frac Bar Opacity", 0, 100, True),
     ("Bar Width", 0, MAX_BAR_PERCENT, False),
     ("Bar Height", 0, MAX_BAR_PERCENT, False),
-    ("Bar Opacity", 0, 100, True))
+    ("Bar Opacity", 0, 100, True),
+    ("Name Label Size (% Bar Width)", 0, MAX_BAR_PERCENT, False),
+    ("Name Label Distance (% Bar Height)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
+    ("Name Label Height Oscillate", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
+    ("Name Label Position", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True))
 
 
 def bars_problem(texts):
@@ -1205,22 +1215,6 @@ def create_interface():
     cat_bar_opacity_field = Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5)
     cat_bar_opacity_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
-    # The percentages of the bars (the selected fractions' and these ones) are checked together, in the order of
-    # BAR_PERCENT_FIELDS: the fields, each with its variable and default value.
-    bar_percent_fields = [
-        (selected_bar_size_field, percBar_width_selec_frac, DEFAULT_SELECTED_BAR_SIZE),
-        (selected_bar_height_field, percBar_height_selec_frac, DEFAULT_SELECTED_BAR_HEIGHT),
-        (selected_bar_opacity_field, bar_select_inten, DEFAULT_SELECTED_BAR_OPACITY),
-        (cat_bar_width_field, cat_bar_width_percent, DEFAULT_BAR_WIDTH),
-        (cat_bar_height_field, cat_bar_height_percent, DEFAULT_BAR_HEIGHT),
-        (cat_bar_opacity_field, cat_bar_opacity_percent, DEFAULT_BAR_OPACITY)]
-
-    def bar_percent_problem():
-        return bars_problem([field.get() for field, _, _ in bar_percent_fields])
-
-    balloon_on_focus_out({field: (variable, default) for field, variable, default in bar_percent_fields},
-                         bar_percent_problem)
-
     row_interface +=1
     # Empty row that separates the blocks.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=20, stick='e')
@@ -1239,20 +1233,44 @@ def create_interface():
     balloon_for_font_size(cat_label_size_field, cat_label_size, DEFAULT_NAME_LABEL_SIZE, "Name Label Size", False)
 
     Label(frac_labels, text="Name Label Size (% Bar Width):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
-    cat_label_size_percent = DoubleVar(value=100)
-    Entry(frac_labels, textvariable=cat_label_size_percent, width=5).grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_label_size_percent = DoubleVar(value=DEFAULT_LABEL_SIZE_PERCENT)
+    cat_label_size_percent_field = Entry(frac_labels, textvariable=cat_label_size_percent, width=5)
+    cat_label_size_percent_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_labels, text="Name Label Distance (% Bar Height):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
-    cat_label_distance_percent = DoubleVar(value=20)
-    Entry(frac_labels, textvariable=cat_label_distance_percent, width=5).grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_label_distance_percent = DoubleVar(value=DEFAULT_LABEL_DISTANCE)
+    cat_label_distance_field = Entry(frac_labels, textvariable=cat_label_distance_percent, width=5)
+    cat_label_distance_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_labels, text="Name Label Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
-    cat_label_height_offset_percent = DoubleVar(value=75)
-    Entry(frac_labels, textvariable=cat_label_height_offset_percent, width=5).grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
+    cat_label_height_offset_percent = DoubleVar(value=DEFAULT_LABEL_OSCILLATE)
+    cat_label_oscillate_field = Entry(frac_labels, textvariable=cat_label_height_offset_percent, width=5)
+    cat_label_oscillate_field.grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
 
     Label(frac_labels, text="Name Label Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, stick='e')
-    cat_label_center_percent = DoubleVar(value=75)
-    Entry(frac_labels, textvariable=cat_label_center_percent, width=5).grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    cat_label_center_percent = DoubleVar(value=DEFAULT_LABEL_POSITION)
+    cat_label_position_field = Entry(frac_labels, textvariable=cat_label_center_percent, width=5)
+    cat_label_position_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+
+    # The percentages of the bars (of the selected fractions, of TEXT VALUES and of the names of the fractions) are
+    # checked together, in the order of BAR_PERCENT_FIELDS: the fields, each with its variable and default value.
+    bar_percent_fields = [
+        (selected_bar_size_field, percBar_width_selec_frac, DEFAULT_SELECTED_BAR_SIZE),
+        (selected_bar_height_field, percBar_height_selec_frac, DEFAULT_SELECTED_BAR_HEIGHT),
+        (selected_bar_opacity_field, bar_select_inten, DEFAULT_SELECTED_BAR_OPACITY),
+        (cat_bar_width_field, cat_bar_width_percent, DEFAULT_BAR_WIDTH),
+        (cat_bar_height_field, cat_bar_height_percent, DEFAULT_BAR_HEIGHT),
+        (cat_bar_opacity_field, cat_bar_opacity_percent, DEFAULT_BAR_OPACITY),
+        (cat_label_size_percent_field, cat_label_size_percent, DEFAULT_LABEL_SIZE_PERCENT),
+        (cat_label_distance_field, cat_label_distance_percent, DEFAULT_LABEL_DISTANCE),
+        (cat_label_oscillate_field, cat_label_height_offset_percent, DEFAULT_LABEL_OSCILLATE),
+        (cat_label_position_field, cat_label_center_percent, DEFAULT_LABEL_POSITION)]
+
+    def bar_percent_problem():
+        return bars_problem([field.get() for field, _, _ in bar_percent_fields])
+
+    balloon_on_focus_out({field: (variable, default) for field, variable, default in bar_percent_fields},
+                         bar_percent_problem)
 
     row_interface +=1
     bars_last_row = row_interface - 1

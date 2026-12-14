@@ -474,18 +474,47 @@ def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, o
 
 def test_bars_problem_tells_the_selected_bars_before_the_text_values_bars():
     # The order of the window: the bars of the selected fractions come first.
-    assert chroma_plot_gui.bars_problem(["0", "20", "50", "0", "20", "50"]) == \
+    assert chroma_plot_gui.bars_problem(["0", "20", "50", "0", "20", "50"] + LABELS_OF_THE_WINDOW) == \
         "Selected Frac Bar Size must be greater than 0 and at most 1000"
 
 
+LABELS_OF_THE_WINDOW = ["100", "20", "75", "75"]  # the values of the names of the fractions when the window opens
+
+
 def selected_bars_problem(size, height, opacity):
-    """bars_problem with the Size, Height and Opacity of the selected bars; the bars of TEXT VALUES are fine."""
-    return chroma_plot_gui.bars_problem([size, height, opacity, "80", "20", "50"])
+    """bars_problem with the Size, Height and Opacity of the selected bars; all the other fields are fine."""
+    return chroma_plot_gui.bars_problem([size, height, opacity, "80", "20", "50"] + LABELS_OF_THE_WINDOW)
 
 
 def text_values_bars_problem(width, height, opacity):
-    """bars_problem with the Width, Height and Opacity of the bars of TEXT VALUES; the selected bars are fine."""
-    return chroma_plot_gui.bars_problem(["80", "20", "50", width, height, opacity])
+    """bars_problem with the Width, Height and Opacity of the bars of TEXT VALUES; all the other fields are fine."""
+    return chroma_plot_gui.bars_problem(["80", "20", "50", width, height, opacity] + LABELS_OF_THE_WINDOW)
+
+
+def labels_problem(size, distance, oscillate, position):
+    """bars_problem with the four percentages of the names of the fractions; all the other fields are fine."""
+    return chroma_plot_gui.bars_problem(["80", "20", "50", "80", "20", "50", size, distance, oscillate, position])
+
+
+@pytest.mark.parametrize("size, distance, oscillate, position", [
+    ("100", "20", "75", "75"),  # the values of the window when it opens
+    ("1000", "1000", "1000", "1000"),
+    ("0.1", "-1000", "-1000", "-1000"),  # the Size is above 0; the other three may be negative
+])
+def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance, oscillate, position):
+    assert labels_problem(size, distance, oscillate, position) is None
+
+
+@pytest.mark.parametrize("size, distance, oscillate, position, problem", [
+    ("abc", "20", "75", "75", "Name Label Size (% Bar Width) must be a number"),
+    ("0", "20", "75", "75", "Name Label Size (% Bar Width) must be greater than 0 and at most 1000"),
+    ("1001", "20", "75", "75", "Name Label Size (% Bar Width) must be greater than 0 and at most 1000"),
+    ("100", "1001", "75", "75", "Name Label Distance (% Bar Height) must be from -1000 to 1000"),
+    ("100", "20", "-1001", "75", "Name Label Height Oscillate must be from -1000 to 1000"),
+    ("100", "20", "75", "1001", "Name Label Position must be from -1000 to 1000"),
+])
+def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size, distance, oscillate, position, problem):
+    assert labels_problem(size, distance, oscillate, position) == problem
 
 
 def test_selected_bars_problem_stops_at_the_first_wrong_field():
