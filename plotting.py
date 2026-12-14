@@ -553,7 +553,7 @@ def akta_plotting(cfg, file_path, destination_dir):
 
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
-    file_name = os.path.basename(file_path).split('.')[0]
+    file_name = os.path.splitext(os.path.basename(file_path))[0]
     # The unit chosen in the config is the one of the files that have no unit.
     # A fraction curve ends in "num" only in the standard mode with "Plot Fractions"; in the custom mode it
     # has the unit of the file, like the other curves.

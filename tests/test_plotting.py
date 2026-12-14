@@ -102,6 +102,21 @@ def test_check_and_process_files_to_plot_plots_file_with_only_absorbance(tmp_pat
     assert (destination / "only_uv.png").exists()
 
 
+def test_check_and_process_files_to_plot_keeps_the_dots_of_the_file_name(tmp_path):
+    # Only the extension is taken out of the name: "run.1" and "run.2" must not both become "run".
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    shutil.copy("examples/Desalting HiPrep.txt", source / "run.1.txt")
+    shutil.copy("examples/Desalting HiPrep.txt", source / "run.2.txt")
+
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
+
+    assert failures == []
+    assert sorted(path.name for path in destination.iterdir()) == ["run.1.png", "run.2.png"]
+
+
 def test_check_and_process_files_to_plot_skips_bad_file_and_reports_it(tmp_path):
     # A bad file in the folder must not stop the other files from being plotted.
     source = tmp_path / "source"
