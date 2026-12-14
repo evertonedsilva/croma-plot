@@ -680,8 +680,12 @@ def akta_plotting(cfg, file_path, destination_dir):
 
     # Before the right axes are made: the bars are drawn on the current axes, Y1.
     if plot_frac == 1:
-        bars = plot_fractions(cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis, main_axes,
-                              warn=warn)
+        # With "All" the boxes of the selected fractions are off in the window, but may keep what was chosen with
+        # "Selected:": they are not used, and the bars are drawn as with their defaults (both marked).
+        fraction_cfg = cfg if cfg.fraction_names_auto == 'n' else replace(
+            cfg, only_selected_frac_bars=1, emphasize_selected_frac_bars=1)
+        bars = plot_fractions(fraction_cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis,
+                              main_axes, warn=warn)
         if bars is not None:
             legend_items.append(bars)
 

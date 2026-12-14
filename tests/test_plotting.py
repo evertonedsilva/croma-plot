@@ -391,6 +391,31 @@ def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path
     assert all(bar.get_y() == y1.get_ylim()[0] for bar in y1.patches)
 
 
+@pytest.mark.parametrize("only_selected, emphasize", [(1, 0), (0, 0), (0, 1)])
+def test_with_all_the_fraction_names_the_boxes_of_the_selected_fractions_are_not_used(tmp_path, monkeypatch,
+                                                                                    only_selected, emphasize):
+    # With "All" the two boxes are off in the window, but may keep what was chosen with "Selected:": the bars
+    # are drawn as with their defaults (both marked), the same as with the defaults.
+    lines = [
+        "10\t\t10\t",
+        "Run:10_Cond\t\tRun:10_Fraction\t",
+        "ml\t mS/cm\tml\t Fraction",
+    ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
+    path = tmp_path / "cond_and_frac.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=0, fraction_names_auto='y')
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+    changed = dataclasses.replace(cfg, only_selected_frac_bars=only_selected, emphasize_selected_frac_bars=emphasize)
+    changed_figure = plot_and_keep_figure(monkeypatch, changed, path, tmp_path)
+    plt.close(changed_figure)
+
+    bars = [(bar.get_x(), bar.get_width(), bar.get_height()) for bar in figure.axes[0].patches]
+    assert len(bars) > 0
+    assert [(bar.get_x(), bar.get_width(), bar.get_height()) for bar in changed_figure.axes[0].patches] == bars
+
+
 def test_without_absorbance_the_fraction_names_are_above_the_bars_inside_y1(tmp_path, monkeypatch):
     # The conductivity on Y1 starts far from zero (here 14): the names go above the top of the bars,
     # which start at the bottom of the axis. Counted from zero, they fell outside the plot.
