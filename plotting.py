@@ -174,8 +174,9 @@ def axis_order(available):
 
 
 def absorbance_axis(abs_min, abs_max):
-    """Automatic y axis of the absorbance: 10 % above the highest value, 1 % of the range below."""
-    ymax = abs_max * 1.1
+    """Automatic y axis of the absorbance, like curves_axis: 10 % of the range above the highest value (a flat
+    curve takes 1 as its range), 1 % of the axis below. Negative values stay inside too."""
+    ymax = abs_max + ((abs_max - abs_min) or 1) * 0.1
     ymin = abs_min - (ymax - abs_min) * 0.01
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 

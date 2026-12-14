@@ -497,6 +497,19 @@ def test_absorbance_axis_adds_a_margin_above_and_below():
     assert axis.min == pytest.approx(-1.1)
 
 
+def test_absorbance_axis_keeps_negative_values_inside():
+    # Only negative values (a baseline below zero): the top still goes 10 % of the range above the highest one.
+    axis = absorbance_axis(-10, -5)
+    assert axis.max == pytest.approx(-4.5)
+    assert axis.min == pytest.approx(-10.055)
+
+
+def test_absorbance_axis_of_a_flat_curve_takes_1_as_its_range():
+    axis = absorbance_axis(0, 0)
+    assert axis.max == pytest.approx(0.1)
+    assert axis.min == pytest.approx(-0.001)
+
+
 def test_manual_y_limits_apply_to_the_absorbance_on_y1(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
