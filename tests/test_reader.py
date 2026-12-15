@@ -264,6 +264,11 @@ def test_new_column_names_with_an_override_unit_equal_to_the_one_of_the_header_a
     assert new_column_names(columns, override_unit=unit) == new_column_names(columns)
 
 
+def test_read_unicorn_file_with_an_override_unit_keeps_the_whole_header_in_the_name(tmp_path):
+    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", ""], ["ml", "mAU"]], [["1,0", "10,0"], ["2,0", "20,0"]])
+    assert list(read_unicorn_file(path, override_unit="min").columns) == ["UV 1_280 ml (min)", "UV 1_280 ml (mAU)"]
+
+
 def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_given():
     columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
     assert new_column_names(columns, "min") == [

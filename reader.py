@@ -280,12 +280,13 @@ def convert_x_unit(df, source_unit, target_unit, factor):
     return converted.rename(columns=renamed)
 
 
-def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False):
+def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False, override_unit=None):
     """Read a Unicorn file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
     default_unit: the unit of the x axis of a column whose header has no unit.
     fractions_num: a curve in a fraction unit ("Frac", "Fraction"...) ends in "num" (see new_column_names).
+    override_unit: the unit set by the user for the x axis ("Set All X Units To"; see new_column_names).
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -322,7 +323,7 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num
                        skipinitialspace=True, nrows=nrows)
     columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)
-    df.columns = new_column_names(columns, default_unit, fractions_num)
+    df.columns = new_column_names(columns, default_unit, fractions_num, override_unit)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.

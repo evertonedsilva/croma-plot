@@ -7,8 +7,8 @@ import os
 import math
 from dataclasses import dataclass, replace
 from functools import partial
-from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, replace_x_unit,
-                    convert_x_unit, find_curves, NO_UNIT)
+from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, convert_x_unit,
+                    find_curves, NO_UNIT)
 
 # Texts shown in the plot, by language.
 LABELS = {
@@ -574,6 +574,17 @@ def save_plot(cfg, legend_items, file_name, destination_dir):
     plt.close()
 
 
+def rename_chosen_curves(cfg, new_names):
+    """cfg with the curves chosen for the custom y axes renamed by new_names (name -> new name).
+
+    A name that is not in new_names stays as it is.
+    """
+    def rename(curves):
+        return tuple(new_names.get(curve, curve) for curve in curves)
+    return replace(cfg, y1_curves=rename(cfg.y1_curves), y2_curves=rename(cfg.y2_curves),
+                   y3_curves=rename(cfg.y3_curves))
+
+
 def akta_plotting(cfg, file_path, destination_dir):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
@@ -583,15 +594,19 @@ def akta_plotting(cfg, file_path, destination_dir):
     # The unit chosen in the config is the one of the files that have no unit.
     # A fraction curve ends in "num" only in the standard mode with "Plot Fractions"; in the custom mode it
     # has the unit of the file, like the other curves.
-    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT,
-                                    fractions_num=bool(cfg.plot_frac and not cfg.custom_y_axes))
+    reading = {"default_unit": cfg.x_unit or NO_UNIT, "fractions_num": bool(cfg.plot_frac and not cfg.custom_y_axes)}
+    df_data_raw = read_unicorn_file(file_path, **reading)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     if converting:
         # The files are in x_unit and the user wants convert_to_unit.
         df_data_raw = convert_x_unit(df_data_raw, cfg.x_unit, cfg.convert_to_unit, cfg.conversion_factor)
     elif cfg.x_unit and cfg.x_unit_override:
-        # The user says that the units read are wrong and the files are in x_unit.
-        df_data_raw = replace_x_unit(df_data_raw, cfg.x_unit)
+        # The user says that the units read are wrong and the files are in x_unit: an x column in another
+        # unit takes it and keeps all the words of its header (see new_column_names). The curves chosen in
+        # the lists of the screen have the names read without it: they take the new names of their columns.
+        list_names = df_data_raw.columns
+        df_data_raw.columns = read_unicorn_file(file_path, nrows=0, override_unit=cfg.x_unit, **reading).columns
+        cfg = rename_chosen_curves(cfg, dict(zip(list_names, df_data_raw.columns)))
 
     file_warnings = []
     warn = partial(add_warning, file_warnings, file_name)

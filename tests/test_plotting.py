@@ -769,6 +769,22 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     assert len(figure.axes[0].get_lines()) == 1
 
 
+@pytest.mark.parametrize("x_unit, expected", [
+    ("min", "Run:10_UV1_280nm ml"),   # another unit: the unit of the header stays in the name
+    ("ml", "Run:10_UV1_280nm"),       # the same unit: the name is not changed
+])
+def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_without_it(tmp_path, monkeypatch,
+                                                                                         x_unit, expected):
+    # The lists of the screen have the names read without "Set All X Units To", as "Run:10_UV1_280nm (mAU)".
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = custom_config(x_unit=x_unit, x_unit_override=1, y1_curves=("Run:10_UV1_280nm (mAU)",))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
+
+
 def test_conversion_of_the_x_unit_divides_the_x_axis_by_the_factor(tmp_path, monkeypatch):
     # The files are in "ml" (x_unit); they are plotted in "min" with a flow of 0.5 ml/min: 9 ml are 18 min.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
