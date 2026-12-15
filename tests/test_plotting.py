@@ -134,6 +134,26 @@ def test_check_and_process_files_to_plot_skips_bad_file_and_reports_it(tmp_path)
     assert [name for name, _ in failures] == ["a_bad.txt"]
 
 
+def test_check_and_process_files_to_plot_closes_the_figure_of_a_file_that_fails(tmp_path, monkeypatch):
+    # The error comes after the figure is made: it must not stay open.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    shutil.copy("examples/Desalting HiPrep.txt", source / "fails.txt")
+
+    def fail(*args):
+        raise ValueError("failed after the figure")
+
+    monkeypatch.setattr(plotting, "save_plot", fail)
+    plt.close('all')
+
+    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=0), source, destination)
+
+    assert failures == [("fails.txt", "failed after the figure")]
+    assert plt.get_fignums() == []
+
+
 def test_check_and_process_files_to_plot_uses_the_first_chosen_wavelength(tmp_path):
     # A wavelength other than the default (280) must be found and plotted:
     # creates a file with only a 254 nm curve, plots it choosing 254 nm,

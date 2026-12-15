@@ -751,5 +751,8 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir):
                 warnings += [(file_name, warning) for warning in akta_plotting(cfg, file_path, destination_dir)]
             except Exception as error:
                 failures.append((file_name, str(error)))
+            finally:
+                # A file that fails in the middle of its plot leaves its figure open.
+                plt.close('all')
     return failures, warnings
 
