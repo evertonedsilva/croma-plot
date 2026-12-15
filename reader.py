@@ -201,11 +201,13 @@ def split_value_name_and_unit(words, x_name, fractions_num=False, last_word_in_u
     return ' '.join(words), None
 
 
-def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False):
+def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, override_unit=None):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
     default_unit is the unit of an x axis column whose header has no unit. fractions_num: a value
     column in a fraction unit ("Frac", "Fraction"...) ends in "num"; with it off, it is like the others.
+    override_unit ("Set All X Units To"): an x axis column with another unit takes it, and its name keeps
+    all the words of the header ("UV 1_280 ml" -> "UV 1_280 ml (min)"); with the same unit, nothing changes.
 
     The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
     column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
@@ -227,6 +229,9 @@ def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False):
             name, unit = split_value_name_and_unit(words, borrowed_name, fractions_num, in_units_line)
         elif words:
             name, unit = split_x_name_and_unit(words, default_unit)
+            if override_unit and unit != override_unit:
+                # The header keeps all its words in the name, and the unit is the one that the user set.
+                name, unit = ' '.join(words), override_unit
             ref_x = name
         else:
             name = ''

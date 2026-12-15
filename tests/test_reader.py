@@ -249,6 +249,21 @@ def test_split_x_name_and_unit_without_a_unit_uses_the_default_unit_it_is_given(
     assert reader.split_x_name_and_unit(["UV", "1_280", "ml"], "min") == ("UV 1_280", "ml")
 
 
+def test_new_column_names_with_an_override_unit_keep_the_whole_header_in_the_name_of_the_x_column():
+    # "Set All X Units To": the typed unit replaces the one of the header, which stays in the name;
+    # the value column takes that name.
+    columns = [("UV 1_280", "ml"), ("", "mAU")]
+    assert new_column_names(columns, override_unit="min") == ["UV 1_280 ml (min)", "UV 1_280 ml (mAU)"]
+
+
+@pytest.mark.parametrize("columns, unit", [
+    ([("Volume", "ml"), ("", "mAU")], "ml"),   # "Volume (ml)"
+    ([("min", "min"), ("", "mAU")], "min"),    # "min (num)"
+])
+def test_new_column_names_with_an_override_unit_equal_to_the_one_of_the_header_are_as_without_it(columns, unit):
+    assert new_column_names(columns, override_unit=unit) == new_column_names(columns)
+
+
 def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_given():
     columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
     assert new_column_names(columns, "min") == [
