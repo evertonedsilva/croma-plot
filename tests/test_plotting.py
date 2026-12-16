@@ -1265,15 +1265,27 @@ def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
 
 
 def test_custom_y_axes_hide_an_empty_y1_and_keep_y2_on_the_right(tmp_path, monkeypatch):
-    # The user may want the curve on the right on purpose: Y2 stays there, and the empty Y1 shows nothing.
+    # The user may want the curve on the right on purpose: Y2 stays there, and the empty Y1 shows no numbers
+    # and no label, only its line, so the box of the graphic stays closed.
     figure = plot_and_keep_figure(monkeypatch, custom_config(y2_columns=(COND,)), custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
     y1, y2 = figure.axes
     assert not y1.yaxis.get_visible()
-    # The line of Y1 is drawn by every axes: none of them shows it.
-    assert not any(axes.spines['left'].get_visible() for axes in figure.axes)
+    assert all(axes.spines['left'].get_visible() for axes in figure.axes)
     assert y2.yaxis.get_visible() and y2.get_ylabel() == "Run:10_Cond (mS/cm)"
+
+
+def test_custom_y_axes_style_the_numbers_of_the_x_axis_even_with_y1_empty(tmp_path, monkeypatch):
+    # The numbers of the x axis shown in the figure take Ticks Size and the bold of the graphic, whatever the
+    # y axes with curves.
+    cfg = custom_config(y2_columns=(COND,), tick_label_size=6, font_weight='bold')
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    numbers = figure.axes[0].get_xticklabels()
+    assert {label.get_fontsize() for label in numbers} == {6}
+    assert {label.get_fontweight() for label in numbers} == {'bold'}
 
 
 def test_custom_y_axes_show_y1_when_it_has_a_curve(tmp_path, monkeypatch):

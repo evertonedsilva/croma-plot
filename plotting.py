@@ -574,12 +574,11 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
     main_axes.set_xlabel(x_label, **axis_label_style(cfg))
-    # Y1 is the main axes, so it always exists: with no curve, its numbers, label and line are hidden. Y2 and Y3
-    # stay where they are (the user may want the curves on the right on purpose).
-    y1_empty = not axes_curves[0]
-    if y1_empty:
+    # Y1 is the main axes, so it always exists: with no curve, its numbers and label are hidden, and its line
+    # stays, so the box of the graphic stays closed. Y2 and Y3 stay where they are (the user may want the
+    # curves on the right on purpose).
+    if not axes_curves[0]:
         main_axes.yaxis.set_visible(False)
-        main_axes.spines['left'].set_visible(False)
 
     units = (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)
     types = (cfg.y1_type, cfg.y2_type, cfg.y3_type)
@@ -593,9 +592,6 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
-        # The right axes also draw the line of Y1: hidden too when Y1 is empty.
-        if y1_empty:
-            axes.spines['left'].set_visible(False)
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
@@ -623,6 +619,9 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
         # The colors go on through the axes, so no two curves have the same color.
         colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] for i in range(len(found))]
         legend_items += plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes)
+    # The numbers of the x axis shown in the figure are the ones of the main axes: they take the style always,
+    # whatever the y axes with curves.
+    plt.setp(main_axes.get_xticklabels(), **tick_style(cfg))
     return legend_items
 
 
