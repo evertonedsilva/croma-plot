@@ -485,18 +485,25 @@ def find_wavelengths(columns):
     return sorted(wavelengths, key=int)
 
 
+def split_column_name(column):
+    """(name, unit) of a column name, e.g. 'Cond (mS/cm)' -> ("Cond", "mS/cm").
+
+    A column with no unit gets NO_UNIT, and the ".<position>" that repeated "Untitled" names get is left out.
+    """
+    column = re.sub(r'\.\d+$', '', column)
+    match = re.fullmatch(r'(.*) \(([^()]*)\)', column)
+    return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
+
+
 def find_curves(columns):
     """The (name, unit) of each curve in the column names, each one once, in file order.
 
     Columns come in pairs (x axis, value): the value columns (2nd, 4th...) are the curves, e.g.
-    'Cond (mS/cm)' -> ("Cond", "mS/cm"). A value column with no unit gets NO_UNIT, and the ".<position>"
-    that repeated "Untitled" names get is left out: they are the same curve.
+    'Cond (mS/cm)' -> ("Cond", "mS/cm") (see split_column_name). Repeated "Untitled" names are the same curve.
     """
     curves = []
     for column in columns[1::2]:
-        column = re.sub(r'\.\d+$', '', column)
-        match = re.fullmatch(r'(.*) \(([^()]*)\)', column)
-        curve = (match.group(1), match.group(2)) if match else (column, NO_UNIT)
+        curve = split_column_name(column)
         if curve not in curves:
             curves.append(curve)
     return curves

@@ -720,6 +720,51 @@ def test_find_free_x_pairs_leave_out_only_the_y_column_that_is_not_in_the_file()
     assert warnings == ["Temp (C) missing", "Conc (%) missing"]
 
 
+@pytest.mark.parametrize("x_columns, label", [
+    (["Time (min)", "Volume (ml)"], "Time / Volume (min/ml)"),
+    (["Time (min)", "Time (min)"], "Time (min)"),   # each name and unit once
+    (["Col A (NaN)"], "Col A"),   # no unit to show
+])
+def test_free_x_axis_label_joins_the_names_and_the_units_of_the_x_columns(x_columns, label):
+    assert plotting.free_x_axis_label(x_columns) == label
+
+
+def free_x_file(folder):
+    """File with the x axis only in the 1st column (Time, min) and the others values."""
+    rows = [[f"{i},0", f"{i * 10},0", f"{i * 2},0", f"{20 + i},0"] for i in range(10)]
+    lines = ["Time\tUV\tCond\tTemp", "min\tmAU\tmS/cm\tC"] + ["\t".join(row) for row in rows]
+    path = folder / "free_x.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    return path
+
+
+@pytest.mark.parametrize("unit_changes", [
+    {},
+    # The changes of the unit of the x axis are not used: every column keeps its name and its values.
+    {"x_unit": "min", "convert_x_unit": 1, "conversion_factor": 0.5},
+    {"x_unit": "ml", "x_unit_override": 1},
+])
+def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, monkeypatch, unit_changes):
+    cfg = custom_config(free_x=1, x1_column="Time (min)", y1_columns=("UV (mAU)",),
+                        x2_column="Time (min)", y2_columns=("Cond (mS/cm)", "Temp (C)"), **unit_changes)
+    figure = plot_and_keep_figure(monkeypatch, cfg, free_x_file(tmp_path), tmp_path)
+    plt.close(figure)
+
+    y1, y2 = figure.axes
+    assert y1.get_xlabel() == "Time (min)"
+    assert [y1.get_ylabel(), y2.get_ylabel()] == ["UV (mAU)", "Cond / Temp (mS/cm/C)"]
+    assert [line.get_label() for line in y2.get_lines()] == ["Cond", "Temp"]
+    uv, = y1.get_lines()
+    assert list(uv.get_xdata()) == list(range(10))
+    assert list(uv.get_ydata()) == [i * 10 for i in range(10)]
+
+
+def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
+    cfg = custom_config(free_x=1, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
+    with pytest.raises(ValueError, match="none of the chosen columns"):
+        akta_plotting(cfg, free_x_file(tmp_path), tmp_path)
+
+
 def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
     cfg = PlotConfig(free_x=1, y2_columns=("UV (mAU)",))
     warnings = []

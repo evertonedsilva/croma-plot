@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass, replace
 from functools import partial
 from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elution_unit, convert_x_unit,
-                    find_curves, NO_UNIT)
+                    find_curves, split_column_name, NO_UNIT)
 
 # Texts shown in the plot, by language.
 LABELS = {
@@ -496,11 +496,43 @@ def find_free_x_pairs(cfg, columns, warn):
     return pairs
 
 
+def free_x_axis_label(x_columns):
+    """Label of the free x axis: the names of the x columns, then their units, each one once.
+
+    ["Time (min)", "Volume (ml)"] -> "Time / Volume (min/ml)". A column with no unit (NO_UNIT) has none to show.
+    """
+    names_and_units = [split_column_name(column) for column in x_columns]
+    names = ' / '.join(dict.fromkeys(name for name, _ in names_and_units))
+    units = '/'.join(dict.fromkeys(unit for _, unit in names_and_units if unit != NO_UNIT))
+    return names + (f" ({units})" if units else "")
+
+
+def draw_free_x_axes(cfg, data_raw, warn, file_name):
+    """Make the figure of the free x axis: the y columns of each pair against its x column (see
+    find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
+
+    Returns the lines, for the legend. Raises ValueError when none of the chosen columns is in the file.
+    """
+    axes_curves = []
+    for pair in find_free_x_pairs(cfg, data_raw.columns, warn):
+        found = []
+        if pair is not None:
+            x_column, y_columns = pair
+            for y_column in y_columns:
+                name, unit = split_column_name(y_column)
+                found.append((name, x_column, y_column, unit))
+        axes_curves.append(found)
+    if not any(axes_curves):
+        raise ValueError(f"none of the chosen columns in {file_name}")
+    x_columns = [volume for found in axes_curves for _, volume, _, _ in found]
+    return draw_y_axes(cfg, data_raw, axes_curves, free_x_axis_label(x_columns))
+
+
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
     A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a warning.
-    Each axis has its own typed limits. Returns the lines, for the legend. Raises ValueError when none
+    The axes are drawn by draw_y_axes. Returns the lines, for the legend. Raises ValueError when none
     of the chosen curves is in the file.
     """
     columns = list(data_raw.columns)
@@ -520,9 +552,18 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
             name, unit = find_curves([volume, column])[0]
             found.append((name, volume, column, unit))
         axes_curves.append(found)
-    all_curves = [curve for found in axes_curves for curve in found]
-    if not all_curves:
+    if not any(axes_curves):
         raise ValueError(f"none of the chosen curves in {file_name}")
+    return draw_y_axes(cfg, data_raw, axes_curves, elution_axis_label(labels, elution_unit))
+
+
+def draw_y_axes(cfg, data_raw, axes_curves, x_label):
+    """Make the figure with the curves of Y1 (left), Y2 (right) and Y3 (further right).
+
+    axes_curves has, for each y axis, its curves as (name, x column, y column, unit); at least one curve.
+    x_label is the label of the x axis. Each axis has its own typed limits. Returns the lines, for the legend.
+    """
+    all_curves = [curve for found in axes_curves for curve in found]
 
     # x axis: the whole run of the chosen curves, unless the user set the limits.
     volumes = [volume for _, volume, _, _ in all_curves]
@@ -532,7 +573,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
-    main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
+    main_axes.set_xlabel(x_label, **axis_label_style(cfg))
     # Y1 is the main axes, so it always exists: with no curve, its numbers, label and line are hidden. Y2 and Y3
     # stay where they are (the user may want the curves on the right on purpose).
     y1_empty = not axes_curves[0]
@@ -624,6 +665,18 @@ def akta_plotting(cfg, file_path, destination_dir):
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
+    file_warnings = []
+    warn = partial(add_warning, file_warnings, file_name)
+
+    if cfg.custom_y_axes and cfg.free_x:
+        # Free x axis: every column named as an x axis column (all_x), with the unit chosen in the config for
+        # the ones with no unit. "Set All X Units To" and the conversion are not used: with no pairs, they
+        # would change columns that may be y.
+        data = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT, all_x=True)
+        legend_items = draw_free_x_axes(cfg, data, warn, file_name)
+        save_plot(cfg, legend_items, file_name, destination_dir)
+        return file_warnings
+
     # The unit chosen in the config is the one of the files that have no unit.
     # A fraction curve ends in "num" only in the standard mode with "Plot Fractions"; in the custom mode it
     # has the unit of the file, like the other curves.
@@ -640,9 +693,6 @@ def akta_plotting(cfg, file_path, destination_dir):
         list_names = df_data_raw.columns
         df_data_raw.columns = read_unicorn_file(file_path, nrows=0, override_unit=cfg.x_unit, **reading).columns
         cfg = rename_chosen_curves(cfg, dict(zip(list_names, df_data_raw.columns)))
-
-    file_warnings = []
-    warn = partial(add_warning, file_warnings, file_name)
 
     columns = df_data_raw.columns
     requested = wavelengths_to_plot(cfg, columns)
