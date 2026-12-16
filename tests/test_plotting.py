@@ -874,7 +874,7 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
 ])
 def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_without_it(tmp_path, monkeypatch,
                                                                                          x_unit, expected):
-    # The lists of the screen have the names read without "Set All X Units To", as "Run:10_UV1_280nm (mAU)".
+    # The lists of the screen have the names read without "Correct All X Units To", as "Run:10_UV1_280nm (mAU)".
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = custom_config(x_unit=x_unit, x_unit_override=1, y1_columns=("Run:10_UV1_280nm (mAU)",))
 

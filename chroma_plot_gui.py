@@ -25,7 +25,7 @@ SELECTED_MORE_TEXT = 'Selected +{} ▼'
 # "Select ..." always fits.
 CHOICE_BUTTON_WIDTH = 42
 CHOICE_NAME_MAX = 26
-# What the "Detected X Unit(s)" box and the field of "Set All X Units To" show when there is no unit.
+# What the "Detected X Unit(s)" box and the field of "Correct All X Units To" show when there is no unit.
 NO_X_UNIT = '—'
 # Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
@@ -125,34 +125,34 @@ def x_unit_state(units):
     """How the fields of the x unit are after the Source folder is chosen, given its units.
 
     units are the units of the files, as scan_folder gives them. With units, they fill
-    the "Detected X Unit(s)" box and the "Set All X Units To" button is free (not marked, with its field off).
+    the "Detected X Unit(s)" box and the "Correct All X Units To" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
     field holding the default unit.
     """
     if units:
         return {"detected_units": list(units), "detected_unit": units[0], "detected_locked": False,
-                "set_all_checked": False, "set_all_locked": False, "set_all_text": NO_X_UNIT}
+                "correct_all_checked": False, "correct_all_locked": False, "correct_all_text": NO_X_UNIT}
     return {"detected_units": [NO_X_UNIT], "detected_unit": NO_X_UNIT, "detected_locked": True,
-            "set_all_checked": True, "set_all_locked": True, "set_all_text": NO_UNIT}
+            "correct_all_checked": True, "correct_all_locked": True, "correct_all_text": NO_UNIT}
 
 
-def x_unit_settings(detected_unit, set_all_checked, set_all_text, convert_checked, convert_to_text, factor_text):
+def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, convert_checked, convert_to_text, factor_text):
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
-    The unit is the one typed in the field of "Set All X Units To" when its button is marked (it replaces
+    The unit is the one typed in the field of "Correct All X Units To" when its button is marked (it replaces
     the unit of the files, unless the conversion is on), else the one of the "Detected X Unit(s)" box
     (NO_X_UNIT is no unit, ""). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
     notes = []
-    if set_all_checked:
-        unit = set_all_text.strip()
+    if correct_all_checked:
+        unit = correct_all_text.strip()
         if not unit:
             unit = NO_UNIT
             notes.append(f"X unit was empty: set to {NO_UNIT}")
     else:
         unit = '' if detected_unit == NO_X_UNIT else detected_unit
-    parameters = {"x_unit": unit, "x_unit_override": int(set_all_checked and not convert_checked),
+    parameters = {"x_unit": unit, "x_unit_override": int(correct_all_checked and not convert_checked),
                   "convert_x_unit": int(convert_checked)}
     if not convert_checked:
         return parameters, None, notes
@@ -245,9 +245,9 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
     """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
-    a dict with chosen (the curves), accept_unit, unit (the typed one), type ("num" or "cat") and limits
-    ({"min": (auto, value), "max": (auto, value)}). The typed unit is used only with accept_unit off; "" is
-    the unit found in the files. free_x: "FREE X & Y CHOSEN" is on; x_columns are then the columns chosen
+    a dict with chosen (the curves), correct_all_checked, unit (the typed one), type ("num" or "cat") and limits
+    ({"min": (auto, value), "max": (auto, value)}). The typed unit is used only with correct_all_checked on; ""
+    is the unit found in the files. free_x: "FREE X & Y CHOSEN" is on; x_columns are then the columns chosen
     for X1, X2 and X3 ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
     """
     if not custom:
@@ -257,7 +257,7 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
         parameters[f"x{number}_column"] = x_column if free_x else ""
     for number, axis in enumerate(y_axes, start=1):
         parameters[f"y{number}_columns"] = tuple(axis["chosen"])
-        parameters[f"y{number}_unit"] = "" if axis["accept_unit"] else axis["unit"].strip()
+        parameters[f"y{number}_unit"] = axis["unit"].strip() if axis["correct_all_checked"] else ""
         parameters[f"y{number}_type"] = axis["type"]
         for limit in ("min", "max"):
             auto, value = axis["limits"][limit]
@@ -881,14 +881,14 @@ def create_interface():
     detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
     detected_x_units_box.set(NO_X_UNIT)
     detected_x_units_box.pack(side=LEFT, padx=(2, 15))
-    # "Set All X Units To": the user types the unit, and it replaces the one of the files.
-    set_all_x_units = IntVar(value=0)
-    set_all_x_units_button = Checkbutton(x_unit_row, text="Set All X Units To", variable=set_all_x_units,
-                                       command=lambda: toggle_set_all_x_units())
-    set_all_x_units_button.pack(side=LEFT)
-    set_all_x_units_text = StringVar(value=NO_X_UNIT)
-    set_all_x_units_field = Entry(x_unit_row, textvariable=set_all_x_units_text, width=8, state=DISABLED)
-    set_all_x_units_field.pack(side=LEFT, padx=(2, 5))
+    # "Correct All X Units To": the user types the unit, and it replaces the one of the files.
+    correct_all_x_units = IntVar(value=0)
+    correct_all_x_units_button = Checkbutton(x_unit_row, text="Correct All X Units To", variable=correct_all_x_units,
+                                             command=lambda: toggle_correct_all_x_units())
+    correct_all_x_units_button.pack(side=LEFT)
+    correct_all_x_units_text = StringVar(value=NO_X_UNIT)
+    correct_all_x_units_field = Entry(x_unit_row, textvariable=correct_all_x_units_text, width=8, state=DISABLED)
+    correct_all_x_units_field.pack(side=LEFT, padx=(2, 5))
 
     # Conversion, in the same row: the files are in the unit above and go to "Convert To".
     conversion_row = x_unit_row
@@ -904,14 +904,14 @@ def create_interface():
     conversion_factor_field = Entry(conversion_row, textvariable=conversion_factor_text, width=8, state=DISABLED)
     conversion_factor_field.pack(side=LEFT, padx=(2, 5))
 
-    def toggle_set_all_x_units():
-        # The field of "Set All X Units To" is on only while its button is marked.
-        if set_all_x_units.get():
-            if set_all_x_units_text.get() == NO_X_UNIT:
-                set_all_x_units_text.set('')
-            set_all_x_units_field.config(state=NORMAL)
+    def toggle_correct_all_x_units():
+        # The field of "Correct All X Units To" is on only while its button is marked.
+        if correct_all_x_units.get():
+            if correct_all_x_units_text.get() == NO_X_UNIT:
+                correct_all_x_units_text.set('')
+            correct_all_x_units_field.config(state=NORMAL)
         else:
-            set_all_x_units_field.config(state=DISABLED)
+            correct_all_x_units_field.config(state=DISABLED)
 
     def toggle_conversion():
         # The fields of the conversion are on only while its button is marked.
@@ -925,10 +925,10 @@ def create_interface():
         detected_x_units_box.config(values=state['detected_units'])
         detected_x_units_box.set(state['detected_unit'])
         detected_x_units_box.config(state='disabled' if state['detected_locked'] else 'readonly')
-        set_all_x_units.set(int(state['set_all_checked']))
-        set_all_x_units_button.config(state=DISABLED if state['set_all_locked'] else NORMAL)
-        set_all_x_units_text.set(state['set_all_text'])
-        set_all_x_units_field.config(state=NORMAL if state['set_all_checked'] else DISABLED)
+        correct_all_x_units.set(int(state['correct_all_checked']))
+        correct_all_x_units_button.config(state=DISABLED if state['correct_all_locked'] else NORMAL)
+        correct_all_x_units_text.set(state['correct_all_text'])
+        correct_all_x_units_field.config(state=NORMAL if state['correct_all_checked'] else DISABLED)
     row_interface +=1
 
     # The blocks GRAPHIC AXES, FORMAT and TEXT VALUES open and close with the button that is their title
@@ -1014,18 +1014,18 @@ def create_interface():
         # The name of the axis, above the button, starts at half the width of the button.
         Label(column, text=axis).grid(column=0, row=0, columnspan=4, sticky='w',
                                       padx=(button.winfo_reqwidth() // 2, 0))
-        # The unit of the axis: the one found in the files, or the one typed (on only when not accepted).
-        accept_unit = IntVar(value=1)
+        # The unit of the axis: the one found in the files, or the one typed with "Correct All Yn Units To"
+        # (its field is on only while the button is marked).
+        correct_all_unit = IntVar(value=0)
         unit_text = StringVar(value='')
-        # The label and the field in one frame, so the field stays right after the label.
+        # The button and the field in one frame, so the field stays right after the button, as in the x axis.
         unit_row = Frame(column)
-        unit_row.grid(column=0, row=3, columnspan=4, sticky='w')
-        Label(unit_row, text=f"Inform Correct {axis} Unit:").pack(side=LEFT)
+        unit_row.grid(column=0, row=2, columnspan=4, sticky='w')
+        Checkbutton(unit_row, text=f"Correct All {axis} Units To", variable=correct_all_unit,
+                    command=lambda: toggle_entries_n("n" if correct_all_unit.get() else "y", [unit_field])
+                    ).pack(side=LEFT)
         unit_field = Entry(unit_row, textvariable=unit_text, width=8, state=DISABLED)
         unit_field.pack(side=LEFT, padx=(2, 0))
-        Checkbutton(column, text=f"Accept Suggested {axis} Units", variable=accept_unit,
-                    command=lambda: toggle_entries_n("y" if accept_unit.get() else "n", [unit_field])
-                    ).grid(column=0, row=2, columnspan=4, sticky='w')
         # Type of the axis: lines (numbers) or bars with names (text values).
         axis_type = StringVar(value='num')
         type_row = Frame(column)
@@ -1052,7 +1052,7 @@ def create_interface():
             balloon_limits[limit] = (field, value, default, auto)
         balloon_for_limits(axis, balloon_limits['min'], balloon_limits['max'])
         return {'frame': column, 'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
-                'accept_unit': accept_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits,
+                'correct_all_unit': correct_all_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits,
                 'limit_fields': limit_fields}
 
     def make_x_axis_box(parent, axis):
@@ -1098,7 +1098,7 @@ def create_interface():
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
         # The list shows curve_label, but the plot looks for the real name of the column.
         return {"chosen": [y_axis['columns'][label] for label in y_axis['chosen']],
-                "accept_unit": bool(y_axis['accept_unit'].get()),
+                "correct_all_checked": bool(y_axis['correct_all_unit'].get()),
                 "unit": y_axis['unit'].get(), "type": y_axis['type'].get(),
                 "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
 
@@ -1558,15 +1558,15 @@ def create_interface():
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
-            detected_x_units_box.get(), bool(set_all_x_units.get()), set_all_x_units_text.get(),
+            detected_x_units_box.get(), bool(correct_all_x_units.get()), correct_all_x_units_text.get(),
             bool(conversion_on.get()), convert_to_text.get(), conversion_factor_text.get())
         if x_unit_problem:
             messagebox.showwarning("X unit", x_unit_problem[0].upper() + x_unit_problem[1:])
             return
         parameters.update(x_unit_parameters)
-        if set_all_x_units.get():
+        if correct_all_x_units.get():
             # Shows in the field the unit that is used (the default one, if the field was empty).
-            set_all_x_units_text.set(x_unit_parameters['x_unit'])
+            correct_all_x_units_text.set(x_unit_parameters['x_unit'])
 
         parameters['plot_grad']=plot_grad.get()
         parameters['plot_cond']=plot_cond.get()

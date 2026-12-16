@@ -122,8 +122,9 @@ def test_single_choice_button_text_shows_the_chosen_item_or_select_here():
 
 
 def y_axis(**changes):
-    """One custom y axis as the window shows it: nothing chosen, the unit accepted, numeric, automatic limits."""
-    axis = {"chosen": [], "accept_unit": True, "unit": "", "type": "num",
+    """One custom y axis as the window shows it: nothing chosen, the unit of the files (no correction), numeric,
+    automatic limits."""
+    axis = {"chosen": [], "correct_all_checked": False, "unit": "", "type": "num",
             "limits": {"min": ("y", 0.0), "max": ("y", 100.0)}}
     axis.update(changes)
     return axis
@@ -139,7 +140,7 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
     y_axes = [
         y_axis(chosen=["Cond (mS/cm)", "pH (pH)"]),
         y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": ("n", 2.0), "max": ("y", 100.0)}),
-        y_axis(chosen=["UV 1_280 (mAU)"], accept_unit=False, unit="  AU ",
+        y_axis(chosen=["UV 1_280 (mAU)"], correct_all_checked=True, unit="  AU ",
                limits={"min": ("y", 0.0), "max": ("n", 305.0)}),
     ]
     parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes)
@@ -192,8 +193,8 @@ def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
     assert problem == "choose a column for Y1, Y2 or Y3"
 
 
-def test_custom_axes_settings_ignore_the_typed_unit_while_the_suggested_one_is_accepted():
-    y_axes = [y_axis(chosen=["Cond (mS/cm)"], accept_unit=True, unit="AU"), y_axis(), y_axis()]
+def test_custom_axes_settings_ignore_the_typed_unit_while_the_correct_all_button_is_off():
+    y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=False, unit="AU"), y_axis(), y_axis()]
     parameters, _ = chroma_plot_gui.custom_axes_settings(True, y_axes)
     assert parameters["y1_unit"] == ""
 
@@ -234,30 +235,30 @@ def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box(
     assert state["detected_units"] == ["ml", "min"]
     assert state["detected_unit"] == "ml"
     assert not state["detected_locked"]
-    # The "Set All X Units To" button stays free for the user: not marked, with its field off.
-    assert not state["set_all_checked"]
-    assert not state["set_all_locked"]
-    assert state["set_all_text"] == chroma_plot_gui.NO_X_UNIT
+    # The "Correct All X Units To" button stays free for the user: not marked, with its field off.
+    assert not state["correct_all_checked"]
+    assert not state["correct_all_locked"]
+    assert state["correct_all_text"] == chroma_plot_gui.NO_X_UNIT
 
 
-def test_x_unit_state_without_units_locks_the_box_and_marks_the_set_all_button_with_ml():
+def test_x_unit_state_without_units_locks_the_box_and_marks_the_correct_all_button_with_ml():
     state = chroma_plot_gui.x_unit_state([])
     assert state["detected_units"] == [chroma_plot_gui.NO_X_UNIT]
     assert state["detected_unit"] == chroma_plot_gui.NO_X_UNIT
     assert state["detected_locked"]
-    assert state["set_all_checked"] and state["set_all_locked"]
-    assert state["set_all_text"] == "NaN"  # no unit
+    assert state["correct_all_checked"] and state["correct_all_locked"]
+    assert state["correct_all_text"] == "NaN"  # no unit
 
 
 def settings(**changes):
     """Arguments of x_unit_settings with the starting values of the window; changes replace some."""
-    arguments = dict(detected_unit="ml", set_all_checked=False, set_all_text="—", convert_checked=False,
+    arguments = dict(detected_unit="ml", correct_all_checked=False, correct_all_text="—", convert_checked=False,
                      convert_to_text="min", factor_text="0.5")
     arguments.update(changes)
     return chroma_plot_gui.x_unit_settings(**arguments)
 
 
-def test_x_unit_settings_uses_the_detected_x_unit_when_the_set_all_button_is_off():
+def test_x_unit_settings_uses_the_detected_x_unit_when_the_correct_all_button_is_off():
     parameters, problem, notes = settings(detected_unit="min")
     assert parameters == {"x_unit": "min", "x_unit_override": 0, "convert_x_unit": 0}
     assert problem is None and notes == []
@@ -268,26 +269,26 @@ def test_x_unit_settings_without_a_unit_leaves_the_unit_empty():
     assert parameters["x_unit"] == ""
 
 
-def test_x_unit_settings_with_the_set_all_button_replaces_the_unit_of_the_files():
-    parameters, problem, _ = settings(set_all_checked=True, set_all_text=" CV ")
+def test_x_unit_settings_with_the_correct_all_button_replaces_the_unit_of_the_files():
+    parameters, problem, _ = settings(correct_all_checked=True, correct_all_text=" CV ")
     assert parameters == {"x_unit": "CV", "x_unit_override": 1, "convert_x_unit": 0}
     assert problem is None
 
 
-def test_x_unit_settings_with_the_set_all_field_empty_sets_nan_and_says_so():
-    parameters, problem, notes = settings(set_all_checked=True, set_all_text="  ")
+def test_x_unit_settings_with_the_correct_all_field_empty_sets_nan_and_says_so():
+    parameters, problem, notes = settings(correct_all_checked=True, correct_all_text="  ")
     assert parameters["x_unit"] == "NaN"
     assert problem is None
     assert notes == ["X unit was empty: set to NaN"]
 
 
 def test_x_unit_settings_does_not_convert_from_a_unit_that_is_nan():
-    _, problem, _ = settings(set_all_checked=True, set_all_text="NaN", convert_checked=True)
+    _, problem, _ = settings(correct_all_checked=True, correct_all_text="NaN", convert_checked=True)
     assert "NaN" in problem
 
 
 def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_the_factor():
-    parameters, problem, _ = settings(set_all_checked=True, set_all_text="ml", convert_checked=True,
+    parameters, problem, _ = settings(correct_all_checked=True, correct_all_text="ml", convert_checked=True,
                                       convert_to_text="min", factor_text="0,5")
     assert parameters == {"x_unit": "ml", "x_unit_override": 0, "convert_x_unit": 1,
                           "convert_to_unit": "min", "conversion_factor": 0.5}

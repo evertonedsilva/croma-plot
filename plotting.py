@@ -673,7 +673,7 @@ def croma_plotting(cfg, file_path, destination_dir):
 
     if cfg.custom_y_axes and cfg.free_x:
         # Free x axis: every column named as an x axis column (all_x), with the unit chosen in the config for
-        # the ones with no unit. "Set All X Units To" and the conversion are not used: with no pairs, they
+        # the ones with no unit. "Correct All X Units To" and the conversion are not used: with no pairs, they
         # would change columns that may be y.
         data = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT, all_x=True)
         # The lists of the screen name a column with no unit with NO_UNIT (see scan_folder): the chosen

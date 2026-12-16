@@ -31,7 +31,7 @@ def test_plot_config_x_unit_starts_empty_which_means_no_unit():
 
 def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
     # The curves chosen for each y axis (column names) start empty: nothing changes until they are used.
-    # An empty unit means the unit that the program found ("Accept Suggested Units").
+    # An empty unit means the unit that the program found ("Correct All Yn Units To" off).
     cfg = PlotConfig()
     # The custom y axes start off: the plot is the one of today.
     assert cfg.custom_y_axes == 0

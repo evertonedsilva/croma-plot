@@ -246,7 +246,7 @@ def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, overrid
 
     default_unit is the unit of an x axis column whose header has no unit. fractions_num: a value
     column in a fraction unit ("Frac", "Fraction"...) ends in "num"; with it off, it is like the others.
-    override_unit ("Set All X Units To"): an x axis column with another unit takes it, and its name keeps
+    override_unit ("Correct All X Units To"): an x axis column with another unit takes it, and its name keeps
     all the words of the header ("UV 1_280 ml" -> "UV 1_280 ml (min)"); with the same unit, nothing changes.
     all_x: every column is named by the rule of the x axis, with no pairs (see all_x_column_names);
     fractions_num and override_unit are then not used.
@@ -331,7 +331,7 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
     default_unit: the unit of the x axis of a column whose header has no unit.
     fractions_num: a curve in a fraction unit ("Frac", "Fraction"...) ends in "num" (see new_column_names).
-    override_unit: the unit set by the user for the x axis ("Set All X Units To"; see new_column_names).
+    override_unit: the unit set by the user for the x axis ("Correct All X Units To"; see new_column_names).
     all_x: every column is named by the rule of the x axis, with no pairs (see new_column_names).
 
     The header goes from the first line to the line before the first one with a number
