@@ -759,6 +759,21 @@ def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, m
     assert list(uv.get_ydata()) == [i * 10 for i in range(10)]
 
 
+def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, monkeypatch):
+    # The lists name a column with no unit with NO_UNIT ("Level (NaN)"); the plot gives it the unit of the x axis.
+    rows = [[f"{i},0", f"{i * 10},0", f"{i * 3},0"] for i in range(10)]
+    path = tmp_path / "no_unit.asc"
+    path.write_text("\n".join(["Time\tUV\tLevel", "min\tmAU\t"] + ["\t".join(row) for row in rows]), encoding="latin-1")
+    cfg = custom_config(free_x=1, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV (mAU)",),
+                        x2_column="Time (min)", y2_columns=("Level (NaN)",))
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    y1, y2 = figure.axes
+    assert y1.get_xlabel() == "Level / Time (ml/min)"
+    assert [y1.get_ylabel(), y2.get_ylabel()] == ["UV (mAU)", "Level (ml)"]
+
+
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
     cfg = custom_config(free_x=1, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
     with pytest.raises(ValueError, match="none of the chosen columns"):

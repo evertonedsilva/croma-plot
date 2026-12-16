@@ -10,7 +10,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, NO_UNIT, UNTITLED_NAME, UNTITLED_COLUMN
+from reader import scan_folder, split_column_name, NO_UNIT, UNTITLED_NAME, UNTITLED_COLUMN
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -219,6 +219,26 @@ def curve_column(curve):
     if unit != NO_UNIT:
         return f"{name} ({unit})"
     return UNTITLED_COLUMN if name == UNTITLED_NAME else name
+
+
+def column_label(column):
+    """Text of a column in the lists of the free x and y columns, e.g. "Cond (mS/cm)".
+
+    A column with no unit (NO_UNIT) shows "-", like a curve with no unit (see curve_label).
+    """
+    return curve_label(split_column_name(column))
+
+
+def single_choice_button_text(label):
+    """Text of the button of a list with one choice (a free x axis): the chosen item, or "—   Select here ▼".
+
+    A long name is cut, as in choice_button_text.
+    """
+    if not label:
+        return f"{NO_CHOICE}   {SELECT_HERE_TEXT}"
+    if len(label) > CHOICE_NAME_MAX:
+        label = label[:CHOICE_NAME_MAX - 1] + "…"
+    return f"{label}   ▼"
 
 
 def custom_axes_settings(custom, y_axes):
@@ -753,7 +773,7 @@ def create_interface():
 
     def update_wavelength_list():
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        wavelengths, unreadable, file_count, units, curves = scan_folder(source_dir_var.get())
+        wavelengths, unreadable, file_count, units, curves, columns = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
@@ -766,9 +786,10 @@ def create_interface():
         fill_wavelength_list(wavelengths)
         # The units of the files fill the Detected X Unit(s) box (or lock the fields if there is none).
         apply_x_unit_state(units)
-        # The curves of the files fill the lists of the custom y axes, in both modes.
-        for y_axis in y_axes_columns:
-            fill_curve_list(y_axis, curves)
+        # The curves and the columns of the files fill the lists of the custom axes, in both modes.
+        folder_lists['curves'] = curves
+        folder_lists['columns'] = columns
+        fill_axes_lists()
 
     # Row with the curves to plot.
     curves_row = Frame(first_rows)
@@ -965,7 +986,7 @@ def create_interface():
         """Make the column of one custom y axis ("Y1", "Y2" or "Y3") and return its variables: the chosen
         curves and the button and menu of their list, the unit options, the type and the limits."""
         column = Frame(parent)
-        column.pack(side=LEFT, anchor='n', padx=(5, 40))
+        column.pack(side=TOP, anchor='w')
         # List of the curves of the Source folder, filled when the folder is chosen.
         chosen = []
         button = Menubutton(column, text=choice_button_text(chosen), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
@@ -1012,9 +1033,43 @@ def create_interface():
             limit_fields[limit] = field
             balloon_limits[limit] = (field, value, default, auto)
         balloon_for_limits(axis, balloon_limits['min'], balloon_limits['max'])
-        return {'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
+        return {'frame': column, 'chosen': chosen, 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
                 'accept_unit': accept_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits,
                 'limit_fields': limit_fields}
+
+    def make_x_axis_box(parent, axis):
+        """Make the box of one free x axis ("X1", "X2" or "X3"), not shown yet, and return its variables: the
+        frame, the label of the chosen column ("" = none), the button and menu of its list and the real names
+        of the columns."""
+        box = Frame(parent)
+        chosen = StringVar(value='')
+        button = Menubutton(box, text=single_choice_button_text(''), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
+        menu = Menu(button, tearoff=0)
+        button.config(menu=menu)
+        button.grid(column=0, row=1, sticky='w', pady=1)
+        # The name of the axis, above the button, starts at half the width of the button, as in the y axes.
+        Label(box, text=axis).grid(column=0, row=0, sticky='w', padx=(button.winfo_reqwidth() // 2, 0))
+        return {'frame': box, 'chosen': chosen, 'button': button, 'menu': menu, 'columns': {}}
+
+    def show_x_choice(x_axis):
+        # Called by an item of the list of a free x axis: the button shows the chosen column.
+        x_axis['button'].config(text=single_choice_button_text(x_axis['chosen'].get()))
+
+    def fill_x_column_list(x_axis, items):
+        """Put the columns of the folder in the list of a free x axis, one choice only, with "—" (no column)
+        first and chosen; with no column (no folder), the list is empty, like the ones of the y axes.
+        items are (label, real name of the column); the real name is kept to be sent."""
+        x_axis['chosen'].set('')
+        x_axis['menu'].delete(0, END)
+        x_axis['columns'].clear()
+        if items:
+            x_axis['menu'].add_radiobutton(label=NO_CHOICE, variable=x_axis['chosen'], value='',
+                                           command=lambda: show_x_choice(x_axis))
+        for label, column in items:
+            x_axis['columns'][label] = column
+            x_axis['menu'].add_radiobutton(label=label, variable=x_axis['chosen'], value=label,
+                                           command=lambda: show_x_choice(x_axis))
+        show_x_choice(x_axis)
 
     def mark_curve(y_axis, label):
         # Called by a box of the list of a y axis: marks or unmarks its curve and shows the result on the button.
@@ -1029,26 +1084,60 @@ def create_interface():
                 "unit": y_axis['unit'].get(), "type": y_axis['type'].get(),
                 "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
 
-    def fill_curve_list(y_axis, curves):
-        """Put the curves of the folder in the list of a y axis, with none marked: the custom mode needs the
-        user to choose them. The list shows curve_label; the real name of each column is kept to be sent."""
+    def fill_curve_list(y_axis, items):
+        """Put the curves (or the columns) of the folder in the list of a y axis, with none marked: the custom
+        mode needs the user to choose them. items are (label, real name of the column): the list shows the
+        label, and the real name is kept to be sent."""
         y_axis['chosen'].clear()
         y_axis['menu'].delete(0, END)
         y_axis['marks'].clear()
         y_axis['columns'].clear()
-        for curve in curves:
-            label = curve_label(curve)
-            y_axis['columns'][label] = curve_column(curve)
+        for label, column in items:
+            y_axis['columns'][label] = column
             y_axis['marks'][label] = BooleanVar(value=False)
             y_axis['menu'].add_checkbutton(label=label, variable=y_axis['marks'][label],
                                            command=lambda label=label: mark_curve(y_axis, label))
         y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
 
-    # Block of the custom y axes, under the unit of the x axis: one column for each axis. It is shown only
-    # in the custom mode (apply_plot_mode).
+    # What the Source folder has for the lists of the custom axes: its curves and its columns (scan_folder).
+    folder_lists = {'curves': [], 'columns': []}
+
+    def fill_axes_lists():
+        """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
+        X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
+        "FREE X & Y CHOSEN"."""
+        column_items = [(column_label(column), column) for column in folder_lists['columns']]
+        curve_items = [(curve_label(curve), curve_column(curve)) for curve in folder_lists['curves']]
+        for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
+            fill_x_column_list(x_axis, column_items)
+            fill_curve_list(y_axis, column_items if free_x.get() else curve_items)
+
+    def apply_free_x():
+        """With "FREE X & Y CHOSEN", show X1, X2 and X3, each one above the y axis of the same number;
+        without it, hide them. The lists of the y axes change (columns or curves), so nothing stays marked."""
+        for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
+            if free_x.get():
+                x_axis['frame'].pack(side=TOP, anchor='w', before=y_axis['frame'])
+            else:
+                x_axis['frame'].pack_forget()
+        fill_axes_lists()
+
+    # Block of the custom axes, under the unit of the x axis: the button of the free x and y columns, then one
+    # column for each pair of axes (X1 above Y1...). It is shown only in the custom mode (apply_plot_mode).
     custom_axes_block = Frame(content_frame)
     custom_axes_block.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
-    y_axes_columns = [make_y_axis_column(custom_axes_block, axis) for axis in ("Y1", "Y2", "Y3")]
+    free_x = IntVar(value=0)
+    Checkbutton(custom_axes_block, text="FREE X & Y CHOSEN", variable=free_x,
+                command=apply_free_x).pack(side=TOP, anchor='w', padx=(5, 0))
+    axes_row = Frame(custom_axes_block)
+    axes_row.pack(side=TOP, anchor='w')
+    x_axes_boxes = []
+    y_axes_columns = []
+    for x_name, y_name in (("X1", "Y1"), ("X2", "Y2"), ("X3", "Y3")):
+        axes_column = Frame(axes_row)
+        axes_column.pack(side=LEFT, anchor='n', padx=(5, 40))
+        x_axes_boxes.append(make_x_axis_box(axes_column, x_name))
+        y_axes_columns.append(make_y_axis_column(axes_column, y_name))
     custom_axes_block.grid_remove()
     row_interface +=1
 

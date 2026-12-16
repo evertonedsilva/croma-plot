@@ -102,6 +102,25 @@ def test_curve_column_gives_back_the_column_that_find_curves_took_the_curve_from
     assert all(chroma_plot_gui.curve_column(curve) in columns for curve in curves)
 
 
+@pytest.mark.parametrize("column, label", [
+    ("Cond (mS/cm)", "Cond (mS/cm)"),
+    ("UV 1_280 - Col B (ml)", "UV 1_280 - Col B (ml)"),
+    # A column with no unit (NO_UNIT) shows "-", like a curve with no unit.
+    ("Sample Text (NaN)", "Sample Text (-)"),
+])
+def test_column_label_is_the_text_of_a_column_in_the_free_x_and_y_lists(column, label):
+    assert chroma_plot_gui.column_label(column) == label
+
+
+def test_single_choice_button_text_shows_the_chosen_item_or_select_here():
+    single_choice_button_text = chroma_plot_gui.single_choice_button_text
+    assert single_choice_button_text("") == f"{chroma_plot_gui.NO_CHOICE}   {chroma_plot_gui.SELECT_HERE_TEXT}"
+    assert single_choice_button_text("Time (min)") == "Time (min)   ▼"
+    # A long name is cut, like on the buttons of the lists of many items.
+    long_name = "A" * (chroma_plot_gui.CHOICE_NAME_MAX + 5)
+    assert single_choice_button_text(long_name) == "A" * (chroma_plot_gui.CHOICE_NAME_MAX - 1) + "…   ▼"
+
+
 def y_axis(**changes):
     """One custom y axis as the window shows it: nothing chosen, the unit accepted, numeric, automatic limits."""
     axis = {"chosen": [], "accept_unit": True, "unit": "", "type": "num",

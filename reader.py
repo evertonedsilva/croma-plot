@@ -517,7 +517,7 @@ def sort_units(units):
 
 
 def scan_folder(folder):
-    """Return (wavelengths, unreadable, file_count, units, curves) of the .txt/.asc files in folder.
+    """Return (wavelengths, unreadable, file_count, units, curves, columns) of the .txt/.asc files in folder.
 
     wavelengths are the UV wavelengths of every file, e.g. ["254", "280"]. unreadable are the
     files that could not be read, as (file name, error message); they do not stop the others.
@@ -525,13 +525,16 @@ def scan_folder(folder):
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
     of a file is the one find_elution_unit gives; a file with no unit has none. curves are the
     (name, unit) of the curves of every file, as find_curves gives them, each one once, in alphabetical order.
-    A missing folder gives ([], [], 0, [], []).
+    columns are the names of the columns of every file read with all_x (for the free x and y columns),
+    each one once, in alphabetical order; a column with no unit has NO_UNIT.
+    A missing folder gives ([], [], 0, [], [], []).
     """
     if not os.path.isdir(folder):
-        return [], [], 0, [], []
+        return [], [], 0, [], [], []
     wavelengths = set()
     units = set()
     curves = set()
+    all_x_columns = set()
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
@@ -549,7 +552,11 @@ def scan_folder(folder):
                 if unit:
                     units.add(unit)
                 curves.update(find_curves(columns))
+                # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
+                # and the plot finds it by this name.
+                all_x_columns.update(read_unicorn_file(os.path.join(folder, name), nrows=0, all_x=True).columns)
             except Exception as error:
                 unreadable.append((name, str(error)))
     curves = sorted(curves, key=lambda curve: (curve[0].lower(), curve[1].lower()))
-    return sorted(wavelengths, key=int), unreadable, file_count, sort_units(units), curves
+    return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units), curves,
+            sorted(all_x_columns, key=str.lower))

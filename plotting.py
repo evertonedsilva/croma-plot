@@ -649,14 +649,17 @@ def save_plot(cfg, legend_items, file_name, destination_dir):
 
 
 def rename_chosen_curves(cfg, new_names):
-    """cfg with the curves chosen for the custom y axes renamed by new_names (name -> new name).
+    """cfg with the columns chosen for the custom y axes and for the free x axes renamed by new_names
+    (name -> new name).
 
     A name that is not in new_names stays as it is.
     """
     def rename(curves):
         return tuple(new_names.get(curve, curve) for curve in curves)
     return replace(cfg, y1_columns=rename(cfg.y1_columns), y2_columns=rename(cfg.y2_columns),
-                   y3_columns=rename(cfg.y3_columns))
+                   y3_columns=rename(cfg.y3_columns), x1_column=new_names.get(cfg.x1_column, cfg.x1_column),
+                   x2_column=new_names.get(cfg.x2_column, cfg.x2_column),
+                   x3_column=new_names.get(cfg.x3_column, cfg.x3_column))
 
 
 def akta_plotting(cfg, file_path, destination_dir):
@@ -673,6 +676,10 @@ def akta_plotting(cfg, file_path, destination_dir):
         # the ones with no unit. "Set All X Units To" and the conversion are not used: with no pairs, they
         # would change columns that may be y.
         data = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT, all_x=True)
+        # The lists of the screen name a column with no unit with NO_UNIT (see scan_folder): the chosen
+        # columns take the names read here.
+        list_names = read_unicorn_file(file_path, nrows=0, all_x=True).columns
+        cfg = rename_chosen_curves(cfg, dict(zip(list_names, data.columns)))
         legend_items = draw_free_x_axes(cfg, data, warn, file_name)
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
