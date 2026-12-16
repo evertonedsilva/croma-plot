@@ -45,6 +45,15 @@ def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
             cfg.y3_min_auto, cfg.y3_max_auto) == ('y',) * 6
 
 
+def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
+    # The free x axis of the custom mode starts off: the custom plot is the one of today.
+    cfg = PlotConfig()
+    assert cfg.free_x == 0
+    # The column chosen for each x axis starts empty ("" = no column).
+    assert (cfg.x1_column, cfg.x2_column, cfg.x3_column) == ("", "", "")
+    assert PlotConfig(free_x=1, x2_column="Time (min)").x2_column == "Time (min)"
+
+
 def test_plot_config_has_wavelength_list_and_all_option():
     # The single 'wavelength' became a tuple, so more than one curve can be chosen;
     # all_wavelengths ("All" in the GUI) starts off.

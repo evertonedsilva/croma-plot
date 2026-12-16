@@ -32,6 +32,14 @@ class PlotConfig:
 
     # Custom y axes: 1 = plot only the curves chosen for each y axis below; 0 = the plot of the options above.
     custom_y_axes: int = 0
+    # Free x axis of the custom mode: 1 = any column can be x or y, and each y axis below is plotted against
+    # the column chosen for the x axis of the same number (Y1 against X1...); 0 = the custom plot of today.
+    # The column of each x axis is a name as read_unicorn_file gives it with all_x, e.g. "Time (min)";
+    # "" = no column. Used only with custom_y_axes.
+    free_x: int = 0
+    x1_column: str = ""
+    x2_column: str = ""
+    x3_column: str = ""
     # Curves chosen by the user for each y axis (column names, e.g. "pH (pH)"), and the unit of the axis:
     # "" = the unit that the program found ("Accept Suggested Units"). Used only with custom_y_axes.
     y1_columns: tuple = ()
