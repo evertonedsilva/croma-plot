@@ -20,7 +20,7 @@ if not (ROOT / "plotting.py").exists():
 # Lets this script import plotting and config from the project folder.
 sys.path.insert(0, str(ROOT))
 
-from plotting import akta_plotting  # noqa: E402
+from plotting import croma_plotting  # noqa: E402
 from reader import read_unicorn_file, find_elution_unit, NO_UNIT  # noqa: E402
 from config import PlotConfig  # noqa: E402
 
@@ -33,7 +33,7 @@ def plot_example(path, destination):
     The examples are in ml or in min, and the plot needs a unit, as the window always sends one.
     """
     unit = find_elution_unit(read_unicorn_file(path, nrows=0).columns) or NO_UNIT
-    akta_plotting(PlotConfig(plot_pdf=0, x_unit=unit), path, destination)
+    croma_plotting(PlotConfig(plot_pdf=0, x_unit=unit), path, destination)
 
 
 if __name__ == "__main__":
