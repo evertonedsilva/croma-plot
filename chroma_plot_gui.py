@@ -760,6 +760,13 @@ def create_interface():
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
 
+    def clear_choices(chosen, marks, button):
+        # Called by "—" in a list (the wavelengths, the curves of a y axis): unmarks everything.
+        chosen.clear()
+        for mark in marks.values():
+            mark.set(False)
+        button.config(text=choice_button_text(chosen))
+
     def toggle_wavelength_button():
         wavelength_button.config(state=DISABLED if all_wavelengths.get() else NORMAL)
 
@@ -769,10 +776,13 @@ def create_interface():
         wavelength_button.config(text=choice_button_text(chosen_wavelengths))
 
     def fill_wavelength_list(wavelengths):
-        """Put the wavelengths of the folder in the list, with only the default one marked."""
+        """Put the wavelengths of the folder in the list, with only the default one marked, after "—" (none)."""
         chosen_wavelengths[:] = default_wavelengths(wavelengths)
         wavelength_menu.delete(0, END)
         wavelength_marks.clear()
+        if wavelengths:
+            wavelength_menu.add_command(label=NO_CHOICE, command=lambda: clear_choices(
+                chosen_wavelengths, wavelength_marks, wavelength_button))
         for wavelength in wavelengths:
             wavelength_marks[wavelength] = BooleanVar(value=wavelength in chosen_wavelengths)
             wavelength_menu.add_checkbutton(label=wavelength, variable=wavelength_marks[wavelength],
@@ -1095,11 +1105,14 @@ def create_interface():
     def fill_curve_list(y_axis, items):
         """Put the curves (or the columns) of the folder in the list of a y axis, with none marked: the custom
         mode needs the user to choose them. items are (label, real name of the column): the list shows the
-        label, and the real name is kept to be sent."""
+        label, and the real name is kept to be sent. "—" (none) comes first and unmarks everything."""
         y_axis['chosen'].clear()
         y_axis['menu'].delete(0, END)
         y_axis['marks'].clear()
         y_axis['columns'].clear()
+        if items:
+            y_axis['menu'].add_command(label=NO_CHOICE, command=lambda: clear_choices(
+                y_axis['chosen'], y_axis['marks'], y_axis['button']))
         for label, column in items:
             y_axis['columns'][label] = column
             y_axis['marks'][label] = BooleanVar(value=False)
