@@ -369,6 +369,53 @@ def test_new_column_names_of_untitled_columns_with_the_same_unit_are_all_differe
     assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)", "Untitled (NaN).2", "Untitled (mAU).3"]
 
 
+@pytest.mark.parametrize("position, letter", [(0, "A"), (1, "B"), (25, "Z"), (26, "AA"), (27, "AB"), (701, "ZZ"), (702, "AAA")])
+def test_column_letter_is_the_letter_of_the_position_as_in_a_spreadsheet(position, letter):
+    assert reader.column_letter(position) == letter
+
+
+@pytest.mark.parametrize("header", [("UV 1_280", "ml"), ("Run:10_UV1_280nm",), ("CV", "CV"), ("Volume", "ml")])
+def test_new_column_names_with_all_x_name_the_first_column_as_without_it(header):
+    # The first column is an x axis column already: all_x changes nothing in it.
+    assert new_column_names([header], "min", all_x=True) == new_column_names([header], "min")
+
+
+def test_new_column_names_with_all_x_name_every_column_by_the_rule_of_the_x_axis():
+    # The 2nd column would be a value column: its unit line word "absorbância" would be the unit.
+    # By the rule of the x axis it is not a known unit, so it stays in the name and the default unit comes.
+    columns = [("Time", "min"), ("UV", "absorbância"), ("Cond", "mS/cm"), ("Sample Text",)]
+    assert new_column_names(columns, "ml", all_x=True) == [
+        "Time (min)", "UV absorbância (ml)", "Cond (mS/cm)", "Sample Text (ml)"]
+
+
+def test_new_column_names_with_all_x_ignore_the_override_unit():
+    # "Set All X Units To" is not used: the columns keep the units of the header.
+    columns = [("Time", "ml"), ("Cond", "mS/cm")]
+    assert new_column_names(columns, override_unit="min", all_x=True) == ["Time (ml)", "Cond (mS/cm)"]
+
+
+def test_new_column_names_with_all_x_a_column_with_no_name_is_col_and_its_letter():
+    # It does not take the name of the column before it.
+    columns = [("Time", "min"), ("", ""), ("", "mS/cm")]
+    assert new_column_names(columns, all_x=True) == ["Time (min)", "Col B (NaN)", "Col C (mS/cm)"]
+
+
+def test_new_column_names_with_all_x_the_names_that_repeat_get_the_letter_of_their_column():
+    # Every column with the repeated name gets the letter, before the unit; a name that does not repeat stays.
+    columns = [("UV 1_280",), ("UV 1_280",), ("Cond",), ("Cond",), ("Time", "min")]
+    assert new_column_names(columns, "ml", all_x=True) == [
+        "UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)", "Cond - Col C (ml)", "Cond - Col D (ml)", "Time (min)"]
+
+
+def test_read_unicorn_file_with_all_x_names_every_column_by_the_rule_of_the_x_axis(tmp_path):
+    path = write_header_file(tmp_path / "names_only.asc", [["UV 1_280", "UV 1_280", "Cond", "Cond"]],
+                             [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
+    assert list(read_unicorn_file(path, all_x=True).columns) == [
+        "UV 1_280 - Col A (NaN)", "UV 1_280 - Col B (NaN)", "Cond - Col C (NaN)", "Cond - Col D (NaN)"]
+    # Without it, the reading is as before.
+    assert list(read_unicorn_file(path).columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
+
+
 def test_read_unicorn_file_a_curve_without_name_does_not_take_the_name_of_the_curve_before(tmp_path):
     # The 2nd curve has no name and no x unit; only its value column has a unit ("mS/cm").
     path = write_header_file(tmp_path / "anonymous_curve.asc",

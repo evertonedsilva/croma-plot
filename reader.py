@@ -1,6 +1,7 @@
 """Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
 import os
 import re
+from collections import Counter
 from itertools import islice
 
 import pandas as pd
@@ -201,13 +202,54 @@ def split_value_name_and_unit(words, x_name, fractions_num=False, last_word_in_u
     return ' '.join(words), None
 
 
-def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, override_unit=None):
+def column_letter(position):
+    """Letter of a column from its position (0 is the 1st), as in a spreadsheet: A ... Z, AA, AB ..."""
+    letters = ''
+    position += 1
+    while position:
+        position, rest = divmod(position - 1, 26)
+        letters = chr(ord('A') + rest) + letters
+    return letters
+
+
+def all_x_column_names(columns, default_unit=NO_UNIT):
+    """Names "<name> (<unit>)" of the columns, all of them by the rule of the x axis (split_x_name_and_unit),
+    whatever their position: any column can then be chosen as x or y.
+
+    columns are tuples with a cell per header line. default_unit is the unit of a column whose header has
+    no unit. As in an x axis column of new_column_names, a unit equal to the end of the name becomes "num".
+    A column with no name is "Col <letter>" (see column_letter), with NO_UNIT when it has no unit either.
+    A name that repeats gets " - Col <letter>" before the unit, in every column with it, so every name
+    stays different ("UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)").
+    """
+    names_and_units = []
+    for col in columns:
+        words = ' '.join(col).split()
+        name, unit = split_x_name_and_unit(words, default_unit) if words else ('', NO_UNIT)
+        if name.split()[-1:] == [unit]:
+            unit = 'num'
+        names_and_units.append((name, unit))
+    repeats = Counter(name_and_unit for name_and_unit in names_and_units if name_and_unit[0])
+    new_columns = []
+    for position, (name, unit) in enumerate(names_and_units):
+        letter = column_letter(position)
+        if not name:
+            name = f"Col {letter}"
+        elif repeats[(name, unit)] > 1:
+            name = f"{name} - Col {letter}"
+        new_columns.append(f"{name} ({unit})")
+    return new_columns
+
+
+def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, override_unit=None, all_x=False):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
     default_unit is the unit of an x axis column whose header has no unit. fractions_num: a value
     column in a fraction unit ("Frac", "Fraction"...) ends in "num"; with it off, it is like the others.
     override_unit ("Set All X Units To"): an x axis column with another unit takes it, and its name keeps
     all the words of the header ("UV 1_280 ml" -> "UV 1_280 ml (min)"); with the same unit, nothing changes.
+    all_x: every column is named by the rule of the x axis, with no pairs (see all_x_column_names);
+    fractions_num and override_unit are then not used.
 
     The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
     column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
@@ -217,6 +259,8 @@ def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, overrid
     name becomes "num" (e.g. Fraction/Fraction). A column with no name and no unit is "Untitled (NaN)".
     The names "Untitled ..." that repeat get ".<position>" at the end, so every name stays different.
     """
+    if all_x:
+        return all_x_column_names(columns, default_unit)
     new_columns = []
     ref_x = ''  # name that the x axis column leaves for the value column; forgotten right after
     for i, col in enumerate(columns):
@@ -280,13 +324,15 @@ def convert_x_unit(df, source_unit, target_unit, factor):
     return converted.rename(columns=renamed)
 
 
-def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False, override_unit=None):
+def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False, override_unit=None,
+                      all_x=False):
     """Read a Unicorn file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
     default_unit: the unit of the x axis of a column whose header has no unit.
     fractions_num: a curve in a fraction unit ("Frac", "Fraction"...) ends in "num" (see new_column_names).
     override_unit: the unit set by the user for the x axis ("Set All X Units To"; see new_column_names).
+    all_x: every column is named by the rule of the x axis, with no pairs (see new_column_names).
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -323,7 +369,7 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num
                        skipinitialspace=True, nrows=nrows)
     columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)
-    df.columns = new_column_names(columns, default_unit, fractions_num, override_unit)
+    df.columns = new_column_names(columns, default_unit, fractions_num, override_unit, all_x)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.
