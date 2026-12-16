@@ -581,12 +581,12 @@ def create_interface():
     # Instruction shown at the top of the window.
 
     Label(content_frame, text = "Only choose your directories and press PLOT if you don't know what to do.", 
-          font= ('Helvetica 10 bold')).grid(column=0, row=row_interface,padx = 2, pady=5, stick='we',  columnspan=20)
+          font= ('Helvetica 10 bold')).grid(column=0, row=row_interface,padx = 2, pady=5, sticky='we',  columnspan=20)
     
     row_interface +=1
 
     # Source row: the folder with the files to plot. The Destination folder is in the next row.
-    Label(content_frame, text = 'DIRECTORY:').grid(column=0, row=row_interface,padx = 2, pady=1, stick='e')
+    Label(content_frame, text = 'DIRECTORY:').grid(column=0, row=row_interface,padx = 2, pady=1, sticky='e')
     source_dir_var = StringVar(value='C:/')
     # True once a folder was chosen with the button: the "C:/" at the start is only a hint.
     source_chosen = BooleanVar(value=False)
@@ -598,9 +598,9 @@ def create_interface():
             update_wavelength_list()
 
     # Button to choose the folder
-    Button(content_frame, text="Source :", command=choose_source_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
+    Button(content_frame, text="Source:", command=choose_source_directory).grid(column=1, row=row_interface,padx = 2, pady=5, sticky='e')
     # Read-only field with the path: it changes only through the Source button, which also fills the boxes.
-    Entry(content_frame, textvariable=source_dir_var, width=FOLDER_FIELD_WIDTH, state='readonly').grid(column=2, row=row_interface,padx = 4, pady=5, stick='w', columnspan=7)
+    Entry(content_frame, textvariable=source_dir_var, width=FOLDER_FIELD_WIDTH, state='readonly').grid(column=2, row=row_interface,padx = 4, pady=5, sticky='w', columnspan=7)
 
     row_interface += 1
 
@@ -612,7 +612,7 @@ def create_interface():
             destination_chosen.set(True)
 
     # Button to choose the folder
-    Button(content_frame, text="Destination :", command=choose_destination_directory).grid(column=1, row=row_interface,padx = 2, pady=5, stick='e')
+    Button(content_frame, text="Destination:", command=choose_destination_directory).grid(column=1, row=row_interface,padx = 2, pady=5, sticky='e')
 
     # Destination field and output options in one frame, so the options stay right after the field.
     destination_row = Frame(content_frame)
@@ -646,7 +646,7 @@ def create_interface():
     dpi_field.pack(side=LEFT, padx=(2, 5))
 
     # Empty row that separates the rows above from the next block.
-    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=2, stick='e')
+    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=2, sticky='e')
     row_interface +=1
 
     # PLOT OPTIONS block in its own frame, with fixed column widths (PLOT_OPTIONS_COLUMN_WIDTHS),
@@ -857,7 +857,7 @@ def create_interface():
     percBar_height_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_HEIGHT)
     selected_bar_height_field = Entry(selected_bars_row, textvariable=percBar_height_selec_frac, width=5)
     selected_bar_height_field.pack(side=LEFT, padx=(2, 5))
-    Label(selected_bars_row, text="Selected Frac Bar opacity (%):").pack(side=LEFT, padx=(25, 2))
+    Label(selected_bars_row, text="Selected Frac Bar Opacity (%):").pack(side=LEFT, padx=(25, 2))
     bar_select_inten = DoubleVar(value=DEFAULT_SELECTED_BAR_OPACITY)
     selected_bar_opacity_field = Entry(selected_bars_row, textvariable=bar_select_inten, width=5)
     selected_bar_opacity_field.pack(side=LEFT, padx=(2, 5))
@@ -948,7 +948,7 @@ def create_interface():
     y_limits.pack(side=LEFT, padx=(40, 0))
 
     # Minimum of the x axis.
-    Label(x_limits, text="X min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    Label(x_limits, text="X min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     x_min_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) minimum.
     Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=1, row=0, sticky="we")
@@ -956,10 +956,10 @@ def create_interface():
     # user input field
     x_min_user = DoubleVar(value=DEFAULT_X_MIN)
     x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
-    x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
 
     # Maximum of the x axis, under its minimum.
-    Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
+    Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
     x_max_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) maximum.
     Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=1, row=1, sticky="we")
@@ -967,12 +967,12 @@ def create_interface():
     # user input field
     x_max_user = DoubleVar(value=DEFAULT_X_MAX)
     x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
-    x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
     balloon_for_limits("X", (x_min_user_field, x_min_user, DEFAULT_X_MIN, x_min_aut),
                        (x_max_user_field, x_max_user, DEFAULT_X_MAX, x_max_aut))
 
     # Minimum of the y axis.
-    Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     y_min_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) minimum.
     Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=1, row=0, sticky="we")
@@ -980,10 +980,10 @@ def create_interface():
     # user input field
     y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
     y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
-    y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
 
     # Maximum of the y axis, under its minimum.
-    Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
+    Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
     y_max_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) maximum.
     Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=1, row=1, sticky="we")
@@ -991,7 +991,7 @@ def create_interface():
     # user input field
     y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
     y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
-    y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
     balloon_for_limits("Y", (y_min_user_field, y_min_user, DEFAULT_Y_MIN, y_min_aut),
                        (y_max_user_field, y_max_user, DEFAULT_Y_MAX, y_max_aut))
     row_interface +=1
@@ -1209,7 +1209,7 @@ def create_interface():
     
     row_interface +=1
     # Small empty row, so the format rows stay close to the plot options.
-    Label(content_frame, text = '', font=('TkDefaultFont', 3)).grid(column=0, row=row_interface,padx = 2, pady=0, stick='e')
+    Label(content_frame, text = '', font=('TkDefaultFont', 3)).grid(column=0, row=row_interface,padx = 2, pady=0, sticky='e')
     row_interface +=1
 
     format_first_row = row_interface
@@ -1224,7 +1224,7 @@ def create_interface():
     format_name = Label(format_cell, text='TITLE:')
     format_name.grid(column=1, row=0, sticky='e', padx=(10, 0))
     # The title options are in one frame, so the row does not depend on the columns of the other rows.
-    Label(content_frame, text="Title Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
+    Label(content_frame, text="Title Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, sticky='we')
     title_row = Frame(content_frame)
     title_row.grid(column=2, row=row_interface, pady=1, sticky='w', columnspan=20)
     # The fonts that the plot can use, for the boxes of the title and of the graphic.
@@ -1258,8 +1258,8 @@ def create_interface():
     row_interface +=1
 
     # Graphic format: font, size of the axis names and bold, in a frame like the title row.
-    Label(content_frame, text = 'GRAPHIC:').grid(column=0, row=row_interface, padx=2, pady=1, stick='e')
-    Label(content_frame, text="Graphic Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='we')
+    Label(content_frame, text = 'GRAPHIC:').grid(column=0, row=row_interface, padx=2, pady=1, sticky='e')
+    Label(content_frame, text="Graphic Font:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, sticky='we')
 
     graphic_row = Frame(content_frame)
     graphic_row.grid(column=2, row=row_interface, pady=1, sticky='w', columnspan=20)
@@ -1282,17 +1282,17 @@ def create_interface():
 
     # Row below "Graphic Font": size of the numbers of the axes and thickness of the lines.
     # The fields are in the same columns as the ones of the legend row.
-    Label(content_frame, text="Ticks Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    Label(content_frame, text="Ticks Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
     tick_label_size = DoubleVar(value=DEFAULT_TICKS_SIZE)
     tick_label_size_field = Entry(content_frame, textvariable=tick_label_size, width=5)
-    tick_label_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    tick_label_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, sticky='w')
     balloon_for_font_size(tick_label_size_field, tick_label_size, DEFAULT_TICKS_SIZE, "Ticks Size", False)
 
     # Thickness of the lines of the curves
-    Label(content_frame, text="Line Signals Size:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    Label(content_frame, text="Line Signals Size:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
     line_size = DoubleVar(value=DEFAULT_LINE_SIZE)
     line_size_field = Entry(content_frame, textvariable=line_size, width=5)
-    line_size_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    line_size_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, sticky='w')
     balloon_on_focus_out({line_size_field: (line_size, DEFAULT_LINE_SIZE)},
                          lambda: line_size_problem(line_size_field.get()))
     row_interface +=1
@@ -1303,24 +1303,24 @@ def create_interface():
     
     row_interface +=1
 
-    Label(content_frame, text = 'LEGEND:').grid(column=0, row=row_interface,padx = 2, pady=5, stick='e')
-    Label(content_frame, text="Legend Font Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    Label(content_frame, text = 'LEGEND:').grid(column=0, row=row_interface,padx = 2, pady=5, sticky='e')
+    Label(content_frame, text="Legend Font Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
     legend_font_size = IntVar(value=DEFAULT_LEGEND_FONT_SIZE)
     legend_font_size_field = Entry(content_frame, textvariable=legend_font_size, width=5)
-    legend_font_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    legend_font_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, sticky='w')
     balloon_for_font_size(legend_font_size_field, legend_font_size, DEFAULT_LEGEND_FONT_SIZE, "Legend Font Size", True)
 
-    Label(content_frame, text="Legend Columns:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    Label(content_frame, text="Legend Columns:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
     legcol = IntVar(value=DEFAULT_LEGEND_COLUMNS)
     legcol_field = Entry(content_frame, textvariable=legcol, width=5)
-    legcol_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    legcol_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, sticky='w')
     balloon_on_focus_out({legcol_field: (legcol, DEFAULT_LEGEND_COLUMNS)},
                          lambda: legend_columns_problem(legcol_field.get()))
 
     # Distance between the legend and the plot (turned off for now).
-    #Label(content_frame, text="Distance Legend-Graphic:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, stick='e', columnspan=2)
+    #Label(content_frame, text="Distance Legend-Graphic:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
     #legend_distance = DoubleVar(value=10)
-    #Entry(content_frame, textvariable=legend_distance, width=5).grid(column=9, row=row_interface, padx=(2, 5), pady=1, stick='w')
+    #Entry(content_frame, textvariable=legend_distance, width=5).grid(column=9, row=row_interface, padx=(2, 5), pady=1, sticky='w')
 
 
     row_interface +=1
@@ -1330,7 +1330,7 @@ def create_interface():
     bars_first_row = row_interface
 
     # Empty row that separates the blocks.
-    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=10, stick='e')
+    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=10, sticky='e')
 
     # Size, height and opacity of the bars of the categorical values, in one frame,
     # so their texts are not cut by the columns of the other rows.
@@ -1347,24 +1347,24 @@ def create_interface():
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
     # First row: the bars of all the categorical values (all the fractions).
-    Label(frac_bars, text="Bar Width (% of Interval):").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    Label(frac_bars, text="Bar Width (% of Interval):").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     cat_bar_width_percent = DoubleVar(value=DEFAULT_BAR_WIDTH)
     cat_bar_width_field = Entry(frac_bars, textvariable=cat_bar_width_percent, width=5)
-    cat_bar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_bar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_bars, text="Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
+    Label(frac_bars, text="Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_bar_height_percent = DoubleVar(value=DEFAULT_BAR_HEIGHT)
     cat_bar_height_field = Entry(frac_bars, textvariable=cat_bar_height_percent, width=5)
-    cat_bar_height_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_bar_height_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_bars, text="Bar Opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
+    Label(frac_bars, text="Bar Opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_bar_opacity_percent = DoubleVar(value=DEFAULT_BAR_OPACITY)
     cat_bar_opacity_field = Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5)
-    cat_bar_opacity_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_bar_opacity_field.grid(column=5, row=0, padx=(2, 5), pady=1, sticky='w')
 
     row_interface +=1
     # Empty row that separates the blocks.
-    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=20, stick='e')
+    Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=20, sticky='e')
 
     # Size and position of the names of the fractions, in one frame,
     # so their texts are not cut by the columns of the other rows.
@@ -1373,31 +1373,31 @@ def create_interface():
     # At the top of the row, like the title, so the title stays at the height of the first row of fields.
     frac_labels.grid(column=1, row=row_interface, pady=1, sticky='nw', columnspan=20)
     # Largest size of the names of the categorical values (the fractions).
-    Label(frac_labels, text="Name Label Size:").grid(column=0, row=0, padx=(5, 2), pady=1, stick='e')
+    Label(frac_labels, text="Name Label Size:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     cat_label_size = DoubleVar(value=DEFAULT_NAME_LABEL_SIZE)
     cat_label_size_field = Entry(frac_labels, textvariable=cat_label_size, width=5)
-    cat_label_size_field.grid(column=1, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_label_size_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
     balloon_for_font_size(cat_label_size_field, cat_label_size, DEFAULT_NAME_LABEL_SIZE, "Name Label Size", False)
 
-    Label(frac_labels, text="Name Label Size (% Bar Width):").grid(column=2, row=0, padx=(25, 2), pady=1, stick='e')
+    Label(frac_labels, text="Name Label Size (% Bar Width):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_label_size_percent = DoubleVar(value=DEFAULT_LABEL_SIZE_PERCENT)
     cat_label_size_percent_field = Entry(frac_labels, textvariable=cat_label_size_percent, width=5)
-    cat_label_size_percent_field.grid(column=3, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_label_size_percent_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_labels, text="Name Label Distance (% Bar Height):").grid(column=4, row=0, padx=(25, 2), pady=1, stick='e')
+    Label(frac_labels, text="Name Label Distance (% Bar Height):").grid(column=4, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_label_distance_percent = DoubleVar(value=DEFAULT_LABEL_DISTANCE)
     cat_label_distance_field = Entry(frac_labels, textvariable=cat_label_distance_percent, width=5)
-    cat_label_distance_field.grid(column=5, row=0, padx=(2, 5), pady=1, stick='w')
+    cat_label_distance_field.grid(column=5, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_labels, text="Name Label Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, stick='e')
+    Label(frac_labels, text="Name Label Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
     cat_label_height_offset_percent = DoubleVar(value=DEFAULT_LABEL_OSCILLATE)
     cat_label_oscillate_field = Entry(frac_labels, textvariable=cat_label_height_offset_percent, width=5)
-    cat_label_oscillate_field.grid(column=1, row=1, padx=(2, 5), pady=1, stick='w')
+    cat_label_oscillate_field.grid(column=1, row=1, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_labels, text="Name Label Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, stick='e')
+    Label(frac_labels, text="Name Label Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, sticky='e')
     cat_label_center_percent = DoubleVar(value=DEFAULT_LABEL_POSITION)
     cat_label_position_field = Entry(frac_labels, textvariable=cat_label_center_percent, width=5)
-    cat_label_position_field.grid(column=3, row=1, padx=(2, 5), pady=1, stick='w')
+    cat_label_position_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
 
     # The percentages of the bars (of the selected fractions, of TEXT VALUES and of the names of the fractions) are
     # checked together, in the order of BAR_PERCENT_FIELDS: the fields, each with its variable and default value.

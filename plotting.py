@@ -661,7 +661,7 @@ def rename_chosen_curves(cfg, new_names):
                    x3_column=new_names.get(cfg.x3_column, cfg.x3_column))
 
 
-def croma_plotting(cfg, file_path, destination_dir):
+def chroma_plotting(cfg, file_path, destination_dir):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
@@ -830,7 +830,7 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir):
     """Plot every .txt and .asc file of source_dir, saving the plots in destination_dir.
 
     1. It checks the settings first (settings_problem): with a problem, no file is plotted.
-    2. It lists the files of the folder and calls croma_plotting for each one: the file is read and plotted there.
+    2. It lists the files of the folder and calls chroma_plotting for each one: the file is read and plotted there.
     3. A file that fails does not stop the others.
     Returns (failures, warnings): the (file name, error) of the files that failed and the (file name, warning)
     of the ones plotted with a warning.
@@ -852,7 +852,7 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir):
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:
-                warnings += [(file_name, warning) for warning in croma_plotting(cfg, file_path, destination_dir)]
+                warnings += [(file_name, warning) for warning in chroma_plotting(cfg, file_path, destination_dir)]
             except Exception as error:
                 failures.append((file_name, str(error)))
             finally:

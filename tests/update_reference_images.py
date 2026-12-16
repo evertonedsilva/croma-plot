@@ -13,14 +13,14 @@ import matplotlib
 # Needed here too: conftest.py only applies when running pytest.
 matplotlib.use("Agg")
 
-# Project folder: this file is in croma-plot/tests, so go up two levels.
+# Project folder: this file is in chroma-plot/tests, so go up two levels.
 ROOT = Path(__file__).resolve().parent.parent
 if not (ROOT / "plotting.py").exists():
     raise RuntimeError(f"Wrong ROOT: {ROOT}. Was this file moved? Adjust the .parent calls.")
 # Lets this script import plotting and config from the project folder.
 sys.path.insert(0, str(ROOT))
 
-from plotting import croma_plotting  # noqa: E402
+from plotting import chroma_plotting  # noqa: E402
 from reader import read_unicorn_file, find_elution_unit, NO_UNIT  # noqa: E402
 from config import PlotConfig  # noqa: E402
 
@@ -33,7 +33,7 @@ def plot_example(path, destination):
     The examples are in ml or in min, and the plot needs a unit, as the window always sends one.
     """
     unit = find_elution_unit(read_unicorn_file(path, nrows=0).columns) or NO_UNIT
-    croma_plotting(PlotConfig(plot_pdf=0, x_unit=unit), path, destination)
+    chroma_plotting(PlotConfig(plot_pdf=0, x_unit=unit), path, destination)
 
 
 if __name__ == "__main__":

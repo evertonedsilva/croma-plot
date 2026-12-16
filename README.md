@@ -1,4 +1,4 @@
-# croma-plot
+# chroma-plot
 
 Desktop tool that turns liquid chromatography runs exported from ÄKTA systems
 (UNICORN software) into publication-ready plots.
