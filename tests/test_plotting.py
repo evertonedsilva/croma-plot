@@ -688,6 +688,45 @@ def test_no_curve_message_without_warnings_is_only_nothing_to_plot():
     assert no_curve_message([]) == "nothing to plot"
 
 
+FREE_X_COLUMNS = ["Time (min)", "UV (mAU)", "Cond (mS/cm)", "pH (pH)"]
+
+
+def test_find_free_x_pairs_gives_the_x_column_and_the_y_columns_of_each_pair():
+    cfg = PlotConfig(free_x=1, x1_column="Time (min)", y1_columns=("UV (mAU)", "Cond (mS/cm)"),
+                     x3_column="Time (min)", y3_columns=("pH (pH)",))
+    warnings = []
+    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [
+        ("Time (min)", ["UV (mAU)", "Cond (mS/cm)"]), None, ("Time (min)", ["pH (pH)"])]
+    # Y2 has no column: nothing to plot there, and nothing to warn.
+    assert warnings == []
+
+
+def test_find_free_x_pairs_leave_out_the_pair_whose_x_column_is_not_in_the_file():
+    cfg = PlotConfig(free_x=1, x1_column="Volume (ml)", y1_columns=("UV (mAU)",),
+                     x2_column="Time (min)", y2_columns=("Cond (mS/cm)",))
+    warnings = []
+    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [
+        None, ("Time (min)", ["Cond (mS/cm)"]), None]
+    assert warnings == ["Volume (ml) missing"]
+
+
+def test_find_free_x_pairs_leave_out_only_the_y_column_that_is_not_in_the_file():
+    cfg = PlotConfig(free_x=1, x1_column="Time (min)", y1_columns=("Temp (C)", "UV (mAU)"),
+                     x2_column="Time (min)", y2_columns=("Conc (%)",))
+    warnings = []
+    # Y2 has none of its columns: the pair is left out.
+    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [
+        ("Time (min)", ["UV (mAU)"]), None, None]
+    assert warnings == ["Temp (C) missing", "Conc (%) missing"]
+
+
+def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
+    cfg = PlotConfig(free_x=1, y2_columns=("UV (mAU)",))
+    warnings = []
+    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [None, None, None]
+    assert warnings == ["no column for X2"]
+
+
 def test_a_file_with_only_the_254_nm_in_min_and_the_280_nm_in_ml_asked_says_why_nothing_is_plotted(tmp_path):
     # The 254 nm is not asked for, so it is ignored; the 280 nm is not in the file in any unit.
     path = write_asc(tmp_path, "only_254_in_min.asc", [("UV1_254nm", "min", "mAU")])

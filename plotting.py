@@ -463,6 +463,39 @@ def no_curve_message(file_warnings):
     return "nothing to plot: " + "; ".join(file_warnings)
 
 
+def find_free_x_pairs(cfg, columns, warn):
+    """Columns found in the file for each pair of the free x axis (X1/Y1, X2/Y2, X3/Y3).
+
+    columns: names of the columns of the file, read with all_x (see new_column_names).
+    Returns, per pair, (x column, y columns found), or None if it is not plotted. Not plotted: a y axis
+    with no column (no warning), or an x column not chosen or not in the file (warning). A y column not
+    in the file is left out with a warning; with none left, the pair is not plotted.
+    """
+    columns = set(columns)
+    pairs = []
+    for number, (x_column, y_columns) in enumerate(zip((cfg.x1_column, cfg.x2_column, cfg.x3_column),
+                                                       (cfg.y1_columns, cfg.y2_columns, cfg.y3_columns)), start=1):
+        if not y_columns:
+            pairs.append(None)
+            continue
+        if not x_column:
+            warn(f"no column for X{number}")
+            pairs.append(None)
+            continue
+        if x_column not in columns:
+            warn(f"{x_column} missing")
+            pairs.append(None)
+            continue
+        found = []
+        for y_column in y_columns:
+            if y_column in columns:
+                found.append(y_column)
+            else:
+                warn(f"{y_column} missing")
+        pairs.append((x_column, found) if found else None)
+    return pairs
+
+
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
