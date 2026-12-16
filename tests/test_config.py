@@ -35,9 +35,9 @@ def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
     cfg = PlotConfig()
     # The custom y axes start off: the plot is the one of today.
     assert cfg.custom_y_axes == 0
-    assert (cfg.y1_curves, cfg.y2_curves, cfg.y3_curves) == ((), (), ())
+    assert (cfg.y1_columns, cfg.y2_columns, cfg.y3_columns) == ((), (), ())
     assert (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit) == ("", "", "")
-    assert PlotConfig(y2_curves=("pH (pH)",), y2_unit="pH").y2_curves == ("pH (pH)",)
+    assert PlotConfig(y2_columns=("pH (pH)",), y2_unit="pH").y2_columns == ("pH (pH)",)
     # Each custom y axis starts numeric (lines); "cat" draws bars with names, like the fractions.
     assert (cfg.y1_type, cfg.y2_type, cfg.y3_type) == ("num", "num", "num")
     # The limits of each custom y axis start automatic ('y'), the min and the max apart.

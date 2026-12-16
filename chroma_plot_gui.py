@@ -233,7 +233,7 @@ def custom_axes_settings(custom, y_axes):
         return {"custom_y_axes": 0}, None
     parameters = {"custom_y_axes": 1}
     for number, axis in enumerate(y_axes, start=1):
-        parameters[f"y{number}_curves"] = tuple(axis["chosen"])
+        parameters[f"y{number}_columns"] = tuple(axis["chosen"])
         parameters[f"y{number}_unit"] = "" if axis["accept_unit"] else axis["unit"].strip()
         parameters[f"y{number}_type"] = axis["type"]
         for limit in ("min", "max"):

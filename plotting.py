@@ -473,7 +473,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
     columns = list(data_raw.columns)
     # For each axis, the chosen curves found in the file: (name, x column, y column, unit) each.
     axes_curves = []
-    for chosen in (cfg.y1_curves, cfg.y2_curves, cfg.y3_curves):
+    for chosen in (cfg.y1_columns, cfg.y2_columns, cfg.y3_columns):
         found = []
         for column in chosen:
             # A curve is a value column (2nd, 4th...): its x column is the one right before it.
@@ -581,8 +581,8 @@ def rename_chosen_curves(cfg, new_names):
     """
     def rename(curves):
         return tuple(new_names.get(curve, curve) for curve in curves)
-    return replace(cfg, y1_curves=rename(cfg.y1_curves), y2_curves=rename(cfg.y2_curves),
-                   y3_curves=rename(cfg.y3_curves))
+    return replace(cfg, y1_columns=rename(cfg.y1_columns), y2_columns=rename(cfg.y2_columns),
+                   y3_columns=rename(cfg.y3_columns))
 
 
 def akta_plotting(cfg, file_path, destination_dir):

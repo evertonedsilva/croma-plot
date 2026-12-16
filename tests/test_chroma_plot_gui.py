@@ -127,11 +127,11 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
     assert problem is None
     assert parameters == {
         "custom_y_axes": 1,
-        "y1_curves": ("Cond (mS/cm)", "pH (pH)"), "y1_unit": "", "y1_type": "num",
+        "y1_columns": ("Cond (mS/cm)", "pH (pH)"), "y1_unit": "", "y1_type": "num",
         "y1_min_auto": "y", "y1_min": 0.0, "y1_max_auto": "y", "y1_max": 100.0,
-        "y2_curves": ("Fraction (Fraction)",), "y2_unit": "", "y2_type": "cat",
+        "y2_columns": ("Fraction (Fraction)",), "y2_unit": "", "y2_type": "cat",
         "y2_min_auto": "n", "y2_min": 2.0, "y2_max_auto": "y", "y2_max": 100.0,
-        "y3_curves": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
+        "y3_columns": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
         "y3_min_auto": "y", "y3_min": 0.0, "y3_max_auto": "n", "y3_max": 305.0,
     }
     # The PlotConfig takes all of them.

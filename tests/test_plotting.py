@@ -777,7 +777,7 @@ def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_wit
                                                                                          x_unit, expected):
     # The lists of the screen have the names read without "Set All X Units To", as "Run:10_UV1_280nm (mAU)".
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = custom_config(x_unit=x_unit, x_unit_override=1, y1_curves=("Run:10_UV1_280nm (mAU)",))
+    cfg = custom_config(x_unit=x_unit, x_unit_override=1, y1_columns=("Run:10_UV1_280nm (mAU)",))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1132,7 +1132,7 @@ def custom_config(**changes):
 
 def test_custom_y_axes_plot_only_the_chosen_curves_each_one_on_its_axis(tmp_path, monkeypatch):
     # The absorbance is in the file but not chosen: it is not plotted.
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(COND,), y2_curves=(CONC,)),
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(COND,), y2_columns=(CONC,)),
                                   custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1141,7 +1141,7 @@ def test_custom_y_axes_plot_only_the_chosen_curves_each_one_on_its_axis(tmp_path
 
 
 def test_custom_y_axes_put_several_curves_on_one_axis_with_their_names_and_units(tmp_path, monkeypatch):
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(UV, COND)), custom_file(tmp_path), tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(UV, COND)), custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
     assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Run:10_UV1_280nm", "Run:10_Cond"]
@@ -1149,7 +1149,7 @@ def test_custom_y_axes_put_several_curves_on_one_axis_with_their_names_and_units
 
 
 def test_custom_y_axes_use_the_unit_typed_by_the_user(tmp_path, monkeypatch):
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(UV,), y1_unit="AU"),
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(UV,), y1_unit="AU"),
                                   custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1157,7 +1157,7 @@ def test_custom_y_axes_use_the_unit_typed_by_the_user(tmp_path, monkeypatch):
 
 
 def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
-    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y3_curves=(CONC,), second_y_axis_distance=40)
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,), y3_columns=(CONC,), second_y_axis_distance=40)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1167,7 +1167,7 @@ def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
 
 def test_custom_y_axes_hide_an_empty_y1_and_keep_y2_on_the_right(tmp_path, monkeypatch):
     # The user may want the curve on the right on purpose: Y2 stays there, and the empty Y1 shows nothing.
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y2_curves=(COND,)), custom_file(tmp_path), tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y2_columns=(COND,)), custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
     y1, y2 = figure.axes
@@ -1178,7 +1178,7 @@ def test_custom_y_axes_hide_an_empty_y1_and_keep_y2_on_the_right(tmp_path, monke
 
 
 def test_custom_y_axes_show_y1_when_it_has_a_curve(tmp_path, monkeypatch):
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_curves=(UV,), y2_curves=(COND,)),
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(UV,), y2_columns=(COND,)),
                                   custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1187,7 +1187,7 @@ def test_custom_y_axes_show_y1_when_it_has_a_curve(tmp_path, monkeypatch):
 
 
 def test_custom_y_axes_apply_the_typed_limits_of_each_axis_to_it(tmp_path, monkeypatch):
-    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y3_curves=(CONC,),
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,), y3_columns=(CONC,),
                         y1_min_auto='n', y1_min=-5, y1_max_auto='n', y1_max=50,
                         y2_min_auto='n', y2_min=-1, y2_max_auto='n', y2_max=99,
                         y3_min_auto='n', y3_min=10, y3_max_auto='n', y3_max=20)
@@ -1199,7 +1199,7 @@ def test_custom_y_axes_apply_the_typed_limits_of_each_axis_to_it(tmp_path, monke
 
 def test_custom_y_axes_can_have_only_the_min_or_only_the_max_typed(tmp_path, monkeypatch):
     # Y1 has only the min typed and Y2 only the max: the other limit stays automatic.
-    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,), y1_min_auto='n', y1_min=-3, y2_max_auto='n', y2_max=200)
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,), y1_min_auto='n', y1_min=-3, y2_max_auto='n', y2_max=200)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1209,7 +1209,7 @@ def test_custom_y_axes_can_have_only_the_min_or_only_the_max_typed(tmp_path, mon
 
 def test_custom_y_axes_do_not_use_the_limits_of_graphic_axes(tmp_path, monkeypatch):
     # The Y min and Y max of GRAPHIC AXES are for the standard plot; the custom axes have their own.
-    cfg = custom_config(y1_curves=(UV,), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = custom_config(y1_columns=(UV,), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1217,20 +1217,20 @@ def test_custom_y_axes_do_not_use_the_limits_of_graphic_axes(tmp_path, monkeypat
 
 
 def test_custom_y_axes_warn_about_a_chosen_curve_missing_and_plot_the_others(tmp_path):
-    assert akta_plotting(custom_config(y1_curves=(UV, "pH (pH)")), custom_file(tmp_path), tmp_path) == [
+    assert akta_plotting(custom_config(y1_columns=(UV, "pH (pH)")), custom_file(tmp_path), tmp_path) == [
         "pH (pH) missing"]
     assert (tmp_path / "custom.png").exists()
 
 
 def test_custom_y_axes_warn_about_a_chosen_curve_in_another_unit(tmp_path):
     path = write_asc(tmp_path, "mixed.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "min", "mS/cm")])
-    cfg = custom_config(y1_curves=(UV,), y2_curves=(COND,))
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,))
     assert akta_plotting(cfg, path, tmp_path) == ["Run:10_Cond (mS/cm) is in min, not ml"]
 
 
 def test_custom_y_axes_with_none_of_the_chosen_curves_in_the_file_is_not_plotted(tmp_path):
     with pytest.raises(ValueError, match="none of the chosen curves"):
-        akta_plotting(custom_config(y1_curves=("pH (pH)",)), custom_file(tmp_path), tmp_path)
+        akta_plotting(custom_config(y1_columns=("pH (pH)",)), custom_file(tmp_path), tmp_path)
     assert not (tmp_path / "custom.png").exists()
 
 
@@ -1243,7 +1243,7 @@ def test_custom_y_axes_plot_curves_that_the_program_does_not_know(tmp_path, monk
     ] + [f"{i},0\t{i * 10},0\t{i},0\t7,{i}\t{i},0\t0,3{i}" for i in range(10)]
     path = tmp_path / "ph_and_pressure.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = custom_config(y1_curves=("pH (pH)",), y2_curves=("PreC pressure (MPa)",))
+    cfg = custom_config(y1_columns=("pH (pH)",), y2_columns=("PreC pressure (MPa)",))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1260,7 +1260,7 @@ def test_custom_y_axis_label_has_no_parentheses_for_a_curve_without_unit(tmp_pat
     ] + [f"{i},0\t{i * 10},0\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "no_unit.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = custom_config(y1_curves=("Foo Text",))
+    cfg = custom_config(y1_columns=("Foo Text",))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1275,7 +1275,7 @@ def test_custom_y_axis_label_of_curves_with_and_without_unit_shows_only_the_unit
     ] + [f"{i},0\t{i * 10},0\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "mixed_units.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = custom_config(y1_curves=("UV 1_280 (mAU)", "Foo Text"))
+    cfg = custom_config(y1_columns=("UV 1_280 (mAU)", "Foo Text"))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1286,7 +1286,7 @@ def test_custom_y_axis_label_of_curves_with_and_without_unit_shows_only_the_unit
 def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_path, monkeypatch):
     # Y1 numeric (280 nm) and Y2 categorical (the fractions): Y2 has bars and names, from 0 to 1.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat")
+    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat")
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1302,7 +1302,7 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
     # "Show Only Bars Selected", "Show Fraction Names: Selected" and "Emphasize" are only for the fractions:
     # the categorical axis shows all its bars and all its names.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat",
+    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
                         only_selected_frac_bars=1, fraction_names_auto='n', selected_fractions='2',
                         emphasize_selected_frac_bars=1)
 
@@ -1317,7 +1317,7 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
 def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
     # "Plot Fraction Names" is only for the fractions: the text axis shows its names even when it is off.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat",
+    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
                         plot_frac_names=0)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
@@ -1340,7 +1340,7 @@ def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
     # Even with "Show Only Bars Selected" on (the default), which keeps the fractions of the standard plot
     # out of the legend.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_curves=(UV,), y2_curves=("Run:10_Fraction (Fraction)",), y2_type="cat",
+    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
                         only_selected_frac_bars=1)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
@@ -1353,7 +1353,7 @@ def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
 
 def test_standard_plot_ignores_the_y_axes_lists(tmp_path, monkeypatch):
     # custom_y_axes off (the default): the plot of today, whatever the lists have.
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_frac=0, y1_curves=(CONC,))
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_frac=0, y1_columns=(CONC,))
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
