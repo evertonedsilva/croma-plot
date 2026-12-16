@@ -25,7 +25,8 @@ SELECTED_MORE_TEXT = 'Selected +{} ▼'
 # "Select ..." always fits.
 CHOICE_BUTTON_WIDTH = 42
 CHOICE_NAME_MAX = 26
-# What the "Detected X Unit(s)" box and the field of "Correct All X Units To" show when there is no unit.
+# What the "Detected X Unit(s)" box shows when the files have no unit, and the field of "Correct All X Units To"
+# while its button is off.
 NO_X_UNIT = '—'
 # Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
@@ -127,7 +128,7 @@ def x_unit_state(units):
     units are the units of the files, as scan_folder gives them. With units, they fill
     the "Detected X Unit(s)" box and the "Correct All X Units To" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
-    field holding the default unit.
+    field holding NO_UNIT ("NaN").
     """
     if units:
         return {"detected_units": list(units), "detected_unit": units[0], "detected_locked": False,
@@ -667,7 +668,6 @@ def create_interface():
 
     # Plot mode, in the first row: the standard chromatography plot, or the y axes chosen by the user. In
     # the custom mode the options that only the standard plot uses disappear (apply_plot_mode, below).
-    # Not sent to the plot yet.
     mode_row = Frame(first_rows)
     # A fixed distance from the left (about the middle of the rows below), so the buttons do not move when
     # the rows of the standard plot disappear; and a blank line after them.
