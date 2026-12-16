@@ -152,9 +152,44 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
         "y2_min_auto": "n", "y2_min": 2.0, "y2_max_auto": "y", "y2_max": 100.0,
         "y3_columns": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
         "y3_min_auto": "y", "y3_min": 0.0, "y3_max_auto": "n", "y3_max": 305.0,
+        # Without "FREE X & Y CHOSEN", the free x axes are off and empty.
+        "free_x": 0, "x1_column": "", "x2_column": "", "x3_column": "",
     }
     # The PlotConfig takes all of them.
     assert chroma_plot_gui.PlotConfig(**parameters).y2_type == "cat"
+
+
+def test_custom_axes_settings_with_free_x_send_the_column_of_each_x_axis():
+    y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis(chosen=["Cond (mS/cm)", "pH (pH)"])]
+    parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes, free_x=True,
+                                                               x_columns=["Time (min)", "", "Volume (ml)"])
+    assert problem is None
+    assert (parameters["free_x"], parameters["x1_column"], parameters["x2_column"], parameters["x3_column"]) == (
+        1, "Time (min)", "", "Volume (ml)")
+    assert parameters["y3_columns"] == ("Cond (mS/cm)", "pH (pH)")
+    assert chroma_plot_gui.PlotConfig(**parameters).x3_column == "Volume (ml)"
+
+
+def test_custom_axes_settings_without_free_x_do_not_send_the_columns_of_the_x_axes():
+    parameters, _ = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
+                                                         free_x=False, x_columns=["Time (min)", "", ""])
+    assert (parameters["free_x"], parameters["x1_column"]) == (0, "")
+
+
+def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
+    y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(chosen=["Cond (mS/cm)"]), y_axis()]
+    _, problem = chroma_plot_gui.custom_axes_settings(True, y_axes, free_x=True, x_columns=["Time (min)", "", ""])
+    assert problem == "choose a column for X2"
+    # An x axis whose y axis has no column is not needed.
+    _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
+                                                      free_x=True, x_columns=["Time (min)", "", ""])
+    assert problem is None
+
+
+def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
+    _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()], free_x=True,
+                                                      x_columns=["Time (min)", "", ""])
+    assert problem == "choose a column for Y1, Y2 or Y3"
 
 
 def test_custom_axes_settings_ignore_the_typed_unit_while_the_suggested_one_is_accepted():

@@ -241,17 +241,20 @@ def single_choice_button_text(label):
     return f"{label}   ▼"
 
 
-def custom_axes_settings(custom, y_axes):
-    """Parameters of the custom y axes for the PlotConfig, from what the window shows: (parameters, problem).
+def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
+    """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
     a dict with chosen (the curves), accept_unit, unit (the typed one), type ("num" or "cat") and limits
     ({"min": (auto, value), "max": (auto, value)}). The typed unit is used only with accept_unit off; "" is
-    the unit found in the files. problem is the reason why the plot cannot go on, or None.
+    the unit found in the files. free_x: "FREE X & Y CHOSEN" is on; x_columns are then the columns chosen
+    for X1, X2 and X3 ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
     """
     if not custom:
         return {"custom_y_axes": 0}, None
-    parameters = {"custom_y_axes": 1}
+    parameters = {"custom_y_axes": 1, "free_x": int(free_x)}
+    for number, x_column in enumerate(x_columns, start=1):
+        parameters[f"x{number}_column"] = x_column if free_x else ""
     for number, axis in enumerate(y_axes, start=1):
         parameters[f"y{number}_columns"] = tuple(axis["chosen"])
         parameters[f"y{number}_unit"] = "" if axis["accept_unit"] else axis["unit"].strip()
@@ -261,7 +264,12 @@ def custom_axes_settings(custom, y_axes):
             parameters[f"y{number}_{limit}_auto"] = auto
             parameters[f"y{number}_{limit}"] = value
     if not any(axis["chosen"] for axis in y_axes):
-        return parameters, "choose a curve for Y1, Y2 or Y3"
+        return parameters, f"choose a {'column' if free_x else 'curve'} for Y1, Y2 or Y3"
+    if free_x:
+        # Each y axis with columns is plotted against the x axis of the same number.
+        for number, (axis, x_column) in enumerate(zip(y_axes, x_columns), start=1):
+            if axis["chosen"] and not x_column:
+                return parameters, f"choose a column for X{number}"
     return parameters, None
 
 
@@ -1519,8 +1527,11 @@ def create_interface():
             if y_order_problem:
                 messagebox.showwarning("Y axes limits", y_order_problem)
                 return
+        # The lists of X1, X2 and X3 show column_label, but the plot looks for the real name of the column.
+        x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), '') for x_axis in x_axes_boxes]
         custom_parameters, custom_problem = custom_axes_settings(
-            custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [])
+            custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [],
+            free_x=bool(free_x.get()), x_columns=x_columns)
         if custom_problem:
             messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
             return
