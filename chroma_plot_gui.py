@@ -817,7 +817,7 @@ def create_interface():
     Checkbutton(curves_row, text="Plot Gradient", variable=plot_grad).pack(side=LEFT, padx=(0, 60))
     # Plot the conductivity curve.
     plot_cond = IntVar(value=1)
-    Checkbutton(curves_row, text="Plot Conductance", variable=plot_cond).pack(side=LEFT, padx=(0, 60))
+    Checkbutton(curves_row, text="Plot Conductivity", variable=plot_cond).pack(side=LEFT, padx=(0, 60))
     # Plot the bars of the fractions.
     plot_frac = IntVar(value=1)
     Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac).pack(side=LEFT, padx=(0, 60))
