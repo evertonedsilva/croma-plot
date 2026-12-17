@@ -182,9 +182,9 @@ def absorbance_axis(abs_min, abs_max):
 
 
 def manual_y_limits(axis, min_auto, typed_min, max_auto, typed_max):
-    """The y axis with the limits typed by the user, where they are not automatic ('y' = automatic)."""
-    ymin = axis.min if min_auto == 'y' else typed_min
-    ymax = axis.max if max_auto == 'y' else typed_max
+    """The y axis with the limits typed by the user, where they are not automatic (True = automatic)."""
+    ymin = axis.min if min_auto else typed_min
+    ymax = axis.max if max_auto else typed_max
     if (ymin, ymax) == (axis.min, axis.max):
         return axis
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
@@ -567,8 +567,8 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
 
     # x axis: the whole run of the chosen curves, unless the user set the limits.
     volumes = [volume for _, volume, _, _ in all_curves]
-    xmax = data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
-    xmin = data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
+    xmax = data_raw[volumes].max().max() if cfg.x_max_auto else cfg.xmax
+    xmin = data_raw[volumes].min().min() if cfg.x_min_auto else cfg.xmin
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
@@ -766,8 +766,8 @@ def chroma_plotting(cfg, file_path, destination_dir):
     # x axis: whole run of the curve(s) on Y1, unless the user set the limits.
     volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [cond_X], 'grad': [grad_X],
                'frac': [frac_X]}[order[0]]
-    xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto == 'y' else cfg.xmax
-    xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto == 'y' else cfg.xmin
+    xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto else cfg.xmax
+    xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto else cfg.xmin
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
     file = FileData(df_data_raw, curves, (cond_X, cond_Y), (grad_X, grad_Y), x_axis)
 

@@ -53,19 +53,19 @@ class PlotConfig:
     y1_type: str = "num"
     y2_type: str = "num"
     y3_type: str = "num"
-    # Limits of each custom y axis, like the ones of the standard plot below ('y' = automatic,
-    # 'n' = use the value). Used only with custom_y_axes.
-    y1_min_auto: str = 'y'
+    # Limits of each custom y axis, like the ones of the standard plot below (True = automatic,
+    # False = use the value). Used only with custom_y_axes.
+    y1_min_auto: bool = True
     y1_min: float = 0
-    y1_max_auto: str = 'y'
+    y1_max_auto: bool = True
     y1_max: float = 100
-    y2_min_auto: str = 'y'
+    y2_min_auto: bool = True
     y2_min: float = 0
-    y2_max_auto: str = 'y'
+    y2_max_auto: bool = True
     y2_max: float = 100
-    y3_min_auto: str = 'y'
+    y3_min_auto: bool = True
     y3_min: float = 0
-    y3_max_auto: str = 'y'
+    y3_max_auto: bool = True
     y3_max: float = 100
 
     # Fractions only
@@ -104,12 +104,12 @@ class PlotConfig:
     legend_font_size: int = 8
     line_width: float = 1
 
-    # Axis limits ('y' = automatic, 'n' = use the value below)
-    x_min_auto: str = 'y'
+    # Axis limits (True = automatic, False = use the value below)
+    x_min_auto: bool = True
     xmin: float = 3
-    x_max_auto: str = 'y'
+    x_max_auto: bool = True
     xmax: float = 160
-    y_min_auto: str = 'y'
+    y_min_auto: bool = True
     ymin: float = -0.2
-    y_max_auto: str = 'y'
+    y_max_auto: bool = True
     ymax: float = 305

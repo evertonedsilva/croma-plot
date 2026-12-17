@@ -304,12 +304,12 @@ def limits_order_problem(axes):
     """Reason why the typed limits of an axis are not accepted, or None: the minimum must be less than the maximum.
 
     axes are (name, min auto, min text, max auto, max text), in the order of the window; the texts are numbers
-    ('y' = automatic). Only an axis with both limits typed is checked: an automatic one is only known when each
+    (auto is True when the limit is automatic). Only an axis with both limits typed is checked: an automatic one is only known when each
     file is plotted. Only the first wrong one is told. The message has no "must be", so the balloon shows it whole
     (see without_field_name): it is about the two fields, and it shows under either of them.
     """
     for name, min_auto, min_text, max_auto, max_text in axes:
-        if min_auto == 'n' and max_auto == 'n' and float(min_text) >= float(max_text):
+        if not min_auto and not max_auto and float(min_text) >= float(max_text):
             return f"{name} min has to be less than {name} max"
     return None
 
@@ -946,10 +946,10 @@ def create_interface():
 
     # Minimum of the x axis.
     Label(x_limits, text="X min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
-    x_min_aut = StringVar(value='y')
+    x_min_aut = BooleanVar(value=True)
     # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value="y", command=lambda: set_enabled(False, [x_min_user_field])).grid(column=1, row=0, sticky="we")
-    Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value="n", command=lambda: set_enabled(True, [x_min_user_field])).grid(column=2, row=0, sticky="we")
+    Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value=True, command=lambda: set_enabled(False, [x_min_user_field])).grid(column=1, row=0, sticky="we")
+    Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value=False, command=lambda: set_enabled(True, [x_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
     x_min_user = DoubleVar(value=DEFAULT_X_MIN)
     x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
@@ -957,10 +957,10 @@ def create_interface():
 
     # Maximum of the x axis, under its minimum.
     Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
-    x_max_aut = StringVar(value='y')
+    x_max_aut = BooleanVar(value=True)
     # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value="y", command=lambda: set_enabled(False, [x_max_user_field])).grid(column=1, row=1, sticky="we")
-    Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value="n", command=lambda: set_enabled(True, [x_max_user_field])).grid(column=2, row=1, sticky="we")
+    Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value=True, command=lambda: set_enabled(False, [x_max_user_field])).grid(column=1, row=1, sticky="we")
+    Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value=False, command=lambda: set_enabled(True, [x_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
     x_max_user = DoubleVar(value=DEFAULT_X_MAX)
     x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
@@ -970,10 +970,10 @@ def create_interface():
 
     # Minimum of the y axis.
     Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
-    y_min_aut = StringVar(value='y')
+    y_min_aut = BooleanVar(value=True)
     # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value="y", command=lambda: set_enabled(False, [y_min_user_field])).grid(column=1, row=0, sticky="we")
-    Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value="n", command=lambda: set_enabled(True, [y_min_user_field])).grid(column=2, row=0, sticky="we")
+    Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value=True, command=lambda: set_enabled(False, [y_min_user_field])).grid(column=1, row=0, sticky="we")
+    Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value=False, command=lambda: set_enabled(True, [y_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
     y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
     y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
@@ -981,10 +981,10 @@ def create_interface():
 
     # Maximum of the y axis, under its minimum.
     Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
-    y_max_aut = StringVar(value='y')
+    y_max_aut = BooleanVar(value=True)
     # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value="y", command=lambda: set_enabled(False, [y_max_user_field])).grid(column=1, row=1, sticky="we")
-    Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value="n", command=lambda: set_enabled(True, [y_max_user_field])).grid(column=2, row=1, sticky="we")
+    Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value=True, command=lambda: set_enabled(False, [y_max_user_field])).grid(column=1, row=1, sticky="we")
+    Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value=False, command=lambda: set_enabled(True, [y_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
     y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
     y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
@@ -1035,13 +1035,13 @@ def create_interface():
         limit_fields = {}
         balloon_limits = {}  # what balloon_for_limits wants of each limit
         for row, limit, default in ((5, 'min', 0), (6, 'max', 100)):
-            auto = StringVar(value='y')
+            auto = BooleanVar(value=True)
             value = DoubleVar(value=default)
             field = Entry(column, textvariable=value, width=5, state=DISABLED)
             Label(column, text=f"{axis} {limit}:").grid(column=0, row=row, sticky='e')
-            Radiobutton(column, text="Automatic", variable=auto, value='y',
+            Radiobutton(column, text="Automatic", variable=auto, value=True,
                         command=lambda field=field: set_enabled(False, [field])).grid(column=1, row=row, sticky='w')
-            Radiobutton(column, text="Custom:", variable=auto, value='n',
+            Radiobutton(column, text="Custom:", variable=auto, value=False,
                         command=lambda field=field: set_enabled(True, [field])).grid(column=2, row=row, sticky='w')
             field.grid(column=3, row=row, sticky='w')
             limits[limit] = (auto, value)

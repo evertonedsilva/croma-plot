@@ -125,7 +125,7 @@ def y_axis(**changes):
     """One custom y axis as the window shows it: nothing chosen, the unit of the files (no correction), numeric,
     automatic limits."""
     axis = {"chosen": [], "correct_all_checked": False, "unit": "", "type": "num",
-            "limits": {"min": ("y", 0.0), "max": ("y", 100.0)}}
+            "limits": {"min": (True, 0.0), "max": (True, 100.0)}}
     axis.update(changes)
     return axis
 
@@ -139,20 +139,20 @@ def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off
 def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis():
     y_axes = [
         y_axis(chosen=["Cond (mS/cm)", "pH (pH)"]),
-        y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": ("n", 2.0), "max": ("y", 100.0)}),
+        y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": (False, 2.0), "max": (True, 100.0)}),
         y_axis(chosen=["UV 1_280 (mAU)"], correct_all_checked=True, unit="  AU ",
-               limits={"min": ("y", 0.0), "max": ("n", 305.0)}),
+               limits={"min": (True, 0.0), "max": (False, 305.0)}),
     ]
     parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes)
     assert problem is None
     assert parameters == {
         "custom_y_axes": 1,
         "y1_columns": ("Cond (mS/cm)", "pH (pH)"), "y1_unit": "", "y1_type": "num",
-        "y1_min_auto": "y", "y1_min": 0.0, "y1_max_auto": "y", "y1_max": 100.0,
+        "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
         "y2_columns": ("Fraction (Fraction)",), "y2_unit": "", "y2_type": "cat",
-        "y2_min_auto": "n", "y2_min": 2.0, "y2_max_auto": "y", "y2_max": 100.0,
+        "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
         "y3_columns": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
-        "y3_min_auto": "y", "y3_min": 0.0, "y3_max_auto": "n", "y3_max": 305.0,
+        "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
         # Without "FREE X & Y CHOSEN", the free x axes are off and empty.
         "free_x": 0, "x1_column": "", "x2_column": "", "x3_column": "",
     }
@@ -338,23 +338,23 @@ def test_number_problem_stops_at_the_first_wrong_field():
 
 @pytest.mark.parametrize("min_text, max_text", [("100", "50"), ("50", "50")])
 def test_limits_order_problem_when_both_limits_are_typed_and_min_is_not_below_max(min_text, max_text):
-    assert chroma_plot_gui.limits_order_problem([("X", "n", min_text, "n", max_text)]) == \
+    assert chroma_plot_gui.limits_order_problem([("X", False, min_text, False, max_text)]) == \
         "X min has to be less than X max"
 
 
-@pytest.mark.parametrize("min_auto, max_auto", [("y", "n"), ("n", "y"), ("y", "y")])
+@pytest.mark.parametrize("min_auto, max_auto", [(True, False), (False, True), (True, True)])
 def test_limits_order_problem_is_none_when_a_limit_is_automatic(min_auto, max_auto):
     # The automatic limit is only known when each file is plotted.
     assert chroma_plot_gui.limits_order_problem([("X", min_auto, "100", max_auto, "50")]) is None
 
 
 def test_limits_order_problem_is_none_when_min_is_below_max():
-    assert chroma_plot_gui.limits_order_problem([("X", "n", "-0.2", "n", "305")]) is None
+    assert chroma_plot_gui.limits_order_problem([("X", False, "-0.2", False, "305")]) is None
 
 
 def test_the_balloon_shows_the_limits_order_problem_whole():
     # It is about the two fields: "less than X max" alone would make no sense under the X max field.
-    problem = chroma_plot_gui.limits_order_problem([("X", "n", "9", "n", "3")])
+    problem = chroma_plot_gui.limits_order_problem([("X", False, "9", False, "3")])
     assert chroma_plot_gui.without_field_name(problem) == problem
 
 
@@ -369,8 +369,8 @@ def test_output_problem_without_any_output():
 
 
 def test_limits_order_problem_stops_at_the_first_wrong_axis():
-    assert chroma_plot_gui.limits_order_problem([("X", "n", "1", "n", "2"), ("Y1", "n", "9", "n", "3"),
-                                                 ("Y2", "n", "9", "n", "3")]) == "Y1 min has to be less than Y1 max"
+    assert chroma_plot_gui.limits_order_problem([("X", False, "1", False, "2"), ("Y1", False, "9", False, "3"),
+                                                 ("Y2", False, "9", False, "3")]) == "Y1 min has to be less than Y1 max"
 
 
 def test_figure_size_problem_is_none_for_the_default_size():

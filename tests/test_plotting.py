@@ -510,7 +510,7 @@ def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monke
     ] + [f"{i},0\t{i}" for i in range(10)]
     path = tmp_path / "only_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -526,7 +526,7 @@ def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monke
 
 def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypatch):
     path = write_254_and_cond_file(tmp_path)
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     main_axes = figure.axes[0]
@@ -557,7 +557,7 @@ def test_absorbance_axis_of_a_flat_curve_takes_1_as_its_range():
 
 def test_manual_y_limits_apply_to_the_absorbance_on_y1(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -569,7 +569,7 @@ def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, mo
     # Absorbance from 0 to 90: the automatic axis goes to 99, so its bottom margin is
     # 1 % of 99 (-0.99), even when the user typed another Y max.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_max_auto='n', ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, y_max_auto=False, ymax=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -993,7 +993,7 @@ def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_ran
     # The column has values (0 to 9 ml), but the x range chosen (20 to 30 ml) has none of them.
     path = write_asc(tmp_path, "data_280.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=0, wavelengths=('280',), plot_frac=0, plot_cond=0, plot_grad=0,
-                     x_min_auto='n', xmin=20, x_max_auto='n', xmax=30)
+                     x_min_auto=False, xmin=20, x_max_auto=False, xmax=30)
 
     assert chroma_plotting(cfg, path, tmp_path) == ["no absorbance values in the given range"]
 
@@ -1299,9 +1299,9 @@ def test_custom_y_axes_show_y1_when_it_has_a_curve(tmp_path, monkeypatch):
 
 def test_custom_y_axes_apply_the_typed_limits_of_each_axis_to_it(tmp_path, monkeypatch):
     cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,), y3_columns=(CONC,),
-                        y1_min_auto='n', y1_min=-5, y1_max_auto='n', y1_max=50,
-                        y2_min_auto='n', y2_min=-1, y2_max_auto='n', y2_max=99,
-                        y3_min_auto='n', y3_min=10, y3_max_auto='n', y3_max=20)
+                        y1_min_auto=False, y1_min=-5, y1_max_auto=False, y1_max=50,
+                        y2_min_auto=False, y2_min=-1, y2_max_auto=False, y2_max=99,
+                        y3_min_auto=False, y3_min=10, y3_max_auto=False, y3_max=20)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1310,7 +1310,7 @@ def test_custom_y_axes_apply_the_typed_limits_of_each_axis_to_it(tmp_path, monke
 
 def test_custom_y_axes_can_have_only_the_min_or_only_the_max_typed(tmp_path, monkeypatch):
     # Y1 has only the min typed and Y2 only the max: the other limit stays automatic.
-    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,), y1_min_auto='n', y1_min=-3, y2_max_auto='n', y2_max=200)
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,), y1_min_auto=False, y1_min=-3, y2_max_auto=False, y2_max=200)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
@@ -1320,7 +1320,7 @@ def test_custom_y_axes_can_have_only_the_min_or_only_the_max_typed(tmp_path, mon
 
 def test_custom_y_axes_do_not_use_the_limits_of_graphic_axes(tmp_path, monkeypatch):
     # The Y min and Y max of GRAPHIC AXES are for the standard plot; the custom axes have their own.
-    cfg = custom_config(y1_columns=(UV,), y_min_auto='n', ymin=-5, y_max_auto='n', ymax=50)
+    cfg = custom_config(y1_columns=(UV,), y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 

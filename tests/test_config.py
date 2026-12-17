@@ -40,9 +40,9 @@ def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
     assert PlotConfig(y2_columns=("pH (pH)",), y2_unit="pH").y2_columns == ("pH (pH)",)
     # Each custom y axis starts numeric (lines); "cat" draws bars with names, like the fractions.
     assert (cfg.y1_type, cfg.y2_type, cfg.y3_type) == ("num", "num", "num")
-    # The limits of each custom y axis start automatic ('y'), the min and the max apart.
+    # The limits of each custom y axis start automatic (True), the min and the max apart.
     assert (cfg.y1_min_auto, cfg.y1_max_auto, cfg.y2_min_auto, cfg.y2_max_auto,
-            cfg.y3_min_auto, cfg.y3_max_auto) == ('y',) * 6
+            cfg.y3_min_auto, cfg.y3_max_auto) == (True,) * 6
 
 
 def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
