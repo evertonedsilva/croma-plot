@@ -11,7 +11,7 @@ from reader import (read_unicorn_file, find_columns, find_wavelengths, find_elut
                     find_curves, split_column_name, NO_UNIT)
 
 # Texts shown in the plot, by language.
-LABELS = {
+LABEL_TRANSLATIONS = {
     'pt': {
         'elu': 'Eluição',
         'abs': 'Absorbância',
@@ -19,7 +19,9 @@ LABELS = {
         'not_found': '{}nm não encontrado',
         'abs_unit': 'mUA',
         'cond': 'Condutividade',
+        'cond_unit': 'mS/cm',
         'grad': 'Gradiente',
+        'grad_unit': '%',
         'frac': 'Frações',
     },
     'en': {
@@ -29,7 +31,9 @@ LABELS = {
         'not_found': 'No {}nm found',
         'abs_unit': 'mAU',
         'cond': 'Conductivity',
+        'cond_unit': 'mS/cm',
         'grad': 'Gradient',
+        'grad_unit': '%',
         'frac': 'Fractions',
     },
 }
@@ -128,6 +132,22 @@ def wavelengths_to_plot(cfg, columns):
     return list(dict.fromkeys(wavelength for wavelength in chosen if wavelength))
 
 
+def y_axis_label(curves, typed_unit=""):
+    """Label of a y axis from its curves, each one (name, unit): the names joined by " / ", then the unit.
+
+    The unit is typed_unit (typed by the user) or else the units of the curves, each one once. A curve with no
+    unit (NO_UNIT) has none to show: with no unit at all, the label is only the names.
+    """
+    if typed_unit:
+        units = typed_unit
+    else:
+        units_found = [unit for _, unit in curves if unit != NO_UNIT]
+        # dict.fromkeys drops the repeated units and keeps their order.
+        units = '/'.join(dict.fromkeys(units_found))
+    names = ' / '.join(name for name, _ in curves)
+    return f"{names} ({units})" if units else names
+
+
 def absorbance_axis_label(labels, wavelengths, requested=()):
     """y axis label: "Absorbance 280nm (mAU)" for one curve, "Abs. 280/260nm (mAU)" for more.
 
@@ -136,8 +156,10 @@ def absorbance_axis_label(labels, wavelengths, requested=()):
     if not wavelengths:
         return labels['not_found'].format('/'.join(requested))
     if len(wavelengths) == 1:
-        return f"{labels['abs']} {wavelengths[0]}nm ({labels['abs_unit']})"
-    return f"{labels['abs_short']} {'/'.join(wavelengths)}nm ({labels['abs_unit']})"
+        name = f"{labels['abs']} {wavelengths[0]}nm"
+    else:
+        name = f"{labels['abs_short']} {'/'.join(wavelengths)}nm"
+    return y_axis_label([(name, labels['abs_unit'])])
 
 
 def in_x_range(data_raw, volume, xmin, xmax):
@@ -251,20 +273,27 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     """Draw one line per absorbance curve on axes. Returns the lines, for the legend.
 
     curves is a list of (wavelength, volume column, absorbance column); requested are
-    the chosen wavelengths, shown in the y label when none of them was found.
+    the chosen wavelengths, shown in the y label when none of them was found. With cfg.raw_col_names the legend
+    and the y label have the names and the units of the headers of the columns.
     """
+    if cfg.raw_col_names:
+        names_and_units = [split_column_name(absorbance) for _, _, absorbance in curves]
+        legends = [name for name, _ in names_and_units]
+        y_label = y_axis_label(names_and_units)
+    else:
+        # One curve keeps "Elution"; more curves show their wavelength.
+        legends = [labels['elu']] if len(curves) == 1 else [f"{wavelength} nm" for wavelength, _, _ in curves]
+        y_label = absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves], requested)
     lines = []
-    for i, (wavelength, volume, absorbance) in enumerate(curves):
+    for i, (_, volume, absorbance) in enumerate(curves):
         data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
         line, = axes.plot(data[volume], data[absorbance],
                           color=ABS_COLORS[i % len(ABS_COLORS)],
                           linestyle='-',
                           linewidth=cfg.line_width,
-                          # One curve keeps "Elution"; more curves show their wavelength.
-                          label=labels['elu'] if len(curves) == 1 else f"{wavelength} nm")
+                          label=legends[i])
         lines.append(line)
-    axes.set_ylabel(absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves], requested),
-                    **axis_label_style(cfg))
+    axes.set_ylabel(y_label, **axis_label_style(cfg))
     axes.set_xlim([x_axis.min, x_axis.max])
     axes.set_ylim([y_axis.min, y_axis.max])
     set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
@@ -360,14 +389,17 @@ def gradient_leaves_zero(data_raw, gradient):
 
 
 def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, y_axis, axes):
-    """Draw the gradient (% B) on axes. Returns the line, for the legend."""
+    """Draw the gradient (% B) on axes. Returns the line, for the legend.
+
+    With cfg.raw_col_names the legend and the y label have the name and the unit of the header of the column."""
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
+    name, unit = split_column_name(gradient) if cfg.raw_col_names else (labels['grad'], labels['grad_unit'])
     line, = axes.plot(data[volume], data[gradient],
                       color='y',
                       linestyle='-',
                       linewidth=cfg.line_width,
-                      label=labels['grad'])
-    axes.set_ylabel(f"{labels['grad']} (%)", **axis_label_style(cfg))
+                      label=name)
+    axes.set_ylabel(y_axis_label([(name, unit)]), **axis_label_style(cfg))
     axes.set_xlim([x_axis.min, x_axis.max])
     axes.set_ylim([y_axis.min, y_axis.max])
     set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
@@ -375,14 +407,17 @@ def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, y_axis, axes)
 
 
 def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axis, axes):
-    """Draw the conductivity on axes. Returns the line, for the legend."""
+    """Draw the conductivity on axes. Returns the line, for the legend.
+
+    With cfg.raw_col_names the legend and the y label have the name and the unit of the header of the column."""
     data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
+    name, unit = split_column_name(conductivity) if cfg.raw_col_names else (labels['cond'], labels['cond_unit'])
     line, = axes.plot(data[volume], data[conductivity],
                       color='tab:brown',
                       linestyle='-',
                       linewidth=cfg.line_width,
-                      label=labels['cond'])
-    axes.set_ylabel(f"{labels['cond']} (mS/cm)", **axis_label_style(cfg))
+                      label=name)
+    axes.set_ylabel(y_axis_label([(name, unit)]), **axis_label_style(cfg))
     set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
     axes.set_xlim([x_axis.min, x_axis.max])
     axes.set_ylim([y_axis.min, y_axis.max])
@@ -419,7 +454,7 @@ def plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes)
 
 def set_fractions_axis(cfg, labels, x_axis, y_axis, axes):
     """Label, limits and ticks of a plot with only fractions; the bars come from plot_fractions."""
-    axes.set_ylabel(f"{labels['frac']} (num)", **axis_label_style(cfg))
+    axes.set_ylabel(y_axis_label([(labels['frac'], 'num')]), **axis_label_style(cfg))
     axes.set_xlim([x_axis.min, x_axis.max])
     axes.set_ylim([y_axis.min, y_axis.max])
     set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
@@ -595,10 +630,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
-        # Label: the names of the curves and the unit typed by the user, or else their units. A curve with
-        # no unit (NO_UNIT) has none to show: with no unit at all, the label is only the names.
-        axis_units = typed_unit or '/'.join(dict.fromkeys(unit for _, _, _, unit in found if unit != NO_UNIT))
-        axis_label = ' / '.join(name for name, _, _, _ in found) + (f" ({axis_units})" if axis_units else "")
+        axis_label = y_axis_label([(name, unit) for name, _, _, unit in found], typed_unit)
         if axis_type == "cat":
             # Bars with names, like the fractions, on an axis from 0 to 1: the names have no y value.
             # plot_curves with no curve only sets the label, ticks and limits of the axis.
@@ -710,7 +742,7 @@ def chroma_plotting(cfg, file_path, destination_dir):
 
     # Custom y axes: only the curves chosen for Y1, Y2 and Y3; the curve options below are not used.
     if cfg.custom_y_axes:
-        labels = LABELS.get(cfg.lang, LABELS['en'])
+        labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
         legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name)
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
@@ -783,7 +815,7 @@ def chroma_plotting(cfg, file_path, destination_dir):
     y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits(y1_automatic, cfg.y_min_auto, cfg.ymin,
                                                                          cfg.y_max_auto, cfg.ymax)
 
-    labels = LABELS.get(cfg.lang, LABELS['en'])
+    labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()

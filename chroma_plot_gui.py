@@ -691,6 +691,11 @@ def create_interface():
     lang = StringVar(value='en')
     Radiobutton(size_row, text="English", variable=lang, value='en').pack(side=LEFT)
     Radiobutton(size_row, text="Português", variable=lang, value='pt').pack(side=LEFT, padx=(10, 0))
+    # Names and units of the header of the columns, with no translation and no fixed unit. Standard plot only:
+    # the custom mode already uses them, so apply_plot_mode takes the button out there.
+    raw_col_names = BooleanVar(value=False)
+    raw_col_names_button = Checkbutton(size_row, text="Use Raw Col Names", variable=raw_col_names)
+    raw_col_names_button.pack(side=LEFT, padx=(10, 0))
     # Small balloon, under the field, with the problem of the figure size (DPI, Width, Height). It opens when one of
     # the three fields loses the focus (and that field goes back to its default), and closes with a click
     # anywhere in the window, or after 5 seconds.
@@ -1194,8 +1199,10 @@ def create_interface():
             curves_row.pack(anchor='w', after=wavelength_row)
             plot_options.grid()
             y_limits.pack(side=LEFT, padx=(40, 0))
+            raw_col_names_button.pack(side=LEFT, padx=(10, 0))
             custom_axes_block.grid_remove()
         else:
+            raw_col_names_button.pack_forget()
             wavelength_row.pack_forget()
             curves_row.pack_forget()
             # The whole frame: a frame whose rows are all taken out keeps its last size.
@@ -1569,6 +1576,7 @@ def create_interface():
         parameters['plot_cond']=plot_cond.get()
         parameters['plot_frac']=plot_frac.get()
         parameters['plot_frac_names']=plot_frac_names.get()
+        parameters['raw_col_names']=raw_col_names.get()
 
         parameters['second_y_axis_distance']=second_y_axes_dist.get()
 

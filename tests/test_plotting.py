@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 import plotting
-from plotting import (LABELS, ABS_COLORS, Axis, chroma_plotting, plot_absorbance, plot_gradient, plot_conductivity,
+from plotting import (LABEL_TRANSLATIONS, ABS_COLORS, Axis, chroma_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
                       wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
@@ -18,7 +18,7 @@ from config import PlotConfig
 
 def test_labels_have_the_same_texts_in_every_language():
     # A text missing in one language would crash the plot only in that language.
-    assert LABELS["pt"].keys() == LABELS["en"].keys()
+    assert LABEL_TRANSLATIONS["pt"].keys() == LABEL_TRANSLATIONS["en"].keys()
 
 
 def test_axis_ticks_are_multiples_of_the_step():
@@ -194,7 +194,7 @@ def test_wavelengths_to_plot_with_all_uses_every_wavelength_of_the_file():
 
 def test_absorbance_axis_label_with_one_or_more_wavelengths():
     # One curve keeps the old label; more curves use the short "Abs." with every wavelength.
-    labels = LABELS['en']
+    labels = LABEL_TRANSLATIONS['en']
     assert absorbance_axis_label(labels, ['280']) == "Absorbance 280nm (mAU)"
     assert absorbance_axis_label(labels, ['280', '260']) == "Abs. 280/260nm (mAU)"
 
@@ -204,7 +204,7 @@ def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3], "b (ml)": [0, 1, 2], "b (mAU)": [3, 2, 1]})
     curves = [('280', "a (ml)", "a (mAU)"), ('260', "b (ml)", "b (mAU)")]
     plt.figure()
-    lines = plot_absorbance(PlotConfig(), data, curves, LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1), plt.gca())
+    lines = plot_absorbance(PlotConfig(), data, curves, LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), plt.gca())
     plt.close()
     assert [line.get_color() for line in lines] == ABS_COLORS[:2]
     assert [line.get_label() for line in lines] == ["280 nm", "260 nm"]
@@ -213,7 +213,7 @@ def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
 def test_plot_absorbance_with_one_curve_keeps_elution_legend():
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
     plt.figure()
-    lines = plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1),
+    lines = plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1),
                             plt.gca())
     plt.close()
     assert [line.get_label() for line in lines] == ["Elution"]
@@ -307,8 +307,8 @@ def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path
 
 def test_absorbance_axis_label_shows_wavelengths_not_found():
     # No chosen wavelength was plotted: the label tells which ones were not found.
-    assert absorbance_axis_label(LABELS['en'], [], ['280', '260']) == "No 280/260nm found"
-    assert absorbance_axis_label(LABELS['pt'], [], ['280', '260']) == "280/260nm não encontrado"
+    assert absorbance_axis_label(LABEL_TRANSLATIONS['en'], [], ['280', '260']) == "No 280/260nm found"
+    assert absorbance_axis_label(LABEL_TRANSLATIONS['pt'], [], ['280', '260']) == "280/260nm não encontrado"
 
 
 def write_254_and_cond_file(folder):
@@ -631,7 +631,7 @@ def test_automatic_axis_of_the_fractions_is_0_to_1():
 
 def test_draw_fractions_sets_the_y_label_and_draws_no_line():
     figure, axes = plt.subplots()
-    draw(PlotConfig(), file_data(pd.DataFrame()), LABELS['pt'], 'frac', axes, Axis(0, 1, 0.2))
+    draw(PlotConfig(), file_data(pd.DataFrame()), LABEL_TRANSLATIONS['pt'], 'frac', axes, Axis(0, 1, 0.2))
     plt.close(figure)
     assert axes.get_lines() == []
     assert axes.get_ylabel() == "Frações (num)"
@@ -642,7 +642,7 @@ def test_draw_puts_the_chosen_curve_on_the_given_axes():
     data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
     file = file_data(data, cond=("Cond (ml)", "Cond (mS/cm)"))
     figure, current, given = two_axes()
-    draw(PlotConfig(), file, LABELS['en'], 'cond', given, Axis(0, 40, 10))
+    draw(PlotConfig(), file, LABEL_TRANSLATIONS['en'], 'cond', given, Axis(0, 40, 10))
     plt.close(figure)
     assert current.get_lines() == []
     assert given.get_ylabel() == "Conductivity (mS/cm)"
@@ -664,9 +664,9 @@ def test_file_with_none_of_the_chosen_curves_is_not_plotted(tmp_path):
 
 def test_elution_axis_label_uses_the_file_unit_written_as_ml_uppercase():
     # The unit is the one of the plot; only "ml" is shown as "mL", the usual spelling.
-    assert elution_axis_label(LABELS['en'], 'ml') == "Elution (mL)"
-    assert elution_axis_label(LABELS['en'], 'min') == "Elution (min)"
-    assert elution_axis_label(LABELS['pt'], 'min') == "Eluição (min)"
+    assert elution_axis_label(LABEL_TRANSLATIONS['en'], 'ml') == "Elution (mL)"
+    assert elution_axis_label(LABEL_TRANSLATIONS['en'], 'min') == "Elution (min)"
+    assert elution_axis_label(LABEL_TRANSLATIONS['pt'], 'min') == "Eluição (min)"
 
 
 def write_asc(folder, name, curves):
@@ -1038,7 +1038,7 @@ def test_plot_absorbance_draws_on_the_given_axes():
     # The curve goes to the axes received, not to the current one: needed to put it on any y axis.
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
     figure, current, given = two_axes()
-    plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABELS['en'], Axis(0, 2, 1), Axis(0, 4, 1), given)
+    plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), given)
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -1159,7 +1159,7 @@ def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
 def test_plot_gradient_draws_on_the_given_axes():
     data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 50.0, 100.0]})
     figure, current, given = two_axes()
-    plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)", LABELS['en'], Axis(0, 2, 1), Axis(-1, 101, 10), given)
+    plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)", LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(-1, 101, 10), given)
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -1169,7 +1169,7 @@ def test_plot_gradient_draws_on_the_given_axes():
 def test_plot_conductivity_draws_on_the_given_axes():
     data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
     figure, current, given = two_axes()
-    plot_conductivity(PlotConfig(), data, "Cond (ml)", "Cond (mS/cm)", LABELS['en'], Axis(0, 2, 1), Axis(0, 40, 10), given)
+    plot_conductivity(PlotConfig(), data, "Cond (ml)", "Cond (mS/cm)", LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 40, 10), given)
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -1194,8 +1194,25 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
     assert chroma_plotting(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
 
 
+def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_path, monkeypatch):
+    # The legends and the y axes show the name and the unit of the header, not the translated text and the fixed unit.
+    path = write_asc(tmp_path, "raw.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_260nm", "ml", "mAU"),
+                                           ("Cond", "ml", "uS/cm"), ("Conc", "ml", "%B")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, lang="pt", wavelengths=('280', '260'),
+                     raw_col_names=True)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    # Y1 has the absorbance, Y2 the gradient and Y3 the conductivity.
+    assert [axes.get_ylabel() for axes in figure.axes] == [
+        "Run:10_UV1_280nm / Run:10_UV2_260nm (mAU)", "Run:10_Conc (%B)", "Run:10_Cond (uS/cm)"]
+    assert [line.get_label() for axes in figure.axes for line in axes.get_lines()] == [
+        "Run:10_UV1_280nm", "Run:10_UV2_260nm", "Run:10_Conc", "Run:10_Cond"]
+
+
 # Custom y axes: the curves chosen for Y1, Y2 and Y3 (column names), each one on its axis.
-UV = "Run:10_UV1_280nm (mAU)"
+UV ="Run:10_UV1_280nm (mAU)"
 COND = "Run:10_Cond (mS/cm)"
 CONC = "Run:10_Conc (%)"
 

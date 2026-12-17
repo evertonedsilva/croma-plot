@@ -55,6 +55,11 @@ def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
     assert PlotConfig(free_x=True, x2_column="Time (min)").x2_column == "Time (min)"
 
 
+def test_plot_config_raw_col_names_starts_off():
+    # "Use Raw Col Names" starts off: the standard plot keeps its translated texts and fixed units.
+    assert PlotConfig().raw_col_names is False
+
+
 def test_plot_config_has_wavelength_list_and_all_option():
     # The single 'wavelength' became a tuple, so more than one curve can be chosen;
     # all_wavelengths ("Plot All Found" in the GUI) starts off.

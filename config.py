@@ -29,6 +29,9 @@ class PlotConfig:
     plot_cond: bool = True
     plot_frac: bool = True
     second_y_axis_distance: float = 50
+    # True = the legend and the y axis of the absorbance, the conductivity and the gradient show the name and the
+    # unit of the header of their columns, with no translation and no fixed unit. Used only with custom_y_axes off.
+    raw_col_names: bool = False
 
     # Custom y axes: True = plot only the curves chosen for each y axis below; False = the plot of the options above.
     custom_y_axes: bool = False
