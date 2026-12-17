@@ -894,9 +894,8 @@ def create_interface():
     # Conversion, in the same row: the files are in the unit above and go to "Convert To".
     conversion_row = x_unit_row
     conversion_on = BooleanVar(value=False)
-    Checkbutton(conversion_row, text="Convert X Unit", variable=conversion_on,
-                command=lambda: toggle_conversion()).pack(side=LEFT, padx=(100, 5))
-    Label(conversion_row, text="Convert To:").pack(side=LEFT, padx=(5, 2))
+    Checkbutton(conversion_row, text="Convert X Unit To", variable=conversion_on,
+                command=lambda: toggle_conversion()).pack(side=LEFT, padx=(100, 0))
     convert_to_text = StringVar(value='min')
     convert_to_field = Entry(conversion_row, textvariable=convert_to_text, width=8, state=DISABLED)
     convert_to_field.pack(side=LEFT, padx=(2, 10))
