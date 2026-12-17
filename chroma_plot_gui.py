@@ -691,11 +691,6 @@ def create_interface():
     lang = StringVar(value='en')
     Radiobutton(size_row, text="English", variable=lang, value='en').pack(side=LEFT)
     Radiobutton(size_row, text="Português", variable=lang, value='pt').pack(side=LEFT, padx=(10, 0))
-    # Names and units of the header of the columns, with no translation and no fixed unit. Standard plot only:
-    # the custom mode already uses them, so apply_plot_mode takes the button out there.
-    raw_col_names = BooleanVar(value=False)
-    raw_col_names_button = Checkbutton(size_row, text="Use Raw Col Names", variable=raw_col_names)
-    raw_col_names_button.pack(side=LEFT, padx=(10, 0))
     # Small balloon, under the field, with the problem of the figure size (DPI, Width, Height). It opens when one of
     # the three fields loses the focus (and that field goes back to its default), and closes with a click
     # anywhere in the window, or after 5 seconds.
@@ -753,13 +748,17 @@ def create_interface():
     Checkbutton(wavelength_row, text="Plot All Found", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
     # "Pick Found Ones": button that opens the list of the wavelengths of the Source folder, each one
     # with a box to mark; the list is filled when the folder is chosen.
-    Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(45, 2))
+    Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(15, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
     wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
+    # Names and units of the header of the columns, with no translation and no fixed unit. It is in this row,
+    # which is only in the standard mode: the custom mode already uses them.
+    raw_col_names = BooleanVar(value=False)
+    Checkbutton(wavelength_row, text="Use Raw Col Names", variable=raw_col_names).pack(side=LEFT, padx=(60, 0))
 
     def clear_choices(chosen, marks, button):
         # Called by "—" in a list (the wavelengths, the curves of a y axis): unmarks everything.
@@ -1198,10 +1197,8 @@ def create_interface():
             curves_row.pack(anchor='w', after=wavelength_row)
             plot_options.grid()
             y_limits.pack(side=LEFT, padx=(40, 0))
-            raw_col_names_button.pack(side=LEFT, padx=(10, 0))
             custom_axes_block.grid_remove()
         else:
-            raw_col_names_button.pack_forget()
             wavelength_row.pack_forget()
             curves_row.pack_forget()
             # The whole frame: a frame whose rows are all taken out keeps its last size.
