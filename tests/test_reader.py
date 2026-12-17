@@ -710,6 +710,36 @@ def test_scan_folder_gives_the_files_that_could_not_be_read(tmp_path):
     assert unreadable[0][1]  # the error message is not empty
 
 
+def test_column_pieces_of_an_x_column_keep_the_word_of_the_unit_in_the_full_name():
+    # full name: all the words of the header; name: without the word that is the unit; unit: the one found.
+    assert reader.column_pieces(["UV", "1_280", "ml"]) == ("UV 1_280 ml", "UV 1_280", "ml")
+
+
+def test_column_pieces_of_an_x_column_with_no_unit_have_the_default_unit():
+    assert reader.column_pieces(["Sample"], default_unit="NaN") == ("Sample", "Sample", "NaN")
+    assert reader.column_pieces(["Sample"], default_unit="") == ("Sample", "Sample", "")
+
+
+def test_column_pieces_of_an_x_column_with_no_words_are_empty():
+    assert reader.column_pieces([]) == ("", "", None)
+
+
+def test_column_pieces_of_a_value_column_with_its_own_name_and_unit():
+    x_pieces = ("UV 1_280 ml", "UV 1_280")
+    assert reader.column_pieces(["UV", "1_280", "mAU"], x_pieces) == ("UV 1_280", "UV 1_280", "mAU")
+
+
+def test_column_pieces_of_a_value_column_with_only_the_unit_take_the_names_of_the_x_column():
+    # The full name takes the full name of the x axis column, and the name takes its name.
+    x_pieces = ("UV 1_280 ml", "UV 1_280")
+    assert reader.column_pieces(["mAU"], x_pieces, in_units_line=True) == ("UV 1_280 ml", "UV 1_280", "mAU")
+
+
+def test_column_pieces_of_a_value_column_with_no_unit_have_none():
+    x_pieces = ("Time min", "Time")
+    assert reader.column_pieces(["Sample", "Text"], x_pieces) == ("Sample Text", "Sample Text", None)
+
+
 def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
     rows = [("b (x)", "b", "x"), ("A (y)", "A", "y"), ("b (x)", "b", "x")]
     table = reader.make_table(rows, ["key1"])

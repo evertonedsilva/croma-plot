@@ -202,6 +202,27 @@ def split_value_name_and_unit(words, x_name, fractions_num=False, last_word_in_u
     return ' '.join(words), None
 
 
+def column_pieces(words, x_pieces=None, default_unit=NO_UNIT, fractions_num=False, in_units_line=False):
+    """(full_name, name, unit) of a column, from the words of its header.
+
+    full_name is the name of the column as if the unit that was found were wrong: an x axis column keeps all its
+    words ("UV 1_280 ml"), the word of the unit too. name has not the word that is the unit ("UV 1_280"), and unit
+    is the one found ("ml"; None if a value column has none).
+    x_pieces is None for an x axis column (1st, 3rd...). For a value column (2nd, 4th...) it is the
+    (full_name, name) of the x axis column right before it: a value column with no name of its own takes them.
+    default_unit, fractions_num and in_units_line are as in split_x_name_and_unit and split_value_name_and_unit.
+    """
+    if x_pieces is None:
+        if not words:
+            return '', '', None
+        name, unit = split_x_name_and_unit(words, default_unit)
+        return ' '.join(words), name, unit
+    x_full_name, x_name = x_pieces
+    full_name, _ = split_value_name_and_unit(words, x_full_name, fractions_num, in_units_line)
+    name, unit = split_value_name_and_unit(words, x_name, fractions_num, in_units_line)
+    return full_name, name, unit
+
+
 def column_letter(position):
     """Letter of a column from its position (0 is the 1st), as in a spreadsheet: A ... Z, AA, AB ..."""
     letters = ''
