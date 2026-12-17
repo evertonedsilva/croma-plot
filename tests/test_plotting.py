@@ -888,6 +888,21 @@ def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_wit
     assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
 
 
+def test_x_unit_override_in_the_standard_mode_reads_the_file_once_with_the_unit(tmp_path, monkeypatch):
+    # The columns are named by the read itself, with no second reading of the header to rename them.
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    calls = []
+    original = plotting.read_unicorn_file
+    monkeypatch.setattr(plotting, "read_unicorn_file", lambda file, **kwargs: calls.append(kwargs) or original(file, **kwargs))
+    cfg = PlotConfig(x_unit="min", x_unit_override=True, plot_pdf=False, plot_frac=False, plot_cond=False,
+                     plot_grad=False)
+
+    assert chroma_plotting(cfg, path, tmp_path) == []
+
+    assert len(calls) == 1
+    assert calls[0]["override_unit"] == "min"
+
+
 def curves_table_of(path):
     """The table of the curves that the window makes from the folder of the file."""
     return reader.scan_folder(path.parent)[4]

@@ -749,12 +749,17 @@ def chroma_plotting(cfg, file_path, destination_dir, curves_table=None, columns_
     by_key = curves_table is not None and cfg.custom_y_axes
     if by_key:
         reading["full_names"] = True
-    df_data_raw = read_unicorn_file(file_path, **reading)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
+    override = bool(cfg.x_unit and cfg.x_unit_override and not converting)
+    if override and not cfg.custom_y_axes:
+        # The user says that the units read are wrong and the files are in x_unit: an x column in another unit takes
+        # it and keeps all the words of its header (see new_column_names). The read itself names the columns so.
+        reading["override_unit"] = cfg.x_unit
+    df_data_raw = read_unicorn_file(file_path, **reading)
     if converting:
         # The files are in x_unit and the user wants convert_to_unit.
         df_data_raw = convert_x_unit(df_data_raw, cfg.x_unit, cfg.convert_to_unit, cfg.conversion_factor)
-    elif cfg.x_unit and cfg.x_unit_override and not by_key:
+    elif override and cfg.custom_y_axes and not by_key:
         # The user says that the units read are wrong and the files are in x_unit: an x column in another
         # unit takes it and keeps all the words of its header (see new_column_names). The curves chosen in
         # the lists of the screen have the names read without it: they take the new names of their columns.
