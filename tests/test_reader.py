@@ -256,6 +256,29 @@ def test_new_column_names_with_an_override_unit_keep_the_whole_header_in_the_nam
     assert new_column_names(columns, override_unit="min") == ["UV 1_280 ml (min)", "UV 1_280 ml (mAU)"]
 
 
+def test_new_column_names_with_full_names_keep_the_word_of_the_unit_in_the_name_of_the_x_column():
+    # The unit found stays in the unit, and its word stays in the name; the value column takes that name.
+    columns = [("UV 1_280", "ml"), ("", "mAU")]
+    assert new_column_names(columns, full_names=True) == ["UV 1_280 ml (ml)", "UV 1_280 ml (mAU)"]
+
+
+def test_new_column_names_with_full_names_leave_a_value_column_with_a_name_of_its_own_as_it_is():
+    columns = [("UV 1_280", "ml"), ("UV 1_280", "mAU")]
+    assert new_column_names(columns, full_names=True) == ["UV 1_280 ml (ml)", "UV 1_280 (mAU)"]
+
+
+def test_new_column_names_with_full_names_have_the_same_special_cases_as_without_them():
+    # A unit equal to the end of the name is "num"; a column with no name and no unit is "Untitled (NaN)".
+    assert new_column_names([("min", "min"), ("", "mAU")], full_names=True) == ["min min (num)", "min min (mAU)"]
+    assert new_column_names([("Sample", ""), ("", "")], full_names=True) == ["Sample (NaN)", "Sample"]
+    assert new_column_names([("", ""), ("", "")], full_names=True) == ["Untitled (NaN)", "Untitled (NaN).1"]
+
+
+def test_read_unicorn_file_with_full_names_names_the_columns_with_all_the_words_of_the_header(tmp_path):
+    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
+    assert list(read_unicorn_file(path, full_names=True).columns) == ["UV 1_280 ml (ml)", "UV 1_280 ml (mAU)"]
+
+
 @pytest.mark.parametrize("columns, unit", [
     ([("Volume", "ml"), ("", "mAU")], "ml"),   # "Volume (ml)"
     ([("min", "min"), ("", "mAU")], "min"),    # "min (num)"
