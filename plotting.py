@@ -704,12 +704,12 @@ def save_plot(cfg, legend_items, file_name, destination_dir):
     plt.close()
 
 
-def chroma_plotting(cfg, file_path, destination_dir, curves_table=None, columns_table=None):
+def chroma_plotting(cfg, file_path, destination_dir, table=None):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
-    curves_table and columns_table (see scan_folder): the custom y axes need the curves table, and the free x
-    axis the columns table. They read the columns with all the words of the header (full_names), and the columns
-    chosen are keys of the table. The standard mode does not use them.
+    table (see scan_folder): the table of the curves with the custom y axes, or the table of the columns with the
+    free x axis. Both read the columns with all the words of the header (full_names), and the columns chosen are
+    keys of the table. The standard mode does not use it.
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -722,7 +722,7 @@ def chroma_plotting(cfg, file_path, destination_dir, curves_table=None, columns_
         # the unit chosen in the config only in the labels. "Correct All X Units To" and the conversion are not
         # used: with no pairs, they would change columns that may be y.
         data = read_unicorn_file(file_path, all_x=True, full_names=True)
-        legend_items = draw_free_x_axes(cfg, data, warn, file_name, columns_table)
+        legend_items = draw_free_x_axes(cfg, data, warn, file_name, table)
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
 
@@ -732,7 +732,7 @@ def chroma_plotting(cfg, file_path, destination_dir, curves_table=None, columns_
     reading = {"default_unit": cfg.x_unit or NO_UNIT, "fractions_num": bool(cfg.plot_frac and not cfg.custom_y_axes)}
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     if cfg.custom_y_axes:
-        # The curves chosen are the keys of curves_table: the columns have all the words of the header in the name.
+        # The curves chosen are the keys of the table: the columns have all the words of the header in the name.
         reading["full_names"] = True
     elif cfg.x_unit and cfg.x_unit_override and not converting:
         # The user says that the units read are wrong and the files are in x_unit: an x column in another unit takes
@@ -753,7 +753,7 @@ def chroma_plotting(cfg, file_path, destination_dir, curves_table=None, columns_
     # Custom y axes: only the curves chosen for Y1, Y2 and Y3; the curve options below are not used.
     if cfg.custom_y_axes:
         labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
-        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name, curves_table)
+        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name, table)
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
 
@@ -869,10 +869,10 @@ def settings_problem(cfg):
     return None
 
 
-def check_and_process_files_to_plot(cfg, source_dir, destination_dir, curves_table=None, columns_table=None):
+def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None):
     """Plot every .txt and .asc file of source_dir, saving the plots in destination_dir.
 
-    curves_table and columns_table: the tables of source_dir (see scan_folder), given to chroma_plotting.
+    table: the table of source_dir for the mode of the plot (see scan_folder), given to chroma_plotting.
 
     1. It checks the settings first (settings_problem): with a problem, no file is plotted.
     2. It lists the files of the folder and calls chroma_plotting for each one: the file is read and plotted there.
@@ -898,8 +898,7 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, curves_tab
             # One bad file must not stop the others.
             try:
                 warnings += [(file_name, warning)
-                             for warning in chroma_plotting(cfg, file_path, destination_dir, curves_table,
-                                                            columns_table)]
+                             for warning in chroma_plotting(cfg, file_path, destination_dir, table)]
             except Exception as error:
                 failures.append((file_name, str(error)))
             finally:

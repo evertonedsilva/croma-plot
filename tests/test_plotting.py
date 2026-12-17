@@ -325,19 +325,20 @@ def write_254_and_cond_file(folder):
     return path
 
 
-def plot_file(cfg, path, destination, curves_table=None, columns_table=None):
-    """Run chroma_plotting with the tables that the window makes from the folder of the file (unless given)."""
-    # Only the custom y axes and the free x axis use the tables.
-    tables = reader.scan_folder(Path(path).parent) if cfg.custom_y_axes else (None,) * 6
-    return chroma_plotting(cfg, path, destination, tables[4] if curves_table is None else curves_table,
-                           tables[5] if columns_table is None else columns_table)
+def plot_file(cfg, path, destination, table=None):
+    """Run chroma_plotting with the table that the window makes from the folder of the file (unless given)."""
+    # Only the custom y axes (the curves) and the free x axis (the columns) use the table.
+    if table is None and cfg.custom_y_axes:
+        curves, columns = reader.scan_folder(Path(path).parent)[4:]
+        table = columns if cfg.free_x else curves
+    return chroma_plotting(cfg, path, destination, table)
 
 
-def plot_and_keep_figure(monkeypatch, cfg, path, destination, curves_table=None, columns_table=None):
+def plot_and_keep_figure(monkeypatch, cfg, path, destination, table=None):
     """Run chroma_plotting without closing the figure, so the test can look at it."""
     close = plt.close
     monkeypatch.setattr(plt, "close", lambda *args: None)
-    plot_file(cfg, path, destination, curves_table, columns_table)
+    plot_file(cfg, path, destination, table)
     figure = plt.gcf()
     monkeypatch.setattr(plt, "close", close)
     return figure
@@ -759,7 +760,7 @@ def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, m
     cfg = custom_config(free_x=True, x1_column="Time min (min)", y1_columns=("UV mAU (mAU)",),
                         x2_column="Time min (min)", y2_columns=("Cond mS/cm (mS/cm)", "Temp C (C)"), **unit_changes)
     path = free_x_file(tmp_path)
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, columns_table=columns_table_of(path))
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, columns_table_of(path))
     plt.close(figure)
 
     y1, y2 = figure.axes
@@ -778,7 +779,7 @@ def test_free_x_finds_a_column_with_no_unit_by_its_key_in_the_lists(tmp_path, mo
     path.write_text("\n".join(["Time\tUV\tLevel", "min\tmAU\t"] + ["\t".join(row) for row in rows]), encoding="latin-1")
     cfg = custom_config(free_x=True, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV mAU (mAU)",),
                         x2_column="Time min (min)", y2_columns=("Level (NaN)",))
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, columns_table=columns_table_of(path))
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, columns_table_of(path))
     plt.close(figure)
 
     y1, y2 = figure.axes
@@ -790,7 +791,7 @@ def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path
     cfg = custom_config(free_x=True, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
     with pytest.raises(ValueError, match="none of the chosen columns"):
-        chroma_plotting(cfg, path, tmp_path, columns_table=columns_table_of(path))
+        chroma_plotting(cfg, path, tmp_path, columns_table_of(path))
 
 
 def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():

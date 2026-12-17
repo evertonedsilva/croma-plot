@@ -1648,8 +1648,10 @@ def create_interface():
         parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 
         
+        # The plot needs the table of the mode: the columns with the free x axis, the curves with the others.
+        table = folder_lists['columns'] if free_x.get() else folder_lists['curves']
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
-                                                             folder_lists['curves'], folder_lists['columns'])
+                                                             table)
         # The notes about the x unit come first in the warnings of the report.
         warnings = [("X unit", note) for note in x_unit_notes] + warnings
         text = report_text(failures, warnings)
