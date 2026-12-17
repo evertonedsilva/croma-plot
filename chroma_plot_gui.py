@@ -1104,17 +1104,22 @@ def create_interface():
     # (scan_folder).
     folder_lists = {'curves': empty_table(), 'columns': empty_table()}
 
+    def list_items(table):
+        """(text, key) of each row of a table of the folder (see scan_folder), for a list: the plot looks for the key.
+
+        The same key can have more than one row (e.g. several files): once in the list. Two keys with the same text
+        (e.g. files with the x axis in ml and in min) show the key itself, so they can be told apart."""
+        table = table.drop_duplicates('key')
+        items = [(curve_label(name, unit), key) for key, name, unit in zip(table['key'], table['name'], table['unit'])]
+        shown = [text for text, _ in items]
+        return [(text if shown.count(text) == 1 else key, key) for text, key in items]
+
     def fill_axes_lists():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
-        # The same key1 can have more than one row (e.g. files with the x axis in ml and in min): once in the list.
-        columns = folder_lists['columns'].drop_duplicates('key1')
-        curves = folder_lists['curves'].drop_duplicates('key1')
-        column_items = [(curve_label(name, unit), key1)
-                        for key1, name, unit in zip(columns['key1'], columns['name'], columns['unit'])]
-        curve_items = [(curve_label(name, unit), key1)
-                       for key1, name, unit in zip(curves['key1'], curves['name'], curves['unit'])]
+        column_items = list_items(folder_lists['columns'])
+        curve_items = list_items(folder_lists['curves'])
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             fill_x_column_list(x_axis, column_items)
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)
@@ -1643,7 +1648,8 @@ def create_interface():
         parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 
         
-        failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir)
+        failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
+                                                             folder_lists['curves'], folder_lists['columns'])
         # The notes about the x unit come first in the warnings of the report.
         warnings = [("X unit", note) for note in x_unit_notes] + warnings
         text = report_text(failures, warnings)

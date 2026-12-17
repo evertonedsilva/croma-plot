@@ -531,21 +531,30 @@ def find_free_x_pairs(cfg, columns, warn):
     return pairs
 
 
-def free_x_axis_label(x_columns):
+def free_x_axis_label(names_and_units):
     """Label of the free x axis: the names of the x columns, then their units, each one once.
 
-    ["Time (min)", "Volume (ml)"] -> "Time / Volume (min/ml)". A column with no unit (NO_UNIT) has none to show.
+    [("Time", "min"), ("Volume", "ml")] -> "Time / Volume (min/ml)". A column with no unit (NO_UNIT) has none to show.
     """
-    names_and_units = [split_column_name(column) for column in x_columns]
     names = ' / '.join(dict.fromkeys(name for name, _ in names_and_units))
     units = '/'.join(dict.fromkeys(unit for _, unit in names_and_units if unit != NO_UNIT))
     return names + (f" ({units})" if units else "")
 
 
-def draw_free_x_axes(cfg, data_raw, warn, file_name):
+def free_name_and_unit(cfg, columns_table, column):
+    """(name, unit) of a column of the free x axis, from its row in columns_table (the key is column).
+
+    A column with no unit (NO_UNIT) takes the unit chosen in the config for the x axis, if there is one.
+    """
+    name, unit = curve_name_and_unit(columns_table, None, column)
+    return name, (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
+
+
+def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table):
     """Make the figure of the free x axis: the y columns of each pair against its x column (see
     find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
 
+    The columns chosen are keys of columns_table (see scan_folder), and data_raw was read with full_names.
     Returns the lines, for the legend. Raises ValueError when none of the chosen columns is in the file.
     """
     axes_curves = []
@@ -554,19 +563,34 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name):
         if pair is not None:
             x_column, y_columns = pair
             for y_column in y_columns:
-                name, unit = split_column_name(y_column)
+                name, unit = free_name_and_unit(cfg, columns_table, y_column)
                 found.append((name, x_column, y_column, unit))
         axes_curves.append(found)
     if not any(axes_curves):
         raise ValueError(f"none of the chosen columns in {file_name}")
     x_columns = [volume for found in axes_curves for _, volume, _, _ in found]
-    return draw_y_axes(cfg, data_raw, axes_curves, free_x_axis_label(x_columns))
+    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, column) for column in x_columns])
+    return draw_y_axes(cfg, data_raw, axes_curves, x_label)
 
 
-def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
+def curve_name_and_unit(curves_table, volume, column, full_name=False):
+    """(name, unit) of a curve, to name it in the plot: from its row in curves_table (the key is column), the
+    full name instead of the name if full_name; without the table (or the row), from the column itself."""
+    if curves_table is not None:
+        rows = curves_table[curves_table["key"] == column]
+        if not rows.empty:
+            row = rows.iloc[0]
+            return (row["full_name"] if full_name else row["name"]), row["unit"]
+    return find_curves([volume, column])[0]
+
+
+def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table=None):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
     A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a warning.
+    curves_table (see scan_folder): the chosen curves are then its keys, and data_raw was read with full_names.
+    The name and the unit of each curve come from the table. With "Correct All X Units To" (x_unit_override),
+    a curve whose x axis has another unit than x_unit is named by its full name, and its x axis is taken as in x_unit.
     The axes are drawn by draw_y_axes. Returns the lines, for the legend. Raises ValueError when none
     of the chosen curves is in the file.
     """
@@ -581,10 +605,12 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name):
                 warn(f"{column} missing")
                 continue
             volume = columns[columns.index(column) - 1]
-            if not volume.endswith(f'({elution_unit})'):
+            corrected = (curves_table is not None and cfg.x_unit_override
+                         and find_elution_unit([volume]) != cfg.x_unit)
+            if not corrected and not volume.endswith(f'({elution_unit})'):
                 warn(f"{column} is in {find_elution_unit([volume])}, not {elution_unit}")
                 continue
-            name, unit = find_curves([volume, column])[0]
+            name, unit = curve_name_and_unit(curves_table, volume, column, corrected)
             found.append((name, volume, column, unit))
         axes_curves.append(found)
     if not any(axes_curves):
@@ -694,9 +720,12 @@ def rename_chosen_curves(cfg, new_names):
                    x3_column=new_names.get(cfg.x3_column, cfg.x3_column))
 
 
-def chroma_plotting(cfg, file_path, destination_dir):
+def chroma_plotting(cfg, file_path, destination_dir, curves_table=None, columns_table=None):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
+    curves_table and columns_table (see scan_folder): with the curves table, the custom y axes read the columns
+    with all the words of the header (full_names), the curves chosen are its keys, and "Correct All X Units To"
+    does not read the file again to rename them. The free x axis needs the columns table, in the same way.
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -704,15 +733,12 @@ def chroma_plotting(cfg, file_path, destination_dir):
     warn = partial(add_warning, file_warnings, file_name)
 
     if cfg.custom_y_axes and cfg.free_x:
-        # Free x axis: every column named as an x axis column (all_x), with the unit chosen in the config for
-        # the ones with no unit. "Correct All X Units To" and the conversion are not used: with no pairs, they
-        # would change columns that may be y.
-        data = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT, all_x=True)
-        # The lists of the screen name a column with no unit with NO_UNIT (see scan_folder): the chosen
-        # columns take the names read here.
-        list_names = read_unicorn_file(file_path, nrows=0, all_x=True).columns
-        cfg = rename_chosen_curves(cfg, dict(zip(list_names, data.columns)))
-        legend_items = draw_free_x_axes(cfg, data, warn, file_name)
+        # Free x axis: every column named as an x axis column (all_x) with all the words of the header, with no
+        # unit chosen in the config: the columns chosen are the keys of the table, and a column with no unit takes
+        # the unit chosen in the config only in the labels. "Correct All X Units To" and the conversion are not
+        # used: with no pairs, they would change columns that may be y.
+        data = read_unicorn_file(file_path, all_x=True, full_names=True)
+        legend_items = draw_free_x_axes(cfg, data, warn, file_name, columns_table)
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
 
@@ -720,12 +746,15 @@ def chroma_plotting(cfg, file_path, destination_dir):
     # A fraction curve ends in "num" only in the standard mode with "Plot Fractions"; in the custom mode it
     # has the unit of the file, like the other curves.
     reading = {"default_unit": cfg.x_unit or NO_UNIT, "fractions_num": bool(cfg.plot_frac and not cfg.custom_y_axes)}
+    by_key = curves_table is not None and cfg.custom_y_axes
+    if by_key:
+        reading["full_names"] = True
     df_data_raw = read_unicorn_file(file_path, **reading)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     if converting:
         # The files are in x_unit and the user wants convert_to_unit.
         df_data_raw = convert_x_unit(df_data_raw, cfg.x_unit, cfg.convert_to_unit, cfg.conversion_factor)
-    elif cfg.x_unit and cfg.x_unit_override:
+    elif cfg.x_unit and cfg.x_unit_override and not by_key:
         # The user says that the units read are wrong and the files are in x_unit: an x column in another
         # unit takes it and keeps all the words of its header (see new_column_names). The curves chosen in
         # the lists of the screen have the names read without it: they take the new names of their columns.
@@ -743,7 +772,8 @@ def chroma_plotting(cfg, file_path, destination_dir):
     # Custom y axes: only the curves chosen for Y1, Y2 and Y3; the curve options below are not used.
     if cfg.custom_y_axes:
         labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
-        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name)
+        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name,
+                                          curves_table if by_key else None)
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
 
@@ -859,8 +889,10 @@ def settings_problem(cfg):
     return None
 
 
-def check_and_process_files_to_plot(cfg, source_dir, destination_dir):
+def check_and_process_files_to_plot(cfg, source_dir, destination_dir, curves_table=None, columns_table=None):
     """Plot every .txt and .asc file of source_dir, saving the plots in destination_dir.
+
+    curves_table and columns_table: the tables of source_dir (see scan_folder), given to chroma_plotting.
 
     1. It checks the settings first (settings_problem): with a problem, no file is plotted.
     2. It lists the files of the folder and calls chroma_plotting for each one: the file is read and plotted there.
@@ -885,7 +917,9 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir):
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:
-                warnings += [(file_name, warning) for warning in chroma_plotting(cfg, file_path, destination_dir)]
+                warnings += [(file_name, warning)
+                             for warning in chroma_plotting(cfg, file_path, destination_dir, curves_table,
+                                                            columns_table)]
             except Exception as error:
                 failures.append((file_name, str(error)))
             finally:

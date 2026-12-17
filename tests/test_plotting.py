@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 import plotting
+import reader
 from plotting import (LABEL_TRANSLATIONS, ABS_COLORS, Axis, chroma_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
@@ -323,11 +324,11 @@ def write_254_and_cond_file(folder):
     return path
 
 
-def plot_and_keep_figure(monkeypatch, cfg, path, destination):
+def plot_and_keep_figure(monkeypatch, cfg, path, destination, curves_table=None, columns_table=None):
     """Run chroma_plotting without closing the figure, so the test can look at it."""
     close = plt.close
     monkeypatch.setattr(plt, "close", lambda *args: None)
-    chroma_plotting(cfg, path, destination)
+    chroma_plotting(cfg, path, destination, curves_table, columns_table)
     figure = plt.gcf()
     monkeypatch.setattr(plt, "close", close)
     return figure
@@ -720,13 +721,13 @@ def test_find_free_x_pairs_leave_out_only_the_y_column_that_is_not_in_the_file()
     assert warnings == ["Temp (C) missing", "Conc (%) missing"]
 
 
-@pytest.mark.parametrize("x_columns, label", [
-    (["Time (min)", "Volume (ml)"], "Time / Volume (min/ml)"),
-    (["Time (min)", "Time (min)"], "Time (min)"),   # each name and unit once
-    (["Col A (NaN)"], "Col A"),   # no unit to show
+@pytest.mark.parametrize("names_and_units, label", [
+    ([("Time", "min"), ("Volume", "ml")], "Time / Volume (min/ml)"),
+    ([("Time", "min"), ("Time", "min")], "Time (min)"),   # each name and unit once
+    ([("Col A", "NaN")], "Col A"),   # no unit to show
 ])
-def test_free_x_axis_label_joins_the_names_and_the_units_of_the_x_columns(x_columns, label):
-    assert plotting.free_x_axis_label(x_columns) == label
+def test_free_x_axis_label_joins_the_names_and_the_units_of_the_x_columns(names_and_units, label):
+    assert plotting.free_x_axis_label(names_and_units) == label
 
 
 def free_x_file(folder):
@@ -745,9 +746,11 @@ def free_x_file(folder):
     {"x_unit": "ml", "x_unit_override": True},
 ])
 def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, monkeypatch, unit_changes):
-    cfg = custom_config(free_x=True, x1_column="Time (min)", y1_columns=("UV (mAU)",),
-                        x2_column="Time (min)", y2_columns=("Cond (mS/cm)", "Temp (C)"), **unit_changes)
-    figure = plot_and_keep_figure(monkeypatch, cfg, free_x_file(tmp_path), tmp_path)
+    # The columns chosen are the keys of the table of the columns: all the words of the header and the unit.
+    cfg = custom_config(free_x=True, x1_column="Time min (min)", y1_columns=("UV mAU (mAU)",),
+                        x2_column="Time min (min)", y2_columns=("Cond mS/cm (mS/cm)", "Temp C (C)"), **unit_changes)
+    path = free_x_file(tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, columns_table=columns_table_of(path))
     plt.close(figure)
 
     y1, y2 = figure.axes
@@ -759,14 +762,14 @@ def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, m
     assert list(uv.get_ydata()) == [i * 10 for i in range(10)]
 
 
-def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, monkeypatch):
-    # The lists name a column with no unit with NO_UNIT ("Level (NaN)"); the plot gives it the unit of the x axis.
+def test_free_x_finds_a_column_with_no_unit_by_its_key_in_the_lists(tmp_path, monkeypatch):
+    # The table names a column with no unit with NO_UNIT ("Level (NaN)"); the plot shows the unit of the x axis.
     rows = [[f"{i},0", f"{i * 10},0", f"{i * 3},0"] for i in range(10)]
     path = tmp_path / "no_unit.asc"
     path.write_text("\n".join(["Time\tUV\tLevel", "min\tmAU\t"] + ["\t".join(row) for row in rows]), encoding="latin-1")
-    cfg = custom_config(free_x=True, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV (mAU)",),
-                        x2_column="Time (min)", y2_columns=("Level (NaN)",))
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    cfg = custom_config(free_x=True, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV mAU (mAU)",),
+                        x2_column="Time min (min)", y2_columns=("Level (NaN)",))
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, columns_table=columns_table_of(path))
     plt.close(figure)
 
     y1, y2 = figure.axes
@@ -776,8 +779,9 @@ def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, m
 
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
     cfg = custom_config(free_x=True, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
+    path = free_x_file(tmp_path)
     with pytest.raises(ValueError, match="none of the chosen columns"):
-        chroma_plotting(cfg, free_x_file(tmp_path), tmp_path)
+        chroma_plotting(cfg, path, tmp_path, columns_table=columns_table_of(path))
 
 
 def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
@@ -882,6 +886,63 @@ def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_wit
     plt.close(figure)
 
     assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
+
+
+def curves_table_of(path):
+    """The table of the curves that the window makes from the folder of the file."""
+    return reader.scan_folder(path.parent)[4]
+
+
+def columns_table_of(path):
+    """The table of the columns that the window makes from the folder of the file."""
+    return reader.scan_folder(path.parent)[5]
+
+
+def test_custom_y_axes_with_the_table_find_the_curve_by_its_key_and_name_it_by_the_table(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    table = curves_table_of(path)
+    assert list(table["key"]) == ["Run:10_UV1_280nm ml (mAU)"]
+    cfg = custom_config(y1_columns=tuple(table["key"]))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Run:10_UV1_280nm"]
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm (mAU)"
+
+
+def test_custom_y_axes_with_the_table_use_the_unit_typed_by_the_user(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    table = curves_table_of(path)
+    cfg = custom_config(y1_columns=tuple(table["key"]), y1_unit="AU")
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm (AU)"
+
+
+@pytest.mark.parametrize("x_unit, expected", [
+    ("min", "Run:10_UV1_280nm ml"),   # another unit: the word of the unit found stays in the name
+    ("ml", "Run:10_UV1_280nm"),       # the same unit: the name is not changed
+])
+def test_x_unit_override_with_the_table_names_the_curve_by_its_full_name_only_with_another_unit(
+        tmp_path, monkeypatch, x_unit, expected):
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    table = curves_table_of(path)
+    cfg = custom_config(x_unit=x_unit, x_unit_override=True, y1_columns=tuple(table["key"]))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
+
+
+def test_custom_y_axes_with_the_table_warn_about_a_chosen_curve_missing(tmp_path):
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    table = curves_table_of(path)
+    cfg = custom_config(y1_columns=(table["key"][0], "pH (pH)"))
+    assert chroma_plotting(cfg, path, tmp_path, table) == ["pH (pH) missing"]
 
 
 def test_conversion_of_the_x_unit_divides_the_x_axis_by_the_factor(tmp_path, monkeypatch):

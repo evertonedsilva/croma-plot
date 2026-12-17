@@ -569,22 +569,12 @@ def find_curves(columns):
     return curves
 
 
-# Columns of the tables of the curves and of the columns of a folder (see scan_folder): the real name of the
-# column that the plot looks for (key1), the name and unit that the files have, the full name (all the words of
-# the header, the one of the unit too) and the key (full name + unit, as read with full_names), then the unit
-# that the user types ("" until then).
-ROW_COLUMNS = ["key1", "name", "unit", "full_name", "key"]
+# Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name and unit that
+# the files have, the full name (all the words of the header, the one of the unit too) and the key (full name +
+# unit, as read with full_names: the name of the column that the plot looks for), then the unit that the user
+# types ("" until then).
+ROW_COLUMNS = ["name", "unit", "full_name", "key"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
-
-
-def curve_column(name, unit):
-    """Real name of the column of a curve (the one the plot looks for), e.g. "Cond", "mS/cm" -> "Cond (mS/cm)".
-
-    A curve with no unit (NO_UNIT) is the column with only its name, with no "(-)": that one is only on the screen.
-    """
-    if unit != NO_UNIT:
-        return f"{name} ({unit})"
-    return UNTITLED_COLUMN if name == UNTITLED_NAME else name
 
 
 def empty_table():
@@ -615,11 +605,10 @@ def scan_folder(folder):
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
     of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
     with a row for each curve of every file (its value columns, the 2nd, 4th...), each one once, in alphabetical
-    order: key1 is the real name of its column (curve_column), name and unit are the ones of the files, and
-    full_name and key come from the reading with all the words of the header (full_names).
+    order: name and unit are the ones of the files, and full_name and key come from the reading with all the
+    words of the header (full_names).
     columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
-    and y columns), each one once, in alphabetical order of key1, its name in the file; a column with no unit
-    has NO_UNIT.
+    and y columns), each one once, in alphabetical order, as the curves; a column with no unit has NO_UNIT.
     A missing folder gives ([], [], 0, [], an empty table, an empty table).
     """
     if not os.path.isdir(folder):
@@ -650,17 +639,15 @@ def scan_folder(folder):
                 # The curves are the value columns (2nd, 4th...): one row of the table for each.
                 for column, full_column in zip(columns[1::2], full_columns[1::2]):
                     curve_name, curve_unit = split_column_name(column)
-                    curve_rows.append((curve_column(curve_name, curve_unit), curve_name, curve_unit,
-                                       split_column_name(full_column)[0], full_column))
+                    curve_rows.append((curve_name, curve_unit, split_column_name(full_column)[0], full_column))
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
                 all_x_columns = read_unicorn_file(file_path, nrows=0, all_x=True).columns
                 all_x_full_columns = read_unicorn_file(file_path, nrows=0, all_x=True, full_names=True).columns
                 for column, full_column in zip(all_x_columns, all_x_full_columns):
                     column_name, column_unit = split_column_name(column)
-                    column_rows.append((column, column_name, column_unit, split_column_name(full_column)[0],
-                                        full_column))
+                    column_rows.append((column_name, column_unit, split_column_name(full_column)[0], full_column))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units),
-            make_table(curve_rows, ["name", "unit"]), make_table(column_rows, ["key1"]))
+            make_table(curve_rows, ["name", "unit"]), make_table(column_rows, ["name", "unit"]))
