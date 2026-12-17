@@ -714,7 +714,7 @@ def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
     rows = [("b (x)", "b", "x"), ("A (y)", "A", "y"), ("b (x)", "b", "x")]
     table = reader.make_table(rows, ["key1"])
     assert list(table.columns) == reader.TABLE_COLUMNS
-    assert table.values.tolist() == [["A (y)", "A", "y"], ["b (x)", "b", "x"]]
+    assert table.values.tolist() == [["A (y)", "A", "y", ""], ["b (x)", "b", "x", ""]]
 
 
 def test_make_table_sorts_by_the_columns_it_is_told_to():
@@ -764,8 +764,8 @@ def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(t
     (tmp_path / "c.txt").write_text("not a chromatography file")
     curves = scan_folder(tmp_path)[4]
     assert list(curves.columns) == reader.TABLE_COLUMNS
-    assert curves.values.tolist() == [["Run:10_UV1_280nm (mAU)", "Run:10_UV1_280nm", "mAU"],
-                                      ["Run:10_UV2_254nm (mAU)", "Run:10_UV2_254nm", "mAU"]]
+    assert curves.values.tolist() == [["Run:10_UV1_280nm (mAU)", "Run:10_UV1_280nm", "mAU", ""],
+                                      ["Run:10_UV2_254nm (mAU)", "Run:10_UV2_254nm", "mAU", ""]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_order(tmp_path):
@@ -777,9 +777,10 @@ def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_ord
     (tmp_path / "c.txt").write_text("not a chromatography file")
     columns = scan_folder(tmp_path)[5]
     assert list(columns.columns) == reader.TABLE_COLUMNS
-    assert columns.values.tolist() == [["Cond (mS/cm)", "Cond", "mS/cm"], ["Sample Text (NaN)", "Sample Text", "NaN"],
-                                       ["Temp (C)", "Temp", "C"], ["Time (min)", "Time", "min"],
-                                       ["UV (mAU)", "UV", "mAU"]]
+    assert columns.values.tolist() == [["Cond (mS/cm)", "Cond", "mS/cm", ""],
+                                       ["Sample Text (NaN)", "Sample Text", "NaN", ""],
+                                       ["Temp (C)", "Temp", "C", ""], ["Time (min)", "Time", "min", ""],
+                                       ["UV (mAU)", "UV", "mAU", ""]]
 
 
 def write_x_unit_file(path, x_unit):
@@ -895,7 +896,7 @@ def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
 
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert scan_folder(tmp_path)[4].values.tolist() == [["Fraction (Fraction)", "Fraction", "Fraction"]]
+    assert scan_folder(tmp_path)[4].values.tolist() == [["Fraction (Fraction)", "Fraction", "Fraction", ""]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):

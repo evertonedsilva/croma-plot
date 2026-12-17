@@ -510,8 +510,10 @@ def find_curves(columns):
 
 
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the real name of the
-# column that the plot looks for (key1), and the name and unit that the files have.
-TABLE_COLUMNS = ["key1", "name", "unit"]
+# column that the plot looks for (key1), and the name and unit that the files have, then the unit that the
+# user types ("" until then).
+ROW_COLUMNS = ["key1", "name", "unit"]
+TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
 
 
 def curve_column(name, unit):
@@ -531,8 +533,8 @@ def empty_table():
 
 def make_table(rows, sort_by):
     """A table (TABLE_COLUMNS) with the rows (key1, name, unit), each one once, in alphabetical order of the
-    columns of sort_by, e.g. ["name", "unit"] (the case does not count)."""
-    table = pd.DataFrame(rows, columns=TABLE_COLUMNS).drop_duplicates()
+    columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit of every row is ""."""
+    table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates().assign(user_unit="")
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
 

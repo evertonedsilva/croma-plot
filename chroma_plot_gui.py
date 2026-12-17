@@ -1108,10 +1108,11 @@ def create_interface():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
+        columns, curves = folder_lists['columns'], folder_lists['curves']
         column_items = [(curve_label(name, unit), key1)
-                        for key1, name, unit in folder_lists['columns'].itertuples(index=False)]
+                        for key1, name, unit in zip(columns['key1'], columns['name'], columns['unit'])]
         curve_items = [(curve_label(name, unit), key1)
-                       for key1, name, unit in folder_lists['curves'].itertuples(index=False)]
+                       for key1, name, unit in zip(curves['key1'], curves['name'], curves['unit'])]
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             fill_x_column_list(x_axis, column_items)
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)
