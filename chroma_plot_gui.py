@@ -756,8 +756,7 @@ def create_interface():
     Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(45, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
-    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED,
-                                   width=CHOICE_BUTTON_WIDTH)
+    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
