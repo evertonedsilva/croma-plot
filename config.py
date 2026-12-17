@@ -15,10 +15,10 @@ class PlotConfig:
     # Unit of the x axis: the unit of the plot and the unit of the files with no unit. "" = no unit,
     # the same as "NaN": the curves in a unit are skipped
     x_unit: str = ""
-    x_unit_override: int = 0  # 1 = x_unit replaces the unit that the files have (they are in x_unit)
+    x_unit_override: bool = False  # True = x_unit replaces the unit that the files have (they are in x_unit)
     # Conversion: the files are in x_unit and are plotted in convert_to_unit, dividing the x axis by
     # the factor (a flow, e.g. 0.5 ml/min). A file already in convert_to_unit is not converted.
-    convert_x_unit: int = 0
+    convert_x_unit: bool = False
     convert_to_unit: str = "min"
     conversion_factor: float = 0.5
 
@@ -30,13 +30,13 @@ class PlotConfig:
     plot_frac: bool = True
     second_y_axis_distance: float = 50
 
-    # Custom y axes: 1 = plot only the curves chosen for each y axis below; 0 = the plot of the options above.
-    custom_y_axes: int = 0
-    # Free x axis of the custom mode: 1 = any column can be x or y, and each y axis below is plotted against
-    # the column chosen for the x axis of the same number (Y1 against X1...); 0 = the custom plot of today.
+    # Custom y axes: True = plot only the curves chosen for each y axis below; False = the plot of the options above.
+    custom_y_axes: bool = False
+    # Free x axis of the custom mode: True = any column can be x or y, and each y axis below is plotted against
+    # the column chosen for the x axis of the same number (Y1 against X1...); False = the custom plot of today.
     # The column of each x axis is a name as read_unicorn_file gives it with all_x, e.g. "Time (min)";
     # "" = no column. Used only with custom_y_axes.
-    free_x: int = 0
+    free_x: bool = False
     x1_column: str = ""
     x2_column: str = ""
     x3_column: str = ""

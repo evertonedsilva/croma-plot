@@ -692,7 +692,7 @@ FREE_X_COLUMNS = ["Time (min)", "UV (mAU)", "Cond (mS/cm)", "pH (pH)"]
 
 
 def test_find_free_x_pairs_gives_the_x_column_and_the_y_columns_of_each_pair():
-    cfg = PlotConfig(free_x=1, x1_column="Time (min)", y1_columns=("UV (mAU)", "Cond (mS/cm)"),
+    cfg = PlotConfig(free_x=True, x1_column="Time (min)", y1_columns=("UV (mAU)", "Cond (mS/cm)"),
                      x3_column="Time (min)", y3_columns=("pH (pH)",))
     warnings = []
     assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [
@@ -702,7 +702,7 @@ def test_find_free_x_pairs_gives_the_x_column_and_the_y_columns_of_each_pair():
 
 
 def test_find_free_x_pairs_leave_out_the_pair_whose_x_column_is_not_in_the_file():
-    cfg = PlotConfig(free_x=1, x1_column="Volume (ml)", y1_columns=("UV (mAU)",),
+    cfg = PlotConfig(free_x=True, x1_column="Volume (ml)", y1_columns=("UV (mAU)",),
                      x2_column="Time (min)", y2_columns=("Cond (mS/cm)",))
     warnings = []
     assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [
@@ -711,7 +711,7 @@ def test_find_free_x_pairs_leave_out_the_pair_whose_x_column_is_not_in_the_file(
 
 
 def test_find_free_x_pairs_leave_out_only_the_y_column_that_is_not_in_the_file():
-    cfg = PlotConfig(free_x=1, x1_column="Time (min)", y1_columns=("Temp (C)", "UV (mAU)"),
+    cfg = PlotConfig(free_x=True, x1_column="Time (min)", y1_columns=("Temp (C)", "UV (mAU)"),
                      x2_column="Time (min)", y2_columns=("Conc (%)",))
     warnings = []
     # Y2 has none of its columns: the pair is left out.
@@ -741,11 +741,11 @@ def free_x_file(folder):
 @pytest.mark.parametrize("unit_changes", [
     {},
     # The changes of the unit of the x axis are not used: every column keeps its name and its values.
-    {"x_unit": "min", "convert_x_unit": 1, "conversion_factor": 0.5},
-    {"x_unit": "ml", "x_unit_override": 1},
+    {"x_unit": "min", "convert_x_unit": True, "conversion_factor": 0.5},
+    {"x_unit": "ml", "x_unit_override": True},
 ])
 def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, monkeypatch, unit_changes):
-    cfg = custom_config(free_x=1, x1_column="Time (min)", y1_columns=("UV (mAU)",),
+    cfg = custom_config(free_x=True, x1_column="Time (min)", y1_columns=("UV (mAU)",),
                         x2_column="Time (min)", y2_columns=("Cond (mS/cm)", "Temp (C)"), **unit_changes)
     figure = plot_and_keep_figure(monkeypatch, cfg, free_x_file(tmp_path), tmp_path)
     plt.close(figure)
@@ -764,7 +764,7 @@ def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, m
     rows = [[f"{i},0", f"{i * 10},0", f"{i * 3},0"] for i in range(10)]
     path = tmp_path / "no_unit.asc"
     path.write_text("\n".join(["Time\tUV\tLevel", "min\tmAU\t"] + ["\t".join(row) for row in rows]), encoding="latin-1")
-    cfg = custom_config(free_x=1, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV (mAU)",),
+    cfg = custom_config(free_x=True, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV (mAU)",),
                         x2_column="Time (min)", y2_columns=("Level (NaN)",))
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -775,13 +775,13 @@ def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, m
 
 
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
-    cfg = custom_config(free_x=1, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
+    cfg = custom_config(free_x=True, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
     with pytest.raises(ValueError, match="none of the chosen columns"):
         chroma_plotting(cfg, free_x_file(tmp_path), tmp_path)
 
 
 def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
-    cfg = PlotConfig(free_x=1, y2_columns=("UV (mAU)",))
+    cfg = PlotConfig(free_x=True, y2_columns=("UV (mAU)",))
     warnings = []
     assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, warnings.append) == [None, None, None]
     assert warnings == ["no column for X2"]
@@ -861,7 +861,7 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     with pytest.raises(ValueError, match="nothing to plot: 280 nm is in ml, not min"):
         chroma_plotting(plain, path, tmp_path)
 
-    override = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min", x_unit_override=1)
+    override = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min", x_unit_override=True)
     figure = plot_and_keep_figure(monkeypatch, override, path, tmp_path)
     plt.close(figure)
     assert figure.axes[0].get_xlabel() == "Elution (min)"
@@ -876,7 +876,7 @@ def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_wit
                                                                                          x_unit, expected):
     # The lists of the screen have the names read without "Correct All X Units To", as "Run:10_UV1_280nm (mAU)".
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = custom_config(x_unit=x_unit, x_unit_override=1, y1_columns=("Run:10_UV1_280nm (mAU)",))
+    cfg = custom_config(x_unit=x_unit, x_unit_override=True, y1_columns=("Run:10_UV1_280nm (mAU)",))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -888,7 +888,7 @@ def test_conversion_of_the_x_unit_divides_the_x_axis_by_the_factor(tmp_path, mon
     # The files are in "ml" (x_unit); they are plotted in "min" with a flow of 0.5 ml/min: 9 ml are 18 min.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="ml",
-                     convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
+                     convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -901,7 +901,7 @@ def test_conversion_of_the_x_unit_divides_the_x_axis_by_the_factor(tmp_path, mon
 def test_conversion_of_the_x_unit_keeps_a_file_that_is_already_in_the_unit_to_convert_to(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "in_min.asc", [("UV1_280nm", "min", "mAU")])
     cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="ml",
-                     convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
+                     convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -912,34 +912,34 @@ def test_conversion_of_the_x_unit_keeps_a_file_that_is_already_in_the_unit_to_co
 def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
     path = write_asc(tmp_path, "in_cv.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "CV", "mAU")])
     cfg = PlotConfig(plot_pdf=False, wavelengths=('280', '254'), plot_frac=False, plot_cond=False, plot_grad=False,
-                     x_unit="ml", convert_x_unit=1, convert_to_unit="min", conversion_factor=0.5)
+                     x_unit="ml", convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
 
     assert chroma_plotting(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
 
 
 @pytest.mark.parametrize("factor", [0, -0.5])
 def test_settings_problem_is_the_conversion_factor_that_is_not_greater_than_zero(factor):
-    assert "greater than zero" in settings_problem(PlotConfig(x_unit="ml", convert_x_unit=1, conversion_factor=factor))
+    assert "greater than zero" in settings_problem(PlotConfig(x_unit="ml", convert_x_unit=True, conversion_factor=factor))
 
 
 @pytest.mark.parametrize("x_unit, convert_to_unit", [("NaN", "min"), ("ml", "NaN")])
 def test_settings_problem_is_converting_from_or_to_no_unit(x_unit, convert_to_unit):
     # "NaN" means no unit: there is nothing to convert from or to.
-    cfg = PlotConfig(x_unit=x_unit, convert_x_unit=1, convert_to_unit=convert_to_unit, conversion_factor=0.5)
+    cfg = PlotConfig(x_unit=x_unit, convert_x_unit=True, convert_to_unit=convert_to_unit, conversion_factor=0.5)
     assert "NaN" in settings_problem(cfg)
 
 
 def test_settings_problem_is_none_with_a_good_factor_or_without_conversion():
-    assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=1, conversion_factor=0.5)) is None
+    assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=True, conversion_factor=0.5)) is None
     # With the conversion off the factor does not matter.
-    assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=0, conversion_factor=-1)) is None
+    assert settings_problem(PlotConfig(x_unit="ml", convert_x_unit=False, conversion_factor=-1)) is None
 
 
 def test_check_and_process_files_to_plot_plots_nothing_when_the_conversion_factor_is_not_valid(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
     write_asc(source, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(plot_pdf=False, x_unit="ml", convert_x_unit=1, conversion_factor=-1)
+    cfg = PlotConfig(plot_pdf=False, x_unit="ml", convert_x_unit=True, conversion_factor=-1)
 
     failures, warnings = check_and_process_files_to_plot(cfg, source, tmp_path)
 
@@ -1208,8 +1208,8 @@ def custom_file(folder):
 @pytest.mark.parametrize("changes, expected", [
     ({"plot_frac": True}, True),
     ({"plot_frac": False}, False),
-    ({"plot_frac": True, "custom_y_axes": 1}, False),
-    ({"plot_frac": False, "custom_y_axes": 1}, False),
+    ({"plot_frac": True, "custom_y_axes": True}, False),
+    ({"plot_frac": False, "custom_y_axes": True}, False),
 ])
 def test_fraction_unit_is_num_only_in_the_standard_mode_with_plot_fractions(tmp_path, monkeypatch, changes, expected):
     calls = []
@@ -1226,7 +1226,7 @@ def test_fraction_unit_is_num_only_in_the_standard_mode_with_plot_fractions(tmp_
 
 def custom_config(**changes):
     """Custom y axes on, in ml, PNG only; changes replace some fields."""
-    return PlotConfig(**{"x_unit": "ml", "plot_pdf": False, "custom_y_axes": 1, **changes})
+    return PlotConfig(**{"x_unit": "ml", "plot_pdf": False, "custom_y_axes": True, **changes})
 
 
 def test_custom_y_axes_plot_only_the_chosen_curves_each_one_on_its_axis(tmp_path, monkeypatch):

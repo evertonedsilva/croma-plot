@@ -132,7 +132,7 @@ def y_axis(**changes):
 
 def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off():
     parameters, problem = chroma_plot_gui.custom_axes_settings(False, [])
-    assert parameters == {"custom_y_axes": 0}
+    assert parameters == {"custom_y_axes": False}
     assert problem is None
 
 
@@ -146,7 +146,7 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
     parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes)
     assert problem is None
     assert parameters == {
-        "custom_y_axes": 1,
+        "custom_y_axes": True,
         "y1_columns": ("Cond (mS/cm)", "pH (pH)"), "y1_unit": "", "y1_type": "num",
         "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
         "y2_columns": ("Fraction (Fraction)",), "y2_unit": "", "y2_type": "cat",
@@ -154,7 +154,7 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
         "y3_columns": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
         # Without "FREE X & Y CHOSEN", the free x axes are off and empty.
-        "free_x": 0, "x1_column": "", "x2_column": "", "x3_column": "",
+        "free_x": False, "x1_column": "", "x2_column": "", "x3_column": "",
     }
     # The PlotConfig takes all of them.
     assert chroma_plot_gui.PlotConfig(**parameters).y2_type == "cat"
@@ -166,7 +166,7 @@ def test_custom_axes_settings_with_free_x_send_the_column_of_each_x_axis():
                                                                x_columns=["Time (min)", "", "Volume (ml)"])
     assert problem is None
     assert (parameters["free_x"], parameters["x1_column"], parameters["x2_column"], parameters["x3_column"]) == (
-        1, "Time (min)", "", "Volume (ml)")
+        True, "Time (min)", "", "Volume (ml)")
     assert parameters["y3_columns"] == ("Cond (mS/cm)", "pH (pH)")
     assert chroma_plot_gui.PlotConfig(**parameters).x3_column == "Volume (ml)"
 
@@ -174,7 +174,7 @@ def test_custom_axes_settings_with_free_x_send_the_column_of_each_x_axis():
 def test_custom_axes_settings_without_free_x_do_not_send_the_columns_of_the_x_axes():
     parameters, _ = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
                                                          free_x=False, x_columns=["Time (min)", "", ""])
-    assert (parameters["free_x"], parameters["x1_column"]) == (0, "")
+    assert (parameters["free_x"], parameters["x1_column"]) == (False, "")
 
 
 def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
@@ -260,7 +260,7 @@ def settings(**changes):
 
 def test_x_unit_settings_uses_the_detected_x_unit_when_the_correct_all_button_is_off():
     parameters, problem, notes = settings(detected_unit="min")
-    assert parameters == {"x_unit": "min", "x_unit_override": 0, "convert_x_unit": 0}
+    assert parameters == {"x_unit": "min", "x_unit_override": False, "convert_x_unit": False}
     assert problem is None and notes == []
 
 
@@ -271,7 +271,7 @@ def test_x_unit_settings_without_a_unit_leaves_the_unit_empty():
 
 def test_x_unit_settings_with_the_correct_all_button_replaces_the_unit_of_the_files():
     parameters, problem, _ = settings(correct_all_checked=True, correct_all_text=" CV ")
-    assert parameters == {"x_unit": "CV", "x_unit_override": 1, "convert_x_unit": 0}
+    assert parameters == {"x_unit": "CV", "x_unit_override": True, "convert_x_unit": False}
     assert problem is None
 
 
@@ -290,7 +290,7 @@ def test_x_unit_settings_does_not_convert_from_a_unit_that_is_nan():
 def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_the_factor():
     parameters, problem, _ = settings(correct_all_checked=True, correct_all_text="ml", convert_checked=True,
                                       convert_to_text="min", factor_text="0,5")
-    assert parameters == {"x_unit": "ml", "x_unit_override": 0, "convert_x_unit": 1,
+    assert parameters == {"x_unit": "ml", "x_unit_override": False, "convert_x_unit": True,
                           "convert_to_unit": "min", "conversion_factor": 0.5}
     assert problem is None
 

@@ -23,10 +23,11 @@ def test_plot_config_x_unit_starts_empty_which_means_no_unit():
     assert PlotConfig().x_unit == ""
     assert PlotConfig(x_unit="min").x_unit == "min"
     # The typed unit replaces the one of the files only when asked.
-    assert PlotConfig().x_unit_override == 0
+    assert PlotConfig().x_unit_override is False
     # The conversion starts off, with the values that the window shows.
     cfg = PlotConfig()
-    assert (cfg.convert_x_unit, cfg.convert_to_unit, cfg.conversion_factor) == (0, "min", 0.5)
+    assert cfg.convert_x_unit is False
+    assert (cfg.convert_to_unit, cfg.conversion_factor) == ("min", 0.5)
 
 
 def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
@@ -34,7 +35,7 @@ def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
     # An empty unit means the unit that the program found ("Correct All Yn Units To" off).
     cfg = PlotConfig()
     # The custom y axes start off: the plot is the one of today.
-    assert cfg.custom_y_axes == 0
+    assert cfg.custom_y_axes is False
     assert (cfg.y1_columns, cfg.y2_columns, cfg.y3_columns) == ((), (), ())
     assert (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit) == ("", "", "")
     assert PlotConfig(y2_columns=("pH (pH)",), y2_unit="pH").y2_columns == ("pH (pH)",)
@@ -48,10 +49,10 @@ def test_plot_config_y_axes_start_with_no_curve_and_the_suggested_unit():
 def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
     # The free x axis of the custom mode starts off: the custom plot is the one of today.
     cfg = PlotConfig()
-    assert cfg.free_x == 0
+    assert cfg.free_x is False
     # The column chosen for each x axis starts empty ("" = no column).
     assert (cfg.x1_column, cfg.x2_column, cfg.x3_column) == ("", "", "")
-    assert PlotConfig(free_x=1, x2_column="Time (min)").x2_column == "Time (min)"
+    assert PlotConfig(free_x=True, x2_column="Time (min)").x2_column == "Time (min)"
 
 
 def test_plot_config_has_wavelength_list_and_all_option():

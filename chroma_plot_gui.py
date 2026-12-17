@@ -153,8 +153,8 @@ def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, conver
             notes.append(f"X unit was empty: set to {NO_UNIT}")
     else:
         unit = '' if detected_unit == NO_X_UNIT else detected_unit
-    parameters = {"x_unit": unit, "x_unit_override": int(correct_all_checked and not convert_checked),
-                  "convert_x_unit": int(convert_checked)}
+    parameters = {"x_unit": unit, "x_unit_override": correct_all_checked and not convert_checked,
+                  "convert_x_unit": convert_checked}
     if not convert_checked:
         return parameters, None, notes
 
@@ -252,8 +252,8 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
     for X1, X2 and X3 ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
     """
     if not custom:
-        return {"custom_y_axes": 0}, None
-    parameters = {"custom_y_axes": 1, "free_x": int(free_x)}
+        return {"custom_y_axes": False}, None
+    parameters = {"custom_y_axes": True, "free_x": free_x}
     for number, x_column in enumerate(x_columns, start=1):
         parameters[f"x{number}_column"] = x_column if free_x else ""
     for number, axis in enumerate(y_axes, start=1):
@@ -879,7 +879,7 @@ def create_interface():
     detected_x_units_box.set(NO_X_UNIT)
     detected_x_units_box.pack(side=LEFT, padx=(2, 15))
     # "Correct All X Units To": the user types the unit, and it replaces the one of the files.
-    correct_all_x_units = IntVar(value=0)
+    correct_all_x_units = BooleanVar(value=False)
     correct_all_x_units_button = Checkbutton(x_unit_row, text="Correct All X Units To", variable=correct_all_x_units,
                                              command=lambda: toggle_correct_all_x_units())
     correct_all_x_units_button.pack(side=LEFT)
@@ -889,7 +889,7 @@ def create_interface():
 
     # Conversion, in the same row: the files are in the unit above and go to "Convert To".
     conversion_row = x_unit_row
-    conversion_on = IntVar(value=0)
+    conversion_on = BooleanVar(value=False)
     Checkbutton(conversion_row, text="Convert X Unit", variable=conversion_on,
                 command=lambda: toggle_conversion()).pack(side=LEFT, padx=(100, 5))
     Label(conversion_row, text="Convert To:").pack(side=LEFT, padx=(5, 2))
@@ -922,7 +922,7 @@ def create_interface():
         detected_x_units_box.config(values=state['detected_units'])
         detected_x_units_box.set(state['detected_unit'])
         detected_x_units_box.config(state='disabled' if state['detected_locked'] else 'readonly')
-        correct_all_x_units.set(int(state['correct_all_checked']))
+        correct_all_x_units.set(state['correct_all_checked'])
         correct_all_x_units_button.config(state=DISABLED if state['correct_all_locked'] else NORMAL)
         correct_all_x_units_text.set(state['correct_all_text'])
         correct_all_x_units_field.config(state=NORMAL if state['correct_all_checked'] else DISABLED)
@@ -1013,7 +1013,7 @@ def create_interface():
                                       padx=(button.winfo_reqwidth() // 2, 0))
         # The unit of the axis: the one found in the files, or the one typed with "Correct All Yn Units To"
         # (its field is on only while the button is marked).
-        correct_all_unit = IntVar(value=0)
+        correct_all_unit = BooleanVar(value=False)
         unit_text = StringVar(value='')
         # The button and the field in one frame, so the field stays right after the button, as in the x axis.
         unit_row = Frame(column)
@@ -1095,7 +1095,7 @@ def create_interface():
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
         # The list shows curve_label, but the plot looks for the real name of the column.
         return {"chosen": [y_axis['columns'][label] for label in y_axis['chosen']],
-                "correct_all_checked": bool(y_axis['correct_all_unit'].get()),
+                "correct_all_checked": y_axis['correct_all_unit'].get(),
                 "unit": y_axis['unit'].get(), "type": y_axis['type'].get(),
                 "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
 
@@ -1144,7 +1144,7 @@ def create_interface():
     # column for each pair of axes (X1 above Y1...). It is shown only in the custom mode (apply_plot_mode).
     custom_axes_block = Frame(content_frame)
     custom_axes_block.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
-    free_x = IntVar(value=0)
+    free_x = BooleanVar(value=False)
     Checkbutton(custom_axes_block, text="FREE X & Y CHOSEN", variable=free_x,
                 command=apply_free_x).pack(side=TOP, anchor='w', padx=(5, 0))
     axes_row = Frame(custom_axes_block)
@@ -1239,10 +1239,10 @@ def create_interface():
     balloon_for_font_size(size_title_field, size_title, DEFAULT_TITLE_FONT_SIZE, "Title Font Size", True)
 
     # button to make the title bold
-    title_bold = IntVar(value=1)
+    title_bold = BooleanVar(value=True)
     Checkbutton(title_row, text="Title Bold", variable=title_bold).pack(side=LEFT)
     # button to make the title italic
-    title_italic = IntVar(value=0)
+    title_italic = BooleanVar(value=False)
     Checkbutton(title_row, text="Title Italic", variable=title_italic).pack(side=LEFT)
 
     # Distance between the title and the plot.
@@ -1272,7 +1272,7 @@ def create_interface():
     graphic_font_size_field.pack(side=LEFT, padx=(2, 5))
     balloon_for_font_size(graphic_font_size_field, graphic_font_size, DEFAULT_GRAPHIC_FONT_SIZE, "Label XY Size", True)
     # Bold for the texts of the plot.
-    graphic_bold = IntVar(value=1)
+    graphic_bold = BooleanVar(value=True)
     graphic_bold_opt = Checkbutton(graphic_row, text="Graphic Bold", variable=graphic_bold)
     graphic_bold_opt.pack(side=LEFT)
     row_interface +=1
@@ -1541,7 +1541,7 @@ def create_interface():
         x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), '') for x_axis in x_axes_boxes]
         custom_parameters, custom_problem = custom_axes_settings(
             custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [],
-            free_x=bool(free_x.get()), x_columns=x_columns)
+            free_x=free_x.get(), x_columns=x_columns)
         if custom_problem:
             messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
             return
@@ -1555,8 +1555,8 @@ def create_interface():
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
-            detected_x_units_box.get(), bool(correct_all_x_units.get()), correct_all_x_units_text.get(),
-            bool(conversion_on.get()), convert_to_text.get(), conversion_factor_text.get())
+            detected_x_units_box.get(), correct_all_x_units.get(), correct_all_x_units_text.get(),
+            conversion_on.get(), convert_to_text.get(), conversion_factor_text.get())
         if x_unit_problem:
             messagebox.showwarning("X unit", x_unit_problem[0].upper() + x_unit_problem[1:])
             return
