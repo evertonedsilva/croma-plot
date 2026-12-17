@@ -59,5 +59,5 @@ def test_plot_config_has_wavelength_list_and_all_option():
     # all_wavelengths ("All" in the GUI) starts off.
     cfg = PlotConfig()
     assert cfg.wavelengths == ('280',)
-    assert cfg.all_wavelengths == 0
+    assert cfg.all_wavelengths is False
     assert 'wavelength' not in {field.name for field in fields(PlotConfig)}

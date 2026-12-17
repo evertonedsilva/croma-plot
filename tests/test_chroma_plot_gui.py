@@ -207,17 +207,17 @@ def test_custom_axes_settings_without_any_curve_say_what_is_missing():
 def window_choices(**changes):
     """Arguments of nothing_to_plot as the window starts: no wavelength, "Plot All Found" off and the
     three curves on; changes replace some."""
-    choices = dict(wavelengths=(), all_wavelengths=0, plot_grad=1, plot_cond=1, plot_frac=1)
+    choices = dict(wavelengths=(), all_wavelengths=False, plot_grad=True, plot_cond=True, plot_frac=True)
     choices.update(changes)
     return choices
 
 
 @pytest.mark.parametrize("changes", [
-    dict(plot_cond=0, plot_frac=0),                # only the gradient
-    dict(plot_grad=0, plot_frac=0),                # only the conductivity
-    dict(plot_grad=0, plot_cond=0),                # only the fractions (e.g. a folder with no wavelength)
-    dict(wavelengths=('280',), plot_grad=0, plot_cond=0, plot_frac=0),  # only a wavelength
-    dict(all_wavelengths=1, plot_grad=0, plot_cond=0, plot_frac=0),     # only "Plot All Found"
+    dict(plot_cond=False, plot_frac=False),                # only the gradient
+    dict(plot_grad=False, plot_frac=False),                # only the conductivity
+    dict(plot_grad=False, plot_cond=False),                # only the fractions (e.g. a folder with no wavelength)
+    dict(wavelengths=('280',), plot_grad=False, plot_cond=False, plot_frac=False),  # only a wavelength
+    dict(all_wavelengths=True, plot_grad=False, plot_cond=False, plot_frac=False),     # only "Plot All Found"
 ])
 def test_nothing_to_plot_is_false_with_any_curve_chosen_even_without_wavelength(changes):
     # The user may want a plot with no absorbance: only the gradient, the conductivity or the fractions.
@@ -226,7 +226,7 @@ def test_nothing_to_plot_is_false_with_any_curve_chosen_even_without_wavelength(
 
 def test_nothing_to_plot_is_true_with_no_curve_chosen():
     # No wavelength, "Plot All Found" off and the three curves off: PLOT warns instead of making empty plots.
-    assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=0, plot_cond=0, plot_frac=0))
+    assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=False, plot_cond=False, plot_frac=False))
 
 
 def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box():
@@ -358,14 +358,14 @@ def test_the_balloon_shows_the_limits_order_problem_whole():
     assert chroma_plot_gui.without_field_name(problem) == problem
 
 
-@pytest.mark.parametrize("pdf, png", [(1, 1), (1, 0), (0, 1)])
+@pytest.mark.parametrize("pdf, png", [(True, True), (True, False), (False, True)])
 def test_output_problem_is_none_with_at_least_one_output(pdf, png):
     assert chroma_plot_gui.output_problem(pdf, png) is None
 
 
 def test_output_problem_without_any_output():
     # Nothing would be saved.
-    assert chroma_plot_gui.output_problem(0, 0) == "Choose at least one output"
+    assert chroma_plot_gui.output_problem(False, False) == "Choose at least one output"
 
 
 def test_limits_order_problem_stops_at_the_first_wrong_axis():

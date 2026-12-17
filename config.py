@@ -5,8 +5,8 @@ from dataclasses import dataclass
 @dataclass
 class PlotConfig:
     # Output
-    plot_pdf: int = 1
-    plot_png: int = 1
+    plot_pdf: bool = True
+    plot_png: bool = True
     plot_resolution: float = 300
     fig_width_cm: float = 17
     fig_height_cm: float = 10.5
@@ -24,10 +24,10 @@ class PlotConfig:
 
     # Curves
     wavelengths: tuple = ('280',)  # chosen wavelengths (nm)
-    all_wavelengths: int = 0  # 1 = plot every wavelength of the file
-    plot_grad: int = 1
-    plot_cond: int = 1
-    plot_frac: int = 1
+    all_wavelengths: bool = False  # True = plot every wavelength of the file
+    plot_grad: bool = True
+    plot_cond: bool = True
+    plot_frac: bool = True
     second_y_axis_distance: float = 50
 
     # Custom y axes: 1 = plot only the curves chosen for each y axis below; 0 = the plot of the options above.
@@ -69,11 +69,11 @@ class PlotConfig:
     y3_max: float = 100
 
     # Fractions only
-    plot_frac_names: int = 1  # names of the fractions; a categorical custom axis always shows its names
+    plot_frac_names: bool = True  # names of the fractions; a categorical custom axis always shows its names
     selected_fractions: str = '2,3,4,5'
     fraction_names_auto: bool = True  # True = all fractions, False = only selected_fractions
-    only_selected_frac_bars: int = 1
-    emphasize_selected_frac_bars: int = 1
+    only_selected_frac_bars: bool = True
+    emphasize_selected_frac_bars: bool = True
     selected_bar_width: float = 0.8
     selected_bar_height: float = 0.2
     selected_bar_opacity: float = 0.5

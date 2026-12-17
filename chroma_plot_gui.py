@@ -625,15 +625,15 @@ def create_interface():
         """Called by the PDF and PNG boxes: the last one marked cannot be unmarked, and the balloon tells why."""
         problem = output_problem(plot_pdf.get(), plot_png.get())
         if problem:
-            variable.set(1)
+            variable.set(True)
             error_balloon.show(button, problem)
 
-    plot_pdf = IntVar(value=1)
+    plot_pdf = BooleanVar(value=True)
     pdf_button = Checkbutton(destination_row, text="PDF", variable=plot_pdf,
                              command=lambda: keep_one_output(plot_pdf, pdf_button))
     pdf_button.pack(side=LEFT)
 
-    plot_png = IntVar(value=1)
+    plot_png = BooleanVar(value=True)
     png_button = Checkbutton(destination_row, text="PNG", variable=plot_png,
                              command=lambda: keep_one_output(plot_png, png_button))
     png_button.pack(side=LEFT)
@@ -744,7 +744,7 @@ def create_interface():
     wavelength_row.pack(anchor='w')
     Label(wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
     # "Plot All Found" plots every wavelength of each file and greys out the wavelength button.
-    all_wavelengths = IntVar(value=0)
+    all_wavelengths = BooleanVar(value=False)
     Checkbutton(wavelength_row, text="Plot All Found", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
     # "Pick Found Ones": button that opens the list of the wavelengths of the Source folder, each one
     # with a box to mark; the list is filled when the folder is chosen.
@@ -810,16 +810,16 @@ def create_interface():
     curves_row = Frame(first_rows)
     curves_row.pack(anchor='w')
     # Plot the gradient (Conc) curve.
-    plot_grad = IntVar(value=1)
+    plot_grad = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Gradient", variable=plot_grad).pack(side=LEFT, padx=(0, 60))
     # Plot the conductivity curve.
-    plot_cond = IntVar(value=1)
+    plot_cond = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Conductivity", variable=plot_cond).pack(side=LEFT, padx=(0, 60))
     # Plot the bars of the fractions.
-    plot_frac = IntVar(value=1)
+    plot_frac = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac).pack(side=LEFT, padx=(0, 60))
     # Plot the names of the fractions (a categorical custom axis always shows its names).
-    plot_frac_names = IntVar(value=1)
+    plot_frac_names = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
 
     # Row with the choice of the fraction names to show, in one frame. The distance of the right axes,
@@ -861,12 +861,12 @@ def create_interface():
 
     # Row with the options of the selected fractions.
     # Show only the bars of the selected fractions.
-    only_selected_frac_bars = IntVar(value=1)
+    only_selected_frac_bars = BooleanVar(value=True)
     only_selected_frac_bars_button = Checkbutton(plot_options, text="Show Only Bars Selected", variable=only_selected_frac_bars, state = DISABLED)
     only_selected_frac_bars_button.grid(column=4, row=4, sticky="e", columnspan=3)
 
     # Highlight the bars of the selected fractions.
-    emphasize_selected_frac_bars = IntVar(value=1)
+    emphasize_selected_frac_bars = BooleanVar(value=True)
     emphasize_selected_frac_bars_button = Checkbutton(plot_options, text="Emphasize Selected Frac(s)", variable=emphasize_selected_frac_bars, state = DISABLED)
     emphasize_selected_frac_bars_button.grid(column=6, row=4, sticky="e", columnspan=3)
 

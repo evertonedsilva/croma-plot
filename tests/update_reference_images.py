@@ -33,7 +33,7 @@ def plot_example(path, destination):
     The examples are in ml or in min, and the plot needs a unit, as the window always sends one.
     """
     unit = find_elution_unit(read_unicorn_file(path, nrows=0).columns) or NO_UNIT
-    chroma_plotting(PlotConfig(plot_pdf=0, x_unit=unit), path, destination)
+    chroma_plotting(PlotConfig(plot_pdf=False, x_unit=unit), path, destination)
 
 
 if __name__ == "__main__":

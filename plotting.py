@@ -297,7 +297,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     delta_y = y_axis.max - y_axis.min
 
     legend_bars = None
-    if cfg.only_selected_frac_bars == 0:
+    if not cfg.only_selected_frac_bars:
         legend_bars = axes.bar(fraction_data[volume], delta_y * cfg.cat_bar_height,
                                color='b',
                                label=legend_label,
@@ -318,7 +318,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
                 merged_fractions = pd.merge(fractions_in_range, selected, left_on=names, right_on="select fractions", how='inner')
 
             if not merged_fractions.empty:
-                if cfg.emphasize_selected_frac_bars == 1:
+                if cfg.emphasize_selected_frac_bars:
                     axes.bar(merged_fractions[volume], delta_y * cfg.selected_bar_height,
                              color='b',
                              label=legend_label,
@@ -327,7 +327,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
                              align='edge',
                              alpha=cfg.selected_bar_opacity)
 
-                if cfg.plot_frac_names == 1:
+                if cfg.plot_frac_names:
                     # The label size follows the bar width.
                     bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
                     fontsize = min(cfg.cat_label_size_ratio * bar_width_mean * 500 / delta_x, cfg.cat_label_size)
@@ -605,7 +605,8 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
             plot_curves(cfg, data_raw, [], [], axis_label, x_axis, FRACTION_AXIS, axes)
             # The options of the fractions are only for the fractions: all the bars and all the names,
             # with the categorical sizes (the names go above these bars).
-            cat_cfg = replace(cfg, only_selected_frac_bars=0, emphasize_selected_frac_bars=0, plot_frac_names=1,
+            cat_cfg = replace(cfg, only_selected_frac_bars=False, emphasize_selected_frac_bars=False,
+                              plot_frac_names=True,
                               fraction_names_auto=True, selected_bar_height=cfg.cat_bar_height)
             for name, volume, column, _ in found:
                 # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.
@@ -736,28 +737,28 @@ def chroma_plotting(cfg, file_path, destination_dir):
     plot_frac = cfg.plot_frac
     plot_cond = cfg.plot_cond
     plot_grad = cfg.plot_grad
-    if frac_X is None and plot_frac == 1:
+    if frac_X is None and plot_frac:
         warn(not_found_message(columns, "Fraction", None, "fraction", "no fraction data", elution_unit))
-        plot_frac = 0
+        plot_frac = False
 
-    if cond_X is None and plot_cond == 1:
+    if cond_X is None and plot_cond:
         warn(not_found_message(columns, "Cond", None, "conductivity", "no conductivity data", elution_unit))
-        plot_cond = 0
-    elif plot_cond == 1 and df_data_raw[cond_Y].isna().all():
+        plot_cond = False
+    elif plot_cond and df_data_raw[cond_Y].isna().all():
         # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
         warn("conductivity empty")
 
-    if grad_X is None and plot_grad == 1:
+    if grad_X is None and plot_grad:
         warn(not_found_message(columns, "Conc", None, "gradient", "no gradient data", elution_unit))
-        plot_grad = 0
-    elif plot_grad == 1 and not gradient_leaves_zero(df_data_raw, grad_Y):
+        plot_grad = False
+    elif plot_grad and not gradient_leaves_zero(df_data_raw, grad_Y):
         warn("gradient never leaves 0 %")
-        plot_grad = 0
+        plot_grad = False
 
     # Curve of each y axis: Y1 (left), then Y2 and Y3 (right). None of the chosen curves
     # is in the file: nothing to plot.
-    available = {curve for curve, plotted in (('abs', curves), ('cond', plot_cond == 1), ('grad', plot_grad == 1),
-                                              ('frac', plot_frac == 1))
+    available = {curve for curve, plotted in (('abs', curves), ('cond', plot_cond), ('grad', plot_grad),
+                                              ('frac', plot_frac))
                  if plotted}
     order = axis_order(available)
     if not order:
@@ -791,11 +792,11 @@ def chroma_plotting(cfg, file_path, destination_dir):
     legend_items = draw(cfg, file, labels, order[0], main_axes, y1_axis)
 
     # Before the right axes are made: the bars are drawn on the current axes, Y1.
-    if plot_frac == 1:
+    if plot_frac:
         # With "All" the boxes of the selected fractions are off in the window, but may keep what was chosen with
         # "Selected:": they are not used, and the bars are drawn as with their defaults (both marked).
         fraction_cfg = cfg if not cfg.fraction_names_auto else replace(
-            cfg, only_selected_frac_bars=1, emphasize_selected_frac_bars=1)
+            cfg, only_selected_frac_bars=True, emphasize_selected_frac_bars=True)
         bars = plot_fractions(fraction_cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis,
                               main_axes, warn=warn)
         if bars is not None:
