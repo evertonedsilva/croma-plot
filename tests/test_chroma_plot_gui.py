@@ -241,7 +241,7 @@ def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box(
     assert state["correct_all_text"] == chroma_plot_gui.NO_X_UNIT
 
 
-def test_x_unit_state_without_units_locks_the_box_and_marks_the_correct_all_button_with_ml():
+def test_x_unit_state_without_units_locks_the_box_and_marks_the_correct_all_button_with_nan():
     state = chroma_plot_gui.x_unit_state([])
     assert state["detected_units"] == [chroma_plot_gui.NO_X_UNIT]
     assert state["detected_unit"] == chroma_plot_gui.NO_X_UNIT
