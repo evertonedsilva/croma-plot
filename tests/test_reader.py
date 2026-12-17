@@ -661,23 +661,6 @@ def test_find_wavelengths_returns_empty_list_without_uv():
     assert find_wavelengths(["Cond (ml)", "Cond (mS/cm)"]) == []
 
 
-def test_find_curves_gives_the_name_and_unit_of_each_value_column():
-    # Columns come in pairs (x axis, value): the value columns (2nd, 4th...) are the curves.
-    columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)", "pH (ml)", "pH (pH)"]
-    assert reader.find_curves(columns) == [("UV 1_280", "mAU"), ("Cond", "mS/cm"), ("pH", "pH")]
-
-
-def test_find_curves_of_a_value_column_without_unit_uses_nan():
-    # A file without the units line: the value column is only the name.
-    assert reader.find_curves(["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm"]) == [("Run:10_UV1_280nm", "NaN")]
-
-
-def test_find_curves_gives_each_curve_once():
-    # Untitled columns that repeat get ".<position>" at the end of the name; they are the same curve.
-    columns = ["Untitled (NaN)", "Untitled (mAU)", "Untitled (NaN).2", "Untitled (mAU).3"]
-    assert reader.find_curves(columns) == [("Untitled", "mAU")]
-
-
 @pytest.mark.parametrize("column, expected", [
     ("UV 1_280 (mAU)", ("UV 1_280", "mAU")),
     ("UV 1_280 - Col B (ml)", ("UV 1_280 - Col B", "ml")),
@@ -686,11 +669,6 @@ def test_find_curves_gives_each_curve_once():
 ])
 def test_split_column_name_gives_the_name_and_the_unit_of_a_column(column, expected):
     assert reader.split_column_name(column) == expected
-
-
-def test_find_curves_of_the_example_file_has_every_curve():
-    curves = reader.find_curves(read_unicorn_file(EXAMPLE_FILE, nrows=0, fractions_num=True).columns)
-    assert {("UV 1_280", "mAU"), ("Cond", "mS/cm"), ("Conc B", "%"), ("Fraction", "num")} <= set(curves)
 
 
 def test_example_file_has_all_curve_columns():

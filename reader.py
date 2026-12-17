@@ -555,20 +555,6 @@ def split_column_name(column):
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 
 
-def find_curves(columns):
-    """The (name, unit) of each curve in the column names, each one once, in file order.
-
-    Columns come in pairs (x axis, value): the value columns (2nd, 4th...) are the curves, e.g.
-    'Cond (mS/cm)' -> ("Cond", "mS/cm") (see split_column_name). Repeated "Untitled" names are the same curve.
-    """
-    curves = []
-    for column in columns[1::2]:
-        curve = split_column_name(column)
-        if curve not in curves:
-            curves.append(curve)
-    return curves
-
-
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name and unit that
 # the files have, the full name (all the words of the header, the one of the unit too) and the key (full name +
 # unit, as read with full_names: the name of the column that the plot looks for), then the unit that the user

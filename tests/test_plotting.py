@@ -1,5 +1,6 @@
 import dataclasses
 import shutil
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -324,11 +325,19 @@ def write_254_and_cond_file(folder):
     return path
 
 
+def plot_file(cfg, path, destination, curves_table=None, columns_table=None):
+    """Run chroma_plotting with the tables that the window makes from the folder of the file (unless given)."""
+    # Only the custom y axes and the free x axis use the tables.
+    tables = reader.scan_folder(Path(path).parent) if cfg.custom_y_axes else (None,) * 6
+    return chroma_plotting(cfg, path, destination, tables[4] if curves_table is None else curves_table,
+                           tables[5] if columns_table is None else columns_table)
+
+
 def plot_and_keep_figure(monkeypatch, cfg, path, destination, curves_table=None, columns_table=None):
     """Run chroma_plotting without closing the figure, so the test can look at it."""
     close = plt.close
     monkeypatch.setattr(plt, "close", lambda *args: None)
-    chroma_plotting(cfg, path, destination, curves_table, columns_table)
+    plot_file(cfg, path, destination, curves_table, columns_table)
     figure = plt.gcf()
     monkeypatch.setattr(plt, "close", close)
     return figure
@@ -872,22 +881,6 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     assert len(figure.axes[0].get_lines()) == 1
 
 
-@pytest.mark.parametrize("x_unit, expected", [
-    ("min", "Run:10_UV1_280nm ml"),   # another unit: the unit of the header stays in the name
-    ("ml", "Run:10_UV1_280nm"),       # the same unit: the name is not changed
-])
-def test_x_unit_override_finds_the_curve_chosen_in_the_list_by_the_name_read_without_it(tmp_path, monkeypatch,
-                                                                                         x_unit, expected):
-    # The lists of the screen have the names read without "Correct All X Units To", as "Run:10_UV1_280nm (mAU)".
-    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = custom_config(x_unit=x_unit, x_unit_override=True, y1_columns=("Run:10_UV1_280nm (mAU)",))
-
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
-    plt.close(figure)
-
-    assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
-
-
 def test_x_unit_override_in_the_standard_mode_reads_the_file_once_with_the_unit(tmp_path, monkeypatch):
     # The columns are named by the read itself, with no second reading of the header to rename them.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
@@ -1287,10 +1280,11 @@ def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_pat
         "Run:10_UV1_280nm", "Run:10_UV2_260nm", "Run:10_Conc", "Run:10_Cond"]
 
 
-# Custom y axes: the curves chosen for Y1, Y2 and Y3 (column names), each one on its axis.
-UV ="Run:10_UV1_280nm (mAU)"
-COND = "Run:10_Cond (mS/cm)"
-CONC = "Run:10_Conc (%)"
+# Custom y axes: the curves chosen for Y1, Y2 and Y3 (keys of the table of the curves), each one on its axis.
+UV = "Run:10_UV1_280nm ml (mAU)"
+COND = "Run:10_Cond ml (mS/cm)"
+CONC = "Run:10_Conc ml (%)"
+FRACTION = "Run:10_Fraction ml (Fraction)"
 
 
 def custom_file(folder):
@@ -1421,20 +1415,20 @@ def test_custom_y_axes_do_not_use_the_limits_of_graphic_axes(tmp_path, monkeypat
 
 
 def test_custom_y_axes_warn_about_a_chosen_curve_missing_and_plot_the_others(tmp_path):
-    assert chroma_plotting(custom_config(y1_columns=(UV, "pH (pH)")), custom_file(tmp_path), tmp_path) == [
+    assert plot_file(custom_config(y1_columns=(UV, "pH (pH)")), custom_file(tmp_path), tmp_path) == [
         "pH (pH) missing"]
     assert (tmp_path / "custom.png").exists()
 
 
 def test_custom_y_axes_warn_about_a_chosen_curve_in_another_unit(tmp_path):
     path = write_asc(tmp_path, "mixed.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "min", "mS/cm")])
-    cfg = custom_config(y1_columns=(UV,), y2_columns=(COND,))
-    assert chroma_plotting(cfg, path, tmp_path) == ["Run:10_Cond (mS/cm) is in min, not ml"]
+    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Cond min (mS/cm)",))
+    assert plot_file(cfg, path, tmp_path) == ["Run:10_Cond min (mS/cm) is in min, not ml"]
 
 
 def test_custom_y_axes_with_none_of_the_chosen_curves_in_the_file_is_not_plotted(tmp_path):
     with pytest.raises(ValueError, match="none of the chosen curves"):
-        chroma_plotting(custom_config(y1_columns=("pH (pH)",)), custom_file(tmp_path), tmp_path)
+        plot_file(custom_config(y1_columns=("pH (pH)",)), custom_file(tmp_path), tmp_path)
     assert not (tmp_path / "custom.png").exists()
 
 
@@ -1447,7 +1441,7 @@ def test_custom_y_axes_plot_curves_that_the_program_does_not_know(tmp_path, monk
     ] + [f"{i},0\t{i * 10},0\t{i},0\t7,{i}\t{i},0\t0,3{i}" for i in range(10)]
     path = tmp_path / "ph_and_pressure.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = custom_config(y1_columns=("pH (pH)",), y2_columns=("PreC pressure (MPa)",))
+    cfg = custom_config(y1_columns=("pH ml (pH)",), y2_columns=("PreC pressure ml (MPa)",))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1479,7 +1473,7 @@ def test_custom_y_axis_label_of_curves_with_and_without_unit_shows_only_the_unit
     ] + [f"{i},0\t{i * 10},0\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "mixed_units.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = custom_config(y1_columns=("UV 1_280 (mAU)", "Foo Text"))
+    cfg = custom_config(y1_columns=("UV 1_280 ml (mAU)", "Foo Text"))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1490,7 +1484,7 @@ def test_custom_y_axis_label_of_curves_with_and_without_unit_shows_only_the_unit
 def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_path, monkeypatch):
     # Y1 numeric (280 nm) and Y2 categorical (the fractions): Y2 has bars and names, from 0 to 1.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat")
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat")
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1506,7 +1500,7 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
     # "Show Only Bars Selected", "Show Fraction Names: Selected" and "Emphasize" are only for the fractions:
     # the categorical axis shows all its bars and all its names.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
                         only_selected_frac_bars=True, fraction_names_auto=False, selected_fractions='2',
                         emphasize_selected_frac_bars=True)
 
@@ -1521,7 +1515,7 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
 def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
     # "Plot Fraction Names" is only for the fractions: the text axis shows its names even when it is off.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
                         plot_frac_names=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
@@ -1544,7 +1538,7 @@ def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
     # Even with "Show Only Bars Selected" on (the default), which keeps the fractions of the standard plot
     # out of the legend.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
                         only_selected_frac_bars=True)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
