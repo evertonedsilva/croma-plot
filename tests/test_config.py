@@ -57,7 +57,7 @@ def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
 
 def test_plot_config_has_wavelength_list_and_all_option():
     # The single 'wavelength' became a tuple, so more than one curve can be chosen;
-    # all_wavelengths ("All" in the GUI) starts off.
+    # all_wavelengths ("Plot All Found" in the GUI) starts off.
     cfg = PlotConfig()
     assert cfg.wavelengths == ('280',)
     assert cfg.all_wavelengths is False

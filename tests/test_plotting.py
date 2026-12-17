@@ -181,13 +181,13 @@ UV_COLUMNS = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU
 
 
 def test_wavelengths_to_plot_keeps_chosen_order_without_repeats():
-    # The same wavelength chosen in both boxes is plotted only once.
+    # The same wavelength given twice is plotted only once.
     cfg = PlotConfig(wavelengths=('280', '260', '280'))
     assert wavelengths_to_plot(cfg, UV_COLUMNS) == ['280', '260']
 
 
 def test_wavelengths_to_plot_with_all_uses_every_wavelength_of_the_file():
-    # "All" ignores the chosen wavelengths.
+    # "Plot All Found" ignores the chosen wavelengths.
     cfg = PlotConfig(wavelengths=('254',), all_wavelengths=True)
     assert wavelengths_to_plot(cfg, UV_COLUMNS) == ['260', '280']
 
