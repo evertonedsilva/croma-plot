@@ -233,12 +233,13 @@ def column_letter(position):
     return letters
 
 
-def all_x_column_names(columns, default_unit=NO_UNIT):
+def all_x_column_names(columns, default_unit=NO_UNIT, full_names=False):
     """Names "<name> (<unit>)" of the columns, all of them by the rule of the x axis (split_x_name_and_unit),
     whatever their position: any column can then be chosen as x or y.
 
     columns are tuples with a cell per header line. default_unit is the unit of a column whose header has
     no unit. As in an x axis column of new_column_names, a unit equal to the end of the name becomes "num".
+    full_names: the name keeps all the words of the header, the word of the unit too ("UV 1_280 ml (ml)").
     A column with no name is "Col <letter>" (see column_letter), with NO_UNIT when it has no unit either.
     A name that repeats gets " - Col <letter>" before the unit, in every column with it, so every name
     stays different ("UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)").
@@ -249,7 +250,7 @@ def all_x_column_names(columns, default_unit=NO_UNIT):
         name, unit = split_x_name_and_unit(words, default_unit) if words else ('', NO_UNIT)
         if name.split()[-1:] == [unit]:
             unit = 'num'
-        names_and_units.append((name, unit))
+        names_and_units.append((' '.join(words) if full_names else name, unit))
     repeats = Counter(name_and_unit for name_and_unit in names_and_units if name_and_unit[0])
     new_columns = []
     for position, (name, unit) in enumerate(names_and_units):
@@ -316,7 +317,7 @@ def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, overrid
     The names "Untitled ..." that repeat get ".<position>" at the end, so every name stays different.
     """
     if all_x:
-        return all_x_column_names(columns, default_unit)
+        return all_x_column_names(columns, default_unit, full_names)
     if full_names:
         return full_column_names(columns, default_unit, fractions_num)
     new_columns = []
@@ -569,9 +570,10 @@ def find_curves(columns):
 
 
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the real name of the
-# column that the plot looks for (key1), and the name and unit that the files have, then the unit that the
-# user types ("" until then).
-ROW_COLUMNS = ["key1", "name", "unit"]
+# column that the plot looks for (key1), the name and unit that the files have, the full name (all the words of
+# the header, the one of the unit too) and the key (full name + unit, as read with full_names), then the unit
+# that the user types ("" until then).
+ROW_COLUMNS = ["key1", "name", "unit", "full_name", "key"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
 
 
@@ -591,7 +593,7 @@ def empty_table():
 
 
 def make_table(rows, sort_by):
-    """A table (TABLE_COLUMNS) with the rows (key1, name, unit), each one once, in alphabetical order of the
+    """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in alphabetical order of the
     columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit of every row is ""."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates().assign(user_unit="")
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
@@ -613,7 +615,8 @@ def scan_folder(folder):
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
     of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
     with a row for each curve of every file (its value columns, the 2nd, 4th...), each one once, in alphabetical
-    order: key1 is the real name of its column (curve_column), name and unit are the ones of the files.
+    order: key1 is the real name of its column (curve_column), name and unit are the ones of the files, and
+    full_name and key come from the reading with all the words of the header (full_names).
     columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
     and y columns), each one once, in alphabetical order of key1, its name in the file; a column with no unit
     has NO_UNIT.
@@ -635,21 +638,28 @@ def scan_folder(folder):
                 # default_unit "": a file with no unit is not counted as "NaN"; when plotting it gets
                 # the unit that the user chose.
                 # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
-                columns = read_unicorn_file(os.path.join(folder, name), nrows=0, default_unit="",
-                                            fractions_num=False).columns
+                file_path = os.path.join(folder, name)
+                columns = read_unicorn_file(file_path, nrows=0, default_unit="", fractions_num=False).columns
+                # The same columns, in the same order, named with all the words of the header (full_names).
+                full_columns = read_unicorn_file(file_path, nrows=0, default_unit="", fractions_num=False,
+                                                 full_names=True).columns
                 wavelengths.update(find_wavelengths(columns))
                 unit = find_elution_unit(columns)
                 if unit:
                     units.add(unit)
                 # The curves are the value columns (2nd, 4th...): one row of the table for each.
-                for column in columns[1::2]:
+                for column, full_column in zip(columns[1::2], full_columns[1::2]):
                     curve_name, curve_unit = split_column_name(column)
-                    curve_rows.append((curve_column(curve_name, curve_unit), curve_name, curve_unit))
+                    curve_rows.append((curve_column(curve_name, curve_unit), curve_name, curve_unit,
+                                       split_column_name(full_column)[0], full_column))
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
-                for column in read_unicorn_file(os.path.join(folder, name), nrows=0, all_x=True).columns:
+                all_x_columns = read_unicorn_file(file_path, nrows=0, all_x=True).columns
+                all_x_full_columns = read_unicorn_file(file_path, nrows=0, all_x=True, full_names=True).columns
+                for column, full_column in zip(all_x_columns, all_x_full_columns):
                     column_name, column_unit = split_column_name(column)
-                    column_rows.append((column, column_name, column_unit))
+                    column_rows.append((column, column_name, column_unit, split_column_name(full_column)[0],
+                                        full_column))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units),

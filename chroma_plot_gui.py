@@ -1108,7 +1108,9 @@ def create_interface():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
-        columns, curves = folder_lists['columns'], folder_lists['curves']
+        # The same key1 can have more than one row (e.g. files with the x axis in ml and in min): once in the list.
+        columns = folder_lists['columns'].drop_duplicates('key1')
+        curves = folder_lists['curves'].drop_duplicates('key1')
         column_items = [(curve_label(name, unit), key1)
                         for key1, name, unit in zip(columns['key1'], columns['name'], columns['unit'])]
         curve_items = [(curve_label(name, unit), key1)

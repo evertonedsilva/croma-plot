@@ -763,17 +763,29 @@ def test_column_pieces_of_a_value_column_with_no_unit_have_none():
     assert reader.column_pieces(["Sample", "Text"], x_pieces) == ("Sample Text", "Sample Text", None)
 
 
+def table_row(name, unit):
+    """A row (key1, name, unit, full_name, key) of a table, with the full name equal to the name."""
+    return (f"{name} ({unit})", name, unit, name, f"{name} ({unit})")
+
+
 def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
-    rows = [("b (x)", "b", "x"), ("A (y)", "A", "y"), ("b (x)", "b", "x")]
+    rows = [table_row("b", "x"), table_row("A", "y"), table_row("b", "x")]
     table = reader.make_table(rows, ["key1"])
     assert list(table.columns) == reader.TABLE_COLUMNS
-    assert table.values.tolist() == [["A (y)", "A", "y", ""], ["b (x)", "b", "x", ""]]
+    assert table.values.tolist() == [["A (y)", "A", "y", "A", "A (y)", ""], ["b (x)", "b", "x", "b", "b (x)", ""]]
 
 
 def test_make_table_sorts_by_the_columns_it_is_told_to():
-    rows = [("a (z)", "a", "z"), ("a (y)", "a", "y"), ("B (x)", "B", "x")]
+    rows = [table_row("a", "z"), table_row("a", "y"), table_row("B", "x")]
     table = reader.make_table(rows, ["name", "unit"])
     assert table["key1"].tolist() == ["a (y)", "a (z)", "B (x)"]
+
+
+def test_all_x_column_names_with_full_names_keep_all_the_words_of_the_header():
+    columns = [("Time", "min"), ("UV", "mAU"), ("Sample Text", "")]
+    assert reader.all_x_column_names(columns) == ["Time (min)", "UV (mAU)", "Sample Text (NaN)"]
+    assert reader.all_x_column_names(columns, full_names=True) == ["Time min (min)", "UV mAU (mAU)",
+                                                                   "Sample Text (NaN)"]
 
 
 def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
@@ -817,8 +829,10 @@ def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(t
     (tmp_path / "c.txt").write_text("not a chromatography file")
     curves = scan_folder(tmp_path)[4]
     assert list(curves.columns) == reader.TABLE_COLUMNS
-    assert curves.values.tolist() == [["Run:10_UV1_280nm (mAU)", "Run:10_UV1_280nm", "mAU", ""],
-                                      ["Run:10_UV2_254nm (mAU)", "Run:10_UV2_254nm", "mAU", ""]]
+    # The full name and the key are the ones of the reading with all the words of the header (full_names).
+    assert curves.values.tolist() == [
+        ["Run:10_UV1_280nm (mAU)", "Run:10_UV1_280nm", "mAU", "Run:10_UV1_280nm ml", "Run:10_UV1_280nm ml (mAU)", ""],
+        ["Run:10_UV2_254nm (mAU)", "Run:10_UV2_254nm", "mAU", "Run:10_UV2_254nm ml", "Run:10_UV2_254nm ml (mAU)", ""]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_order(tmp_path):
@@ -830,10 +844,12 @@ def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_ord
     (tmp_path / "c.txt").write_text("not a chromatography file")
     columns = scan_folder(tmp_path)[5]
     assert list(columns.columns) == reader.TABLE_COLUMNS
-    assert columns.values.tolist() == [["Cond (mS/cm)", "Cond", "mS/cm", ""],
-                                       ["Sample Text (NaN)", "Sample Text", "NaN", ""],
-                                       ["Temp (C)", "Temp", "C", ""], ["Time (min)", "Time", "min", ""],
-                                       ["UV (mAU)", "UV", "mAU", ""]]
+    assert columns.values.tolist() == [
+        ["Cond (mS/cm)", "Cond", "mS/cm", "Cond mS/cm", "Cond mS/cm (mS/cm)", ""],
+        ["Sample Text (NaN)", "Sample Text", "NaN", "Sample Text", "Sample Text (NaN)", ""],
+        ["Temp (C)", "Temp", "C", "Temp C", "Temp C (C)", ""],
+        ["Time (min)", "Time", "min", "Time min", "Time min (min)", ""],
+        ["UV (mAU)", "UV", "mAU", "UV mAU", "UV mAU (mAU)", ""]]
 
 
 def write_x_unit_file(path, x_unit):
@@ -943,13 +959,17 @@ def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
     assert scan_folder(tmp_path)[0] == ["280"]
     # default_unit "": a file with no unit is not given the unit "ml" here, so it is not in the units.
     # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
-    # The second reading is the one of the free x and y columns (all_x).
-    assert calls == [{"nrows": 0, "default_unit": "", "fractions_num": False}, {"nrows": 0, "all_x": True}]
+    # The readings of the curves and of the free x and y columns (all_x), each one also with the full names.
+    assert calls == [{"nrows": 0, "default_unit": "", "fractions_num": False},
+                     {"nrows": 0, "default_unit": "", "fractions_num": False, "full_names": True},
+                     {"nrows": 0, "all_x": True},
+                     {"nrows": 0, "all_x": True, "full_names": True}]
 
 
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert scan_folder(tmp_path)[4].values.tolist() == [["Fraction (Fraction)", "Fraction", "Fraction", ""]]
+    assert scan_folder(tmp_path)[4].values.tolist() == [
+        ["Fraction (Fraction)", "Fraction", "Fraction", "Fraction ml", "Fraction ml (Fraction)", ""]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):
