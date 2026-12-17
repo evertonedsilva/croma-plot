@@ -10,7 +10,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, split_column_name, NO_UNIT, UNTITLED_NAME, UNTITLED_COLUMN
+from reader import scan_folder, split_column_name, empty_curves_table, NO_UNIT
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -201,25 +201,13 @@ def choice_button_text(chosen):
     return f"{first}   {SELECTED_MORE_TEXT.format(len(chosen) - 1)}"
 
 
-def curve_label(curve):
-    """Text of a curve in the lists of the y axes, e.g. ("Cond", "mS/cm") -> "Cond (mS/cm)".
+def curve_label(name, unit):
+    """Text of a curve in the lists of the y axes, e.g. "Cond", "mS/cm" -> "Cond (mS/cm)".
 
     A curve with no unit (NO_UNIT) shows "-", so the user sees that none was found; only on the screen,
     the column keeps its name.
     """
-    name, unit = curve
     return f"{name} ({'-' if unit == NO_UNIT else unit})"
-
-
-def curve_column(curve):
-    """Real name of the column of a curve (the one the plot looks for), e.g. ("Cond", "mS/cm") -> "Cond (mS/cm)".
-
-    A curve with no unit (NO_UNIT) is the column with only its name, with no "(-)": that one is only on the screen.
-    """
-    name, unit = curve
-    if unit != NO_UNIT:
-        return f"{name} ({unit})"
-    return UNTITLED_COLUMN if name == UNTITLED_NAME else name
 
 
 def column_label(column):
@@ -227,7 +215,7 @@ def column_label(column):
 
     A column with no unit (NO_UNIT) shows "-", like a curve with no unit (see curve_label).
     """
-    return curve_label(split_column_name(column))
+    return curve_label(*split_column_name(column))
 
 
 def single_choice_button_text(label):
@@ -1120,15 +1108,16 @@ def create_interface():
                                            command=lambda label=label: mark_curve(y_axis, label))
         y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
 
-    # What the Source folder has for the lists of the custom axes: its curves and its columns (scan_folder).
-    folder_lists = {'curves': [], 'columns': []}
+    # What the Source folder has for the lists of the custom axes: its table of curves and its columns (scan_folder).
+    folder_lists = {'curves': empty_curves_table(), 'columns': []}
 
     def fill_axes_lists():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
         column_items = [(column_label(column), column) for column in folder_lists['columns']]
-        curve_items = [(curve_label(curve), curve_column(curve)) for curve in folder_lists['curves']]
+        curve_items = [(curve_label(name, unit), key1)
+                       for key1, name, unit in folder_lists['curves'].itertuples(index=False)]
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             fill_x_column_list(x_axis, column_items)
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)

@@ -721,7 +721,10 @@ def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
 
 def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    assert scan_folder(tmp_path) == ([], [], 0, [], [], [])
+    wavelengths, unreadable, file_count, units, curves, columns = scan_folder(tmp_path)
+    assert (wavelengths, unreadable, file_count, units, columns) == ([], [], 0, [], [])
+    assert curves.empty
+    assert list(curves.columns) == reader.CURVES_TABLE_COLUMNS
 
 
 def test_scan_folder_gives_a_text_file_as_unreadable():
@@ -740,11 +743,15 @@ def test_scan_folder_with_only_readable_files_has_no_unreadable(tmp_path):
 
 
 def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(tmp_path):
-    # For the lists of the window: the name and unit of each curve found in the folder.
+    # For the lists of the window: a table with the key (the real name of the column), the name and the unit
+    # of each curve found in the folder.
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm", "UV2_254nm"])
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    assert scan_folder(tmp_path)[4] == [("Run:10_UV1_280nm", "mAU"), ("Run:10_UV2_254nm", "mAU")]
+    curves = scan_folder(tmp_path)[4]
+    assert list(curves.columns) == reader.CURVES_TABLE_COLUMNS
+    assert curves.values.tolist() == [["Run:10_UV1_280nm (mAU)", "Run:10_UV1_280nm", "mAU"],
+                                      ["Run:10_UV2_254nm (mAU)", "Run:10_UV2_254nm", "mAU"]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_order(tmp_path):
@@ -870,13 +877,16 @@ def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
 
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert scan_folder(tmp_path)[4] == [("Fraction", "Fraction")]
+    assert scan_folder(tmp_path)[4].values.tolist() == [["Fraction (Fraction)", "Fraction", "Fraction"]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # wavelengths instead of an error.
-    assert scan_folder(tmp_path / "missing") == ([], [], 0, [], [], [])
+    wavelengths, unreadable, file_count, units, curves, columns = scan_folder(tmp_path / "missing")
+    assert (wavelengths, unreadable, file_count, units, columns) == ([], [], 0, [], [])
+    assert curves.empty
+    assert list(curves.columns) == reader.CURVES_TABLE_COLUMNS
 
 
 def test_find_columns_ignores_wavelength_in_run_name():

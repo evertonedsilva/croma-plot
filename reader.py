@@ -509,6 +509,26 @@ def find_curves(columns):
     return curves
 
 
+# Columns of the table of the curves of a folder (see scan_folder): the real name of the column that the plot
+# looks for (key1), and the name and unit that the files have.
+CURVES_TABLE_COLUMNS = ["key1", "name", "unit"]
+
+
+def curve_column(name, unit):
+    """Real name of the column of a curve (the one the plot looks for), e.g. "Cond", "mS/cm" -> "Cond (mS/cm)".
+
+    A curve with no unit (NO_UNIT) is the column with only its name, with no "(-)": that one is only on the screen.
+    """
+    if unit != NO_UNIT:
+        return f"{name} ({unit})"
+    return UNTITLED_COLUMN if name == UNTITLED_NAME else name
+
+
+def empty_curves_table():
+    """The table of the curves with no curve."""
+    return pd.DataFrame(columns=CURVES_TABLE_COLUMNS)
+
+
 def sort_units(units):
     """The units as a list: "ml" first, then "min", then the others in alphabetical order."""
     first = [unit for unit in ('ml', 'min') if unit in units]
@@ -523,17 +543,18 @@ def scan_folder(folder):
     files that could not be read, as (file name, error message); they do not stop the others.
     file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
-    of a file is the one find_elution_unit gives; a file with no unit has none. curves are the
-    (name, unit) of the curves of every file, as find_curves gives them, each one once, in alphabetical order.
+    of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (CURVES_TABLE_COLUMNS)
+    with a row for each curve of every file (its value columns, the 2nd, 4th...), each one once, in alphabetical
+    order: key1 is the real name of its column (curve_column), name and unit are the ones of the files.
     columns are the names of the columns of every file read with all_x (for the free x and y columns),
     each one once, in alphabetical order; a column with no unit has NO_UNIT.
-    A missing folder gives ([], [], 0, [], [], []).
+    A missing folder gives ([], [], 0, [], an empty table of curves, []).
     """
     if not os.path.isdir(folder):
-        return [], [], 0, [], [], []
+        return [], [], 0, [], empty_curves_table(), []
     wavelengths = set()
     units = set()
-    curves = set()
+    curve_rows = []
     all_x_columns = set()
     unreadable = []
     file_count = 0
@@ -551,12 +572,16 @@ def scan_folder(folder):
                 unit = find_elution_unit(columns)
                 if unit:
                     units.add(unit)
-                curves.update(find_curves(columns))
+                # The curves are the value columns (2nd, 4th...): one row of the table for each.
+                for column in columns[1::2]:
+                    curve_name, curve_unit = split_column_name(column)
+                    curve_rows.append((curve_column(curve_name, curve_unit), curve_name, curve_unit))
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
                 all_x_columns.update(read_unicorn_file(os.path.join(folder, name), nrows=0, all_x=True).columns)
             except Exception as error:
                 unreadable.append((name, str(error)))
-    curves = sorted(curves, key=lambda curve: (curve[0].lower(), curve[1].lower()))
-    return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units), curves,
+    curves_table = pd.DataFrame(curve_rows, columns=CURVES_TABLE_COLUMNS).drop_duplicates()
+    curves_table = curves_table.sort_values(["name", "unit"], key=lambda values: values.str.lower(), ignore_index=True)
+    return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units), curves_table,
             sorted(all_x_columns, key=str.lower))
