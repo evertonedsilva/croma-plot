@@ -829,11 +829,11 @@ def create_interface():
 
     # Which fraction names to show: all of them, or only the ones typed in the field.
     Label(fraction_names_row, text="Show Fraction Names:").pack(side=LEFT, padx=(40, 2))
-    fraction_names_aut = StringVar(value='y')
+    fraction_names_aut = BooleanVar(value=True)
     # "All": show the names of every fraction.
-    fraction_names_name_aut_button = Radiobutton(fraction_names_row, text="All", variable=fraction_names_aut, value="y", command=lambda: set_enabled(False, [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_aut_button = Radiobutton(fraction_names_row, text="All", variable=fraction_names_aut, value=True, command=lambda: set_enabled(False, [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_aut_button.pack(side=LEFT)
-    fraction_names_name_user_button = Radiobutton(fraction_names_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: set_enabled(True, [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_user_button = Radiobutton(fraction_names_row, text="Selected:", variable=fraction_names_aut, value=False, command=lambda: set_enabled(True, [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_user_button.pack(side=LEFT, padx=(10, 0))
     # Fractions typed by the user, separated by commas (on only with "Selected:").
     fraction_names_user = StringVar(value=DEFAULT_SELECTED_FRACTIONS)
@@ -1502,7 +1502,7 @@ def create_interface():
         if legend_problem:
             messagebox.showwarning("Legend columns", legend_problem)
             return
-        if fraction_names_aut.get() == 'n':  # the typed list is used only with "Selected:"
+        if not fraction_names_aut.get():  # the typed list is used only with "Selected:"
             fractions_problem = selected_fractions_problem(fraction_names_field.get())
             if fractions_problem:
                 messagebox.showwarning("Selected fractions", fractions_problem)

@@ -423,7 +423,7 @@ def test_with_all_the_fraction_names_the_boxes_of_the_selected_fractions_are_not
     ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
     path = tmp_path / "cond_and_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=0, fraction_names_auto='y')
+    cfg = PlotConfig(x_unit="ml", plot_pdf=0, plot_grad=0, fraction_names_auto=True)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1105,24 +1105,24 @@ def plot_fractions_warnings(cfg, x_axis=Axis(0, 4, 1)):
 
 
 def test_plot_fractions_warns_about_the_selected_fractions_that_are_not_in_the_file():
-    cfg = PlotConfig(fraction_names_auto='n', selected_fractions='A1, 7, B9')
+    cfg = PlotConfig(fraction_names_auto=False, selected_fractions='A1, 7, B9')
     assert plot_fractions_warnings(cfg) == ["Fractions not found: 7, B9"]
 
 
 def test_plot_fractions_does_not_warn_when_all_the_selected_fractions_are_in_the_file():
-    cfg = PlotConfig(fraction_names_auto='n', selected_fractions='A1, 3')
+    cfg = PlotConfig(fraction_names_auto=False, selected_fractions='A1, 3')
     assert plot_fractions_warnings(cfg) == []
 
 
 def test_plot_fractions_does_not_warn_about_the_typed_list_when_all_the_names_are_shown():
     # With "All" the typed list is not used.
-    cfg = PlotConfig(fraction_names_auto='y', selected_fractions='7')
+    cfg = PlotConfig(fraction_names_auto=True, selected_fractions='7')
     assert plot_fractions_warnings(cfg) == []
 
 
 def test_plot_fractions_does_not_warn_about_a_selected_fraction_outside_the_x_range():
     # The fraction 3 is in the file; it only is not in the range of the x axis (0 to 2.5).
-    cfg = PlotConfig(fraction_names_auto='n', selected_fractions='3')
+    cfg = PlotConfig(fraction_names_auto=False, selected_fractions='3')
     assert plot_fractions_warnings(cfg, Axis(0, 2.5, 1)) == []
 
 
@@ -1136,7 +1136,7 @@ def test_plot_fractions_finds_the_selected_fractions_when_all_the_names_are_numb
     data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": [1.0, 2.0, 3.0]})
     figure, axes = plt.subplots()
     warnings = []
-    plot_fractions(PlotConfig(fraction_names_auto='n', selected_fractions='2'), data, "Frac (ml)", "Frac (num)",
+    plot_fractions(PlotConfig(fraction_names_auto=False, selected_fractions='2'), data, "Frac (ml)", "Frac (num)",
                    "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2), axes, warn=warnings.append)
     plt.close(figure)
     assert warnings == []
@@ -1414,7 +1414,7 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
     # the categorical axis shows all its bars and all its names.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=("Run:10_Fraction (Fraction)",), y2_type="cat",
-                        only_selected_frac_bars=1, fraction_names_auto='n', selected_fractions='2',
+                        only_selected_frac_bars=1, fraction_names_auto=False, selected_fractions='2',
                         emphasize_selected_frac_bars=1)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)

@@ -277,7 +277,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     legend, or None. Also draws any categorical curve of the custom y axes (names in place of fractions).
 
     The names in hidden_names (Waste / Out 1) get no bar and no name. warn, if given, is called with the message
-    "Fractions not found: ..." when a fraction typed in selected_fractions (used with fraction_names_auto 'n')
+    "Fractions not found: ..." when a fraction typed in selected_fractions (used with fraction_names_auto False)
     is not in the file.
     """
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
@@ -288,7 +288,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
 
     fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], hidden_names)
     fraction_data = fraction_data[~fraction_data[names].isin(hidden_names)]
-    if warn and cfg.fraction_names_auto == 'n':
+    if warn and not cfg.fraction_names_auto:
         names_in_file = set(fraction_data[names].astype(str))
         not_found = [name for name in parse_selected_fractions(cfg.selected_fractions) if name not in names_in_file]
         if not_found:
@@ -307,12 +307,12 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
                                alpha=cfg.cat_bar_opacity)
 
     # Highlighted fractions (e.g. the ones that went to a gel) and their names.
-    if len(cfg.selected_fractions) > 0 or cfg.fraction_names_auto == 'y':
+    if len(cfg.selected_fractions) > 0 or cfg.fraction_names_auto:
         selected = pd.DataFrame({"select fractions": parse_selected_fractions(cfg.selected_fractions)})
         fractions_in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
 
         if not fractions_in_range.empty:
-            if cfg.fraction_names_auto == 'y':
+            if cfg.fraction_names_auto:
                 merged_fractions = fractions_in_range
             else:
                 merged_fractions = pd.merge(fractions_in_range, selected, left_on=names, right_on="select fractions", how='inner')
@@ -606,7 +606,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
             # The options of the fractions are only for the fractions: all the bars and all the names,
             # with the categorical sizes (the names go above these bars).
             cat_cfg = replace(cfg, only_selected_frac_bars=0, emphasize_selected_frac_bars=0, plot_frac_names=1,
-                              fraction_names_auto='y', selected_bar_height=cfg.cat_bar_height)
+                              fraction_names_auto=True, selected_bar_height=cfg.cat_bar_height)
             for name, volume, column, _ in found:
                 # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.
                 bars = plot_fractions(cat_cfg, data_raw, volume, column, name, x_axis, FRACTION_AXIS, axes,
@@ -794,7 +794,7 @@ def chroma_plotting(cfg, file_path, destination_dir):
     if plot_frac == 1:
         # With "All" the boxes of the selected fractions are off in the window, but may keep what was chosen with
         # "Selected:": they are not used, and the bars are drawn as with their defaults (both marked).
-        fraction_cfg = cfg if cfg.fraction_names_auto == 'n' else replace(
+        fraction_cfg = cfg if not cfg.fraction_names_auto else replace(
             cfg, only_selected_frac_bars=1, emphasize_selected_frac_bars=1)
         bars = plot_fractions(fraction_cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis,
                               main_axes, warn=warn)

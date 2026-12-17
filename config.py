@@ -71,7 +71,7 @@ class PlotConfig:
     # Fractions only
     plot_frac_names: int = 1  # names of the fractions; a categorical custom axis always shows its names
     selected_fractions: str = '2,3,4,5'
-    fraction_names_auto: str = 'y'  # 'y' = all fractions, 'n' = only selected_fractions
+    fraction_names_auto: bool = True  # True = all fractions, False = only selected_fractions
     only_selected_frac_bars: int = 1
     emphasize_selected_frac_bars: int = 1
     selected_bar_width: float = 0.8
