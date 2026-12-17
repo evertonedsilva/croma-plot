@@ -645,6 +645,23 @@ class FakeVariable:
         self.value = value
 
 
+class FakeField:
+    """Stands for a tkinter field, which needs a window: keeps the state it was given."""
+    def __init__(self):
+        self.state = None
+
+    def config(self, state):
+        self.state = state
+
+
+def test_set_enabled_turns_the_fields_on_with_true_and_off_with_false():
+    fields = [FakeField(), FakeField()]
+    chroma_plot_gui.set_enabled(True, fields)
+    assert [field.state for field in fields] == [chroma_plot_gui.NORMAL] * 2
+    chroma_plot_gui.set_enabled(False, fields)
+    assert [field.state for field in fields] == [chroma_plot_gui.DISABLED] * 2
+
+
 def test_select_directory_sets_the_folder_and_says_it_was_chosen(monkeypatch):
     monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: "C:/runs")
     variable = FakeVariable("C:/")

@@ -529,13 +529,10 @@ def select_directory(path_var):
         path_var.set(directory)
     return bool(directory)
 
-def toggle_entries_n(option, entry_list):
-    if option == "n":
-        for entry in entry_list:
-            entry.config(state=NORMAL)
-    else:
-        for entry in entry_list:
-            entry.config(state=DISABLED)
+def set_enabled(enabled, widgets):
+    """Turn the widgets on (True) or off (False)."""
+    for widget in widgets:
+        widget.config(state=NORMAL if enabled else DISABLED)
 
 def create_interface():
     main_window = Tk()
@@ -834,9 +831,9 @@ def create_interface():
     Label(fraction_names_row, text="Show Fraction Names:").pack(side=LEFT, padx=(40, 2))
     fraction_names_aut = StringVar(value='y')
     # "All": show the names of every fraction.
-    fraction_names_name_aut_button = Radiobutton(fraction_names_row, text="All", variable=fraction_names_aut, value="y", command=lambda: toggle_entries_n("All", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_aut_button = Radiobutton(fraction_names_row, text="All", variable=fraction_names_aut, value="y", command=lambda: set_enabled(False, [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_aut_button.pack(side=LEFT)
-    fraction_names_name_user_button = Radiobutton(fraction_names_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: toggle_entries_n("n", [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
+    fraction_names_name_user_button = Radiobutton(fraction_names_row, text="Selected:", variable=fraction_names_aut, value="n", command=lambda: set_enabled(True, [fraction_names_field, only_selected_frac_bars_button, emphasize_selected_frac_bars_button]), state=NORMAL)
     fraction_names_name_user_button.pack(side=LEFT, padx=(10, 0))
     # Fractions typed by the user, separated by commas (on only with "Selected:").
     fraction_names_user = StringVar(value=DEFAULT_SELECTED_FRACTIONS)
@@ -951,8 +948,8 @@ def create_interface():
     Label(x_limits, text="X min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     x_min_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_min_user_field])).grid(column=1, row=0, sticky="we")
-    Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value="n", command=lambda: toggle_entries_n("n", [x_min_user_field])).grid(column=2, row=0, sticky="we")
+    Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value="y", command=lambda: set_enabled(False, [x_min_user_field])).grid(column=1, row=0, sticky="we")
+    Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value="n", command=lambda: set_enabled(True, [x_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
     x_min_user = DoubleVar(value=DEFAULT_X_MIN)
     x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
@@ -962,8 +959,8 @@ def create_interface():
     Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
     x_max_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [x_max_user_field])).grid(column=1, row=1, sticky="we")
-    Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value="n", command=lambda: toggle_entries_n("n", [x_max_user_field])).grid(column=2, row=1, sticky="we")
+    Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value="y", command=lambda: set_enabled(False, [x_max_user_field])).grid(column=1, row=1, sticky="we")
+    Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value="n", command=lambda: set_enabled(True, [x_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
     x_max_user = DoubleVar(value=DEFAULT_X_MAX)
     x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
@@ -975,8 +972,8 @@ def create_interface():
     Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     y_min_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_min_user_field])).grid(column=1, row=0, sticky="we")
-    Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value="n", command=lambda: toggle_entries_n("n",[y_min_user_field])).grid(column=2, row=0, sticky="we")
+    Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value="y", command=lambda: set_enabled(False, [y_min_user_field])).grid(column=1, row=0, sticky="we")
+    Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value="n", command=lambda: set_enabled(True, [y_min_user_field])).grid(column=2, row=0, sticky="we")
     # user input field
     y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
     y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
@@ -986,8 +983,8 @@ def create_interface():
     Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
     y_max_aut = StringVar(value='y')
     # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value="y", command=lambda: toggle_entries_n("Automatic", [y_max_user_field])).grid(column=1, row=1, sticky="we")
-    Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value="n", command=lambda: toggle_entries_n("n", [y_max_user_field])).grid(column=2, row=1, sticky="we")
+    Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value="y", command=lambda: set_enabled(False, [y_max_user_field])).grid(column=1, row=1, sticky="we")
+    Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value="n", command=lambda: set_enabled(True, [y_max_user_field])).grid(column=2, row=1, sticky="we")
     # user input field
     y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
     y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
@@ -1022,7 +1019,7 @@ def create_interface():
         unit_row = Frame(column)
         unit_row.grid(column=0, row=2, columnspan=4, sticky='w')
         Checkbutton(unit_row, text=f"Correct All {axis} Units To", variable=correct_all_unit,
-                    command=lambda: toggle_entries_n("n" if correct_all_unit.get() else "y", [unit_field])
+                    command=lambda: set_enabled(correct_all_unit.get(), [unit_field])
                     ).pack(side=LEFT)
         unit_field = Entry(unit_row, textvariable=unit_text, width=8, state=DISABLED)
         unit_field.pack(side=LEFT, padx=(2, 0))
@@ -1043,9 +1040,9 @@ def create_interface():
             field = Entry(column, textvariable=value, width=5, state=DISABLED)
             Label(column, text=f"{axis} {limit}:").grid(column=0, row=row, sticky='e')
             Radiobutton(column, text="Automatic", variable=auto, value='y',
-                        command=lambda field=field: toggle_entries_n("y", [field])).grid(column=1, row=row, sticky='w')
+                        command=lambda field=field: set_enabled(False, [field])).grid(column=1, row=row, sticky='w')
             Radiobutton(column, text="Custom:", variable=auto, value='n',
-                        command=lambda field=field: toggle_entries_n("n", [field])).grid(column=2, row=row, sticky='w')
+                        command=lambda field=field: set_enabled(True, [field])).grid(column=2, row=row, sticky='w')
             field.grid(column=3, row=row, sticky='w')
             limits[limit] = (auto, value)
             limit_fields[limit] = field
