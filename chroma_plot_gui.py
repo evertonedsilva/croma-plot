@@ -248,8 +248,9 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
     a dict with chosen (the curves), correct_all_checked, unit (the typed one), type ("num" or "cat") and limits
     ({"min": (auto, value), "max": (auto, value)}). The typed unit is used only with correct_all_checked on; ""
-    is the unit found in the files. free_x: "FREE X & Y CHOSEN" is on; x_columns are then the columns chosen
-    for X1, X2 and X3 ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
+    is the unit found in the files. free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_columns are then the
+    columns chosen for X1, X2 and X3 ("" = none), sent only with it. problem is the reason why the plot cannot
+    go on, or None.
     """
     if not custom:
         return {"custom_y_axes": False}, None
@@ -1126,7 +1127,7 @@ def create_interface():
     def fill_axes_lists():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
-        "FREE X & Y CHOSEN"."""
+        "FREE CHOOSE ANY COLUMN AS X or Y"."""
         column_items = [(column_label(column), column) for column in folder_lists['columns']]
         curve_items = [(curve_label(curve), curve_column(curve)) for curve in folder_lists['curves']]
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
@@ -1134,8 +1135,8 @@ def create_interface():
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)
 
     def apply_free_x():
-        """With "FREE X & Y CHOSEN", show X1, X2 and X3, each one above the y axis of the same number;
-        without it, hide them. The lists of the y axes change (columns or curves), so nothing stays marked."""
+        """With "FREE CHOOSE ANY COLUMN AS X or Y", show X1, X2 and X3, each one above the y axis of the same
+        number; without it, hide them. The lists of the y axes change (columns or curves), so nothing stays marked."""
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             if free_x.get():
                 x_axis['frame'].pack(side=TOP, anchor='w', before=y_axis['frame'])
@@ -1148,8 +1149,8 @@ def create_interface():
     custom_axes_block = Frame(content_frame)
     custom_axes_block.grid(column=1, row=row_interface, columnspan=20, sticky='w', pady=(8, 1))
     free_x = BooleanVar(value=False)
-    Checkbutton(custom_axes_block, text="FREE X & Y CHOSEN", variable=free_x,
-                command=apply_free_x).pack(side=TOP, anchor='w', padx=(5, 0))
+    Checkbutton(custom_axes_block, text="FREE CHOOSE ANY COLUMN AS X or Y", variable=free_x,
+                command=apply_free_x).pack(side=TOP)
     axes_row = Frame(custom_axes_block)
     axes_row.pack(side=TOP, anchor='w')
     x_axes_boxes = []

@@ -153,7 +153,7 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
         "y3_columns": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
-        # Without "FREE X & Y CHOSEN", the free x axes are off and empty.
+        # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axes are off and empty.
         "free_x": False, "x1_column": "", "x2_column": "", "x3_column": "",
     }
     # The PlotConfig takes all of them.
