@@ -460,7 +460,7 @@ def test_without_absorbance_the_fraction_names_are_above_the_bars_inside_y1(tmp_
 
 
 def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monkeypatch):
-    # "Label Bar Distance (% Bar Height)": with 0.5, the lowest name is half of the height of a bar
+    # "Name Label Distance (% Bar Height)": with 0.5, the lowest name is half of the height of a bar
     # above the top of the bars.
     lines = [
         "10\t\t10\t",
@@ -481,7 +481,7 @@ def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monk
 
 
 def test_fraction_labels_and_axis_numbers_have_each_one_size(tmp_path, monkeypatch):
-    # "Categorical Label Size" (cat_label_size) is only for the names of the fractions; the numbers
+    # "Name Label Size" (cat_label_size) is only for the names of the fractions; the numbers
     # of the axes have their own size (tick_label_size).
     lines = [
         "10\t\t10\t",
