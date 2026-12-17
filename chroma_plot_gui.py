@@ -10,7 +10,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, split_column_name, empty_curves_table, NO_UNIT
+from reader import scan_folder, empty_table, NO_UNIT
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -208,14 +208,6 @@ def curve_label(name, unit):
     the column keeps its name.
     """
     return f"{name} ({'-' if unit == NO_UNIT else unit})"
-
-
-def column_label(column):
-    """Text of a column in the lists of the free x and y columns, e.g. "Cond (mS/cm)".
-
-    A column with no unit (NO_UNIT) shows "-", like a curve with no unit (see curve_label).
-    """
-    return curve_label(*split_column_name(column))
 
 
 def single_choice_button_text(label):
@@ -1108,14 +1100,16 @@ def create_interface():
                                            command=lambda label=label: mark_curve(y_axis, label))
         y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
 
-    # What the Source folder has for the lists of the custom axes: its table of curves and its columns (scan_folder).
-    folder_lists = {'curves': empty_curves_table(), 'columns': []}
+    # What the Source folder has for the lists of the custom axes: its table of curves and its table of columns
+    # (scan_folder).
+    folder_lists = {'curves': empty_table(), 'columns': empty_table()}
 
     def fill_axes_lists():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
-        column_items = [(column_label(column), column) for column in folder_lists['columns']]
+        column_items = [(curve_label(name, unit), key1)
+                        for key1, name, unit in folder_lists['columns'].itertuples(index=False)]
         curve_items = [(curve_label(name, unit), key1)
                        for key1, name, unit in folder_lists['curves'].itertuples(index=False)]
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
@@ -1529,7 +1523,7 @@ def create_interface():
             if y_order_problem:
                 messagebox.showwarning("Y axes limits", y_order_problem)
                 return
-        # The lists of X1, X2 and X3 show column_label, but the plot looks for the real name of the column.
+        # The lists of X1, X2 and X3 show curve_label, but the plot looks for the real name of the column.
         x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), '') for x_axis in x_axes_boxes]
         custom_parameters, custom_problem = custom_axes_settings(
             custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [],

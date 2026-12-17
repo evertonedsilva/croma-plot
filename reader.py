@@ -509,9 +509,9 @@ def find_curves(columns):
     return curves
 
 
-# Columns of the table of the curves of a folder (see scan_folder): the real name of the column that the plot
-# looks for (key1), and the name and unit that the files have.
-CURVES_TABLE_COLUMNS = ["key1", "name", "unit"]
+# Columns of the tables of the curves and of the columns of a folder (see scan_folder): the real name of the
+# column that the plot looks for (key1), and the name and unit that the files have.
+TABLE_COLUMNS = ["key1", "name", "unit"]
 
 
 def curve_column(name, unit):
@@ -524,9 +524,16 @@ def curve_column(name, unit):
     return UNTITLED_COLUMN if name == UNTITLED_NAME else name
 
 
-def empty_curves_table():
-    """The table of the curves with no curve."""
-    return pd.DataFrame(columns=CURVES_TABLE_COLUMNS)
+def empty_table():
+    """A table (TABLE_COLUMNS) with no row."""
+    return pd.DataFrame(columns=TABLE_COLUMNS)
+
+
+def make_table(rows, sort_by):
+    """A table (TABLE_COLUMNS) with the rows (key1, name, unit), each one once, in alphabetical order of the
+    columns of sort_by, e.g. ["name", "unit"] (the case does not count)."""
+    table = pd.DataFrame(rows, columns=TABLE_COLUMNS).drop_duplicates()
+    return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
 
 def sort_units(units):
@@ -543,19 +550,20 @@ def scan_folder(folder):
     files that could not be read, as (file name, error message); they do not stop the others.
     file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
-    of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (CURVES_TABLE_COLUMNS)
+    of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
     with a row for each curve of every file (its value columns, the 2nd, 4th...), each one once, in alphabetical
     order: key1 is the real name of its column (curve_column), name and unit are the ones of the files.
-    columns are the names of the columns of every file read with all_x (for the free x and y columns),
-    each one once, in alphabetical order; a column with no unit has NO_UNIT.
-    A missing folder gives ([], [], 0, [], an empty table of curves, []).
+    columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
+    and y columns), each one once, in alphabetical order of key1, its name in the file; a column with no unit
+    has NO_UNIT.
+    A missing folder gives ([], [], 0, [], an empty table, an empty table).
     """
     if not os.path.isdir(folder):
-        return [], [], 0, [], empty_curves_table(), []
+        return [], [], 0, [], empty_table(), empty_table()
     wavelengths = set()
     units = set()
     curve_rows = []
-    all_x_columns = set()
+    column_rows = []
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
@@ -578,10 +586,10 @@ def scan_folder(folder):
                     curve_rows.append((curve_column(curve_name, curve_unit), curve_name, curve_unit))
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
-                all_x_columns.update(read_unicorn_file(os.path.join(folder, name), nrows=0, all_x=True).columns)
+                for column in read_unicorn_file(os.path.join(folder, name), nrows=0, all_x=True).columns:
+                    column_name, column_unit = split_column_name(column)
+                    column_rows.append((column, column_name, column_unit))
             except Exception as error:
                 unreadable.append((name, str(error)))
-    curves_table = pd.DataFrame(curve_rows, columns=CURVES_TABLE_COLUMNS).drop_duplicates()
-    curves_table = curves_table.sort_values(["name", "unit"], key=lambda values: values.str.lower(), ignore_index=True)
-    return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units), curves_table,
-            sorted(all_x_columns, key=str.lower))
+    return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units),
+            make_table(curve_rows, ["name", "unit"]), make_table(column_rows, ["key1"]))
