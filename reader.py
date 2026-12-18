@@ -1,7 +1,7 @@
 """Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
 import os
 import re
-from collections import Counter
+from collections import Counter, namedtuple
 from itertools import islice
 
 import pandas as pd
@@ -572,25 +572,105 @@ def split_column_name(column):
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 
 
-def curve_kind(name):
-    """(kind, wavelength) of a curve, from its name: kind is "UV" (with its wavelength, e.g. "280"), "Cond",
-    "Conc" or "Fraction", found by the patterns of find_columns; ("", "") for a curve that the program does not know.
-    """
-    match = re.search(r'UV ?\d+_(\d+)', name)
-    if match:
-        return "UV", match.group(1)
-    for kind in ("Cond", "Conc", "Fraction"):
-        if any(re.search(pattern, name) for pattern in CURVE_PATTERNS[kind]):
-            return kind, ""
-    return "", ""
-
-
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name and unit that
 # the files have, the full name (all the words of the header, the one of the unit too), the key (full name +
 # unit, as read with full_names: the name of the column that the plot looks for), and the kind and the wavelength
-# of the curve (see curve_kind; "" in the table of the columns), then the unit that the user types ("" until then).
+# of the curve (see search_columns; "" in the table of the columns), then the unit that the user types ("" until then).
 ROW_COLUMNS = ["name", "unit", "full_name", "key", "kind", "wavelength"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
+
+# Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
+# next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.
+# "UV 1_280": up to 3 digits ("UV 1_2800" is 280). The group is atomic (?>...) so that, with a symbol right after the
+# digits ("UV 1_280@x"), it does not give up a digit to get past it ("28").
+UV_NUMBER = r'(?<![^\w ]|\d)UV ?\d+_((?>\d{1,3}))(?![^\w ])'
+UV_THREE_DIGITS = r'(?<![^\w ]|\d)UV ?(\d{3})(?![^\w ]|\d)'       # "UV280", "UV 280"
+UV_WORD = r'\bUV\b'
+UV_UNIT = r'\bm?AU\b'
+THREE_DIGITS = r'(?<![^\w ]|\d)(\d{3})(?![^\w ]|\d)'              # the number of a UV found with no wavelength
+
+X_SIDE, Y_SIDE = 0, 1
+
+
+# A step of search_columns. kind: the kind that it gives. patterns: tried in order, up to the first one that
+# finds something. side: the column of the pair where it looks (X_SIDE or Y_SIDE). number: the group of the
+# pattern is the wavelength. number_sides: where the number of a UV found with no wavelength is looked for
+# later, in order (the x and then the y, or only the y); () if it is not looked for.
+SearchStep = namedtuple("SearchStep", "kind patterns side number number_sides")
+
+SEARCH_STEPS = [
+    SearchStep("Cond", CURVE_PATTERNS["Cond"], Y_SIDE, False, ()),
+    SearchStep("Conc", CURVE_PATTERNS["Conc"], Y_SIDE, False, ()),
+    SearchStep("Fraction", CURVE_PATTERNS["Fraction"], Y_SIDE, False, ()),
+    SearchStep("UV", [UV_NUMBER], X_SIDE, True, ()),
+    SearchStep("UV", [UV_NUMBER], Y_SIDE, True, ()),
+    SearchStep("UV", [UV_THREE_DIGITS], X_SIDE, True, ()),
+    SearchStep("UV", [UV_THREE_DIGITS], Y_SIDE, True, ()),
+    SearchStep("UV", [UV_WORD], X_SIDE, False, (X_SIDE, Y_SIDE)),
+    SearchStep("UV", [UV_WORD], Y_SIDE, False, (X_SIDE, Y_SIDE)),
+    SearchStep("UV", [UV_UNIT], Y_SIDE, False, (Y_SIDE,)),
+]
+
+
+def text_after(match):
+    """How much text the column name has after the part that the pattern found."""
+    return len(match.string) - match.end()
+
+
+def give_wavelengths(rows, found):
+    """Write in the rows the wavelengths of found, a list of (index of the row, match whose group is the wavelength).
+
+    Each wavelength goes to one row of the file only: among the ones that give it, the one with the least text after
+    the part found (on a tie, the first); none, if a row already has it. The others keep the wavelength "".
+    """
+    wavelength = ROW_COLUMNS.index("wavelength")
+    used = {row[wavelength] for row in rows}
+    for number in dict.fromkeys(match.group(1) for _, match in found):
+        if number not in used:
+            index, _ = min((item for item in found if item[1].group(1) == number), key=lambda item: text_after(item[1]))
+            rows[index][wavelength] = number
+
+
+def search_columns(columns, rows):
+    """Write the kind and the wavelength of each curve of a file in its row.
+
+    columns are the names of the columns of the file, read in pairs (x axis, value), and rows the rows of its curves
+    (ROW_COLUMNS, as lists), one for each value column, in the same order. The steps of SEARCH_STEPS are taken in
+    order, each one only on the pairs that the ones before did not classify (a curve has one kind):
+    Cond, Conc and Fraction give one curve each, the one with the least text after the name found (the run name
+    before it does not count; on a tie, the first); every curve found by a step of UV is UV, and each wavelength goes
+    to one curve only (see give_wavelengths). Then, the number of the UV found with no wavelength (by the word "UV"
+    or by the unit "mAU") is looked for: three digits on their own. A curve not found keeps the kind "".
+    """
+    kind = ROW_COLUMNS.index("kind")
+    pairs = list(zip(columns[0::2], columns[1::2]))
+    remaining = list(range(len(pairs)))
+    no_number = []  # (index of the pair, sides where its number is looked for)
+    for step in SEARCH_STEPS:
+        found = []
+        for pattern in step.patterns:
+            found = [(index, re.search(pattern, pairs[index][step.side])) for index in remaining]
+            found = [(index, match) for index, match in found if match]
+            if found:
+                break
+        if found and step.kind != "UV":
+            found = [min(found, key=lambda item: text_after(item[1]))]
+        for index, _ in found:
+            rows[index][kind] = step.kind
+            remaining.remove(index)
+        if step.number:
+            give_wavelengths(rows, found)
+        if step.number_sides:
+            no_number += [(index, step.number_sides) for index, _ in found]
+
+    found = []
+    for index, sides in sorted(no_number):
+        for side in sides:
+            match = re.search(THREE_DIGITS, pairs[index][side])
+            if match:
+                found.append((index, match))
+                break
+    give_wavelengths(rows, found)
 
 
 def empty_table():
@@ -614,8 +694,9 @@ def sort_units(units):
 
 def table_wavelengths(table):
     """The UV wavelengths of the curves of a table (see scan_folder), each one once, sorted by number,
-    e.g. ["254", "280"]."""
-    return sorted(set(table.loc[table["kind"] == "UV", "wavelength"]), key=int)
+    e.g. ["254", "280"]. A UV with no wavelength ("") is left out."""
+    uv_with_wavelength = (table["kind"] == "UV") & (table["wavelength"] != "")
+    return sorted(set(table.loc[uv_with_wavelength, "wavelength"]), key=int)
 
 
 def scan_folder(folder):
@@ -655,11 +736,14 @@ def scan_folder(folder):
                 unit = find_elution_unit(columns)
                 if unit:
                     units.add(unit)
-                # The curves are the value columns (2nd, 4th...): one row of the table for each.
+                # The curves are the value columns (2nd, 4th...): one row of the table for each, with the kind
+                # and the wavelength that search_columns writes.
+                rows = []
                 for column, full_column in zip(columns[1::2], full_columns[1::2]):
                     curve_name, curve_unit = split_column_name(column)
-                    curve_rows.append((curve_name, curve_unit, split_column_name(full_column)[0], full_column,
-                                       *curve_kind(curve_name)))
+                    rows.append([curve_name, curve_unit, split_column_name(full_column)[0], full_column, "", ""])
+                search_columns(columns, rows)
+                curve_rows += rows
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
                 all_x_columns = new_column_names(header, all_x=True)

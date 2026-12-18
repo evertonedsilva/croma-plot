@@ -3,6 +3,7 @@ from reader import (read_unicorn_file, find_columns, find_wavelengths, scan_fold
                     curve_patterns, columns_by_pattern, is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
+import re
 import pandas as pd
 import pytest
 
@@ -709,6 +710,12 @@ def test_table_wavelengths_gives_the_uv_wavelengths_once_sorted_by_number():
     assert reader.table_wavelengths(reader.make_table(rows, ["name", "unit"])) == ["280", "1000"]
 
 
+def test_table_wavelengths_leaves_out_the_uv_with_no_wavelength():
+    rows = [("UV 1_280", "mAU", "UV 1_280", "UV 1_280 (mAU)", "UV", "280"),
+            ("Sample", "mAU", "Sample", "Sample (mAU)", "UV", "")]
+    assert reader.table_wavelengths(reader.make_table(rows, ["name", "unit"])) == ["280"]
+
+
 def test_table_wavelengths_of_an_empty_table_is_empty():
     assert reader.table_wavelengths(reader.empty_table()) == []
 
@@ -758,6 +765,15 @@ def table_row(name, unit):
     return (name, unit, name, f"{name} ({unit})", "", "")
 
 
+def classify(*pairs):
+    """(kind, wavelength) of each curve, as search_columns writes them, for the pairs (x column, y column)."""
+    columns = [column for pair in pairs for column in pair]
+    rows = [list(table_row(f"y{index}", "u")) for index in range(len(pairs))]
+    reader.search_columns(columns, rows)
+    kind, wavelength = reader.ROW_COLUMNS.index("kind"), reader.ROW_COLUMNS.index("wavelength")
+    return [(row[kind], row[wavelength]) for row in rows]
+
+
 @pytest.mark.parametrize("name, expected", [
     ("UV 1_280", ("UV", "280")),
     ("Run:10_UV1_280nm", ("UV", "280")),       # the old export: no space, "nm" at the end
@@ -769,8 +785,139 @@ def table_row(name, unit):
     ("Seconds", ("", "")),                      # "cond" inside another word is not the conductivity
     ("pH", ("", "")),                           # a curve that the program does not know
 ])
-def test_curve_kind_gives_the_kind_of_a_curve_and_the_wavelength_of_the_uv(name, expected):
-    assert reader.curve_kind(name) == expected
+def test_search_columns_gives_the_kind_of_a_curve_and_the_wavelength_of_the_uv(name, expected):
+    assert classify((f"{name} (ml)", f"{name} (x)")) == [expected]
+
+
+def test_search_columns_of_no_columns_changes_nothing():
+    assert classify() == []
+
+
+def test_search_columns_finds_cond_conc_and_fraction():
+    assert classify(("Conc B (ml)", "Conc B (%)"), ("Fraction (ml)", "Fraction (Fraction)"),
+                    ("Cond (ml)", "Cond (mS/cm)")) == [("Conc", ""), ("Fraction", ""), ("Cond", "")]
+
+
+def test_search_columns_looks_for_cond_only_in_the_y_columns():
+    assert classify(("Cond (ml)", "Other (mS/cm)")) == [("", "")]
+
+
+def test_search_columns_stops_at_the_first_try_of_cond_that_finds_something():
+    # "cond_2" is found only by the 2nd try (case ignored), which is not tried: the 1st found "Cond".
+    assert classify(("cond_2 (ml)", "cond_2 (mS/cm)"), ("Cond (ml)", "Cond (mS/cm)")) == [("", ""), ("Cond", "")]
+
+
+def test_search_columns_uses_the_2nd_try_of_cond_when_the_1st_finds_nothing():
+    assert classify(("cond (ml)", "cond (mS/cm)")) == [("Cond", "")]
+
+
+def test_search_columns_gives_one_cond_the_one_with_least_text_after_the_name():
+    assert classify(("Cond_CUT (ml)", "Cond_CUT (mS/cm)"), ("Cond (ml)", "Cond (mS/cm)")) == [("", ""), ("Cond", "")]
+
+
+def test_search_columns_does_not_count_the_run_name_before_cond():
+    assert classify(("Run:10_Cond (ml)", "Run:10_Cond (mS/cm)"),
+                    ("Cond_A (ml)", "Cond_A (mS/cm)")) == [("Cond", ""), ("", "")]
+
+
+def test_search_columns_gives_cond_to_the_first_on_a_tie():
+    assert classify(("Cond (ml)", "Cond (mS/cm)"), ("Cond (ml)", "Cond (mS/cm)")) == [("Cond", ""), ("", "")]
+
+
+def test_search_columns_finds_the_wavelengths_in_the_x_columns():
+    assert classify(("UV 1_280 (ml)", "UV 1_280 (mAU)"),
+                    ("UV 2_254 (ml)", "UV 2_254 (mAU)")) == [("UV", "280"), ("UV", "254")]
+
+
+def test_search_columns_gives_a_wavelength_once_to_the_one_with_least_text_after_the_name():
+    assert classify(("UV 1_280 (ml)", "UV 1_280 (mAU)"),
+                    ("UV 2_280 (ml)", "UV 2_280 (mAU)")) == [("UV", "280"), ("UV", "")]
+    assert classify(("UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)"),
+                    ("UV 1_280 (ml)", "UV 1_280 (mAU)")) == [("UV", ""), ("UV", "280")]
+
+
+@pytest.mark.parametrize("name, wavelength", [("UV 1_2800", "280"), ("UV 1_28", "28")])
+def test_search_columns_takes_up_to_three_digits_of_the_wavelength(name, wavelength):
+    assert classify((f"{name} (ml)", f"{name} (mAU)")) == [("UV", wavelength)]
+
+
+def test_the_pattern_of_the_uv_number_does_not_take_a_symbol_before_it():
+    assert re.search(reader.UV_NUMBER, "Run@UV 1_280") is None
+
+
+@pytest.mark.parametrize("name", ["UV 1_280@x (mAU)", "UV 1_280:5 (mAU)"])
+def test_the_pattern_of_the_uv_number_does_not_take_a_symbol_after_it(name):
+    # With a symbol right after the digits, the pattern must not give up a digit ("280" -> "28") to get past it.
+    assert re.search(reader.UV_NUMBER, name) is None
+
+
+def test_search_columns_looks_for_the_wavelength_in_the_y_when_the_x_has_none():
+    assert classify(("Untitled (ml)", "UV 1_280 (mAU)")) == [("UV", "280")]
+
+
+def test_search_columns_does_not_look_in_the_y_when_the_x_has_the_wavelength():
+    assert classify(("UV 1_280 (ml)", "UV 2_254 (mAU)")) == [("UV", "280")]
+
+
+@pytest.mark.parametrize("pair", [("UV280 (ml)", "Sample (x)"), ("UV 280 (ml)", "Sample (x)"),
+                                  ("Time (ml)", "UV280 (x)")])
+def test_search_columns_finds_uv_with_three_digits_in_the_x_and_then_in_the_y(pair):
+    assert classify(pair) == [("UV", "280")]
+
+
+@pytest.mark.parametrize("column", ["UV 1", "UV28000", "UVA", "1UV280"])
+def test_the_pattern_of_uv_with_three_digits_does_not_take_other_names(column):
+    assert re.search(reader.UV_THREE_DIGITS, column) is None
+
+
+@pytest.mark.parametrize("pair", [("UV (ml)", "Sample (x)"), ("Time (ml)", "UV (x)"), ("Time (ml)", "Sample (mAU)"),
+                                  ("Time (ml)", "Sample (AU)")])
+def test_search_columns_finds_uv_by_the_word_uv_or_the_unit_with_no_wavelength(pair):
+    assert classify(pair) == [("UV", "")]
+
+
+@pytest.mark.parametrize("pair", [("UVA (ml)", "UVA (x)"), ("mAU (ml)", "Sample (x)")])
+def test_search_columns_does_not_take_uva_nor_the_unit_in_the_x(pair):
+    assert classify(pair) == [("", "")]
+
+
+@pytest.mark.parametrize("pair, wavelength", [
+    (("UV (ml)", "Sample 280 (mAU)"), "280"),        # marked by the word: the x and then the y
+    (("UV at 280 (ml)", "Sample 254 (x)"), "280"),    # found in the x: the y is not looked at
+    (("Time (ml)", "Sample 280 (mAU)"), "280"),       # marked by the unit: the y
+    (("Sample 280 (ml)", "Sample (mAU)"), ""),        # marked by the unit: not the x
+    (("UV (ml)", "Sample 28000 (mAU)"), ""),          # not three digits on their own
+])
+def test_search_columns_takes_the_number_of_the_uv_found_with_no_wavelength(pair, wavelength):
+    assert classify(pair) == [("UV", wavelength)]
+
+
+def test_search_columns_gives_each_wavelength_once_in_a_file_whatever_the_step():
+    assert classify(("UV 1_254 (ml)", "UV 1_254 (mAU)"), ("UV254 (ml)", "UV254 (mAU)"),
+                    ("UV (ml)", "Sample 254 (mAU)")) == [("UV", "254"), ("UV", ""), ("UV", "")]
+
+
+@pytest.mark.parametrize("path", EXAMPLE_FILES)
+def test_search_columns_finds_the_same_curves_as_find_columns_in_the_examples(path):
+    # The curve of each kind and wavelength is the one that the plot finds. The other UV curves (e.g.
+    # 'UV 1_280_CUT_TEMP@100,BASEM') are UV with no wavelength, so they are not in the comparison.
+    columns = new_column_names(reader.read_header_columns(path), default_unit="", fractions_num=False)
+    found = {}
+    for column, kind in zip(columns[1::2], classify(*zip(columns[0::2], columns[1::2]))):
+        if kind[0] and (kind[0] != "UV" or kind[1]):
+            found[kind] = column
+    unit = find_elution_unit(columns)
+    expected = {}
+    for kind in ("Cond", "Conc", "Fraction"):
+        expected[(kind, "")] = find_columns(columns, kind, elution_unit=unit)[1]
+    for wavelength in find_wavelengths(columns):
+        expected[("UV", wavelength)] = find_columns(columns, "UV", wavelength, elution_unit=unit)[1]
+    assert found == {kind: column for kind, column in expected.items() if column}
+
+
+def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
+    # "mAU" would make it UV, but it is Cond already.
+    assert classify(("Cond (ml)", "Cond (mAU)")) == [("Cond", "")]
 
 
 def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
@@ -835,7 +982,7 @@ def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(t
     curves = scan_folder(tmp_path)[3]
     assert list(curves.columns) == reader.TABLE_COLUMNS
     # The full name and the key are the ones of the reading with all the words of the header (full_names).
-    # The kind and the wavelength come from the name, as curve_kind gives them.
+    # The kind and the wavelength come from the names of the columns, as search_columns gives them.
     assert curves.values.tolist() == [
         ["Run:10_UV1_280nm", "mAU", "Run:10_UV1_280nm ml", "Run:10_UV1_280nm ml (mAU)", "UV", "280", ""],
         ["Run:10_UV2_254nm", "mAU", "Run:10_UV2_254nm ml", "Run:10_UV2_254nm ml (mAU)", "UV", "254", ""]]
@@ -992,6 +1139,12 @@ def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
     assert scan_folder(tmp_path)[3].values.tolist() == [
         ["Fraction", "Fraction", "Fraction ml", "Fraction ml (Fraction)", "Fraction", "", ""]]
+
+
+def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
+    write_header_file(tmp_path / "a.asc", [["Sample", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
+    assert scan_folder(tmp_path)[3].values.tolist() == [
+        ["Sample", "mAU", "Sample ml", "Sample ml (mAU)", "UV", "", ""]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):
