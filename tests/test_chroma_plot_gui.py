@@ -2,6 +2,7 @@ import pytest
 
 import chroma_plot_gui
 import plotting
+import reader
 
 
 def test_interface_lives_in_gui_module():
@@ -109,7 +110,8 @@ def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off
     assert problem is None
 
 
-def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis():
+def test_custom_axes_settings_send_the_curves_type_and_limits_of_each_axis():
+    # The typed unit is not sent here: it goes in the table of the folder (see table_with_typed_units).
     y_axes = [
         y_axis(chosen=["Cond (mS/cm)", "pH (pH)"]),
         y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": (False, 2.0), "max": (True, 100.0)}),
@@ -120,11 +122,11 @@ def test_custom_axes_settings_send_the_curves_unit_type_and_limits_of_each_axis(
     assert problem is None
     assert parameters == {
         "custom_y_axes": True,
-        "y1_columns": ("Cond (mS/cm)", "pH (pH)"), "y1_unit": "", "y1_type": "num",
+        "y1_columns": ("Cond (mS/cm)", "pH (pH)"), "y1_type": "num",
         "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
-        "y2_columns": ("Fraction (Fraction)",), "y2_unit": "", "y2_type": "cat",
+        "y2_columns": ("Fraction (Fraction)",), "y2_type": "cat",
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
-        "y3_columns": ("UV 1_280 (mAU)",), "y3_unit": "AU", "y3_type": "num",
+        "y3_columns": ("UV 1_280 (mAU)",), "y3_type": "num",
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
         # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axes are off and empty.
         "free_x": False, "x1_column": "", "x2_column": "", "x3_column": "",
@@ -166,10 +168,42 @@ def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
     assert problem == "choose a column for Y1, Y2 or Y3"
 
 
-def test_custom_axes_settings_ignore_the_typed_unit_while_the_correct_all_button_is_off():
+def two_curves_table():
+    """The table of a folder with two curves: Cond (mS/cm) and UV (mAU)."""
+    rows = [("Cond", "mS/cm", "Cond", "Cond (mS/cm)"), ("UV", "mAU", "UV", "UV (mAU)")]
+    return reader.make_table(rows, ["name", "unit"])
+
+
+def typed_units(table):
+    """The user_unit of each key of the table."""
+    return dict(zip(table["key"], table["user_unit"]))
+
+
+def test_table_with_typed_units_gives_the_typed_unit_to_the_curves_of_an_axis_with_correct_all_on():
+    y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  AU "), y_axis(), y_axis()]
+    table = chroma_plot_gui.table_with_typed_units(two_curves_table(), y_axes)
+    assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": ""}
+
+
+def test_table_with_typed_units_ignores_the_typed_unit_while_the_correct_all_button_is_off():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=False, unit="AU"), y_axis(), y_axis()]
-    parameters, _ = chroma_plot_gui.custom_axes_settings(True, y_axes)
-    assert parameters["y1_unit"] == ""
+    table = chroma_plot_gui.table_with_typed_units(two_curves_table(), y_axes)
+    assert typed_units(table) == {"Cond (mS/cm)": "", "UV (mAU)": ""}
+
+
+def test_table_with_typed_units_ignores_an_empty_typed_unit():
+    y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  "), y_axis(), y_axis()]
+    table = chroma_plot_gui.table_with_typed_units(two_curves_table(), y_axes)
+    assert typed_units(table) == {"Cond (mS/cm)": "", "UV (mAU)": ""}
+
+
+def test_table_with_typed_units_gives_each_axis_its_unit_and_leaves_the_table_it_was_given_as_it_was():
+    original = two_curves_table()
+    y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="A"),
+              y_axis(chosen=["UV (mAU)"], correct_all_checked=True, unit="B"), y_axis()]
+    table = chroma_plot_gui.table_with_typed_units(original, y_axes)
+    assert typed_units(table) == {"Cond (mS/cm)": "A", "UV (mAU)": "B"}
+    assert typed_units(original) == {"Cond (mS/cm)": "", "UV (mAU)": ""}
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():

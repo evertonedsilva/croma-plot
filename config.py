@@ -43,14 +43,11 @@ class PlotConfig:
     x1_column: str = ""
     x2_column: str = ""
     x3_column: str = ""
-    # Curves chosen by the user for each y axis (column names, e.g. "pH (pH)"), and the unit of the axis:
-    # "" = the unit that the program found ("Correct All Yn Units To" off). Used only with custom_y_axes.
+    # Curves chosen by the user for each y axis (keys of the table of the folder, e.g. "pH ml (pH)").
+    # Used only with custom_y_axes.
     y1_columns: tuple = ()
     y2_columns: tuple = ()
     y3_columns: tuple = ()
-    y1_unit: str = ""
-    y2_unit: str = ""
-    y3_unit: str = ""
     # Type of each custom y axis: "num" = lines (like the wavelengths); "cat" = bars with names (like the
     # fractions). Used only with custom_y_axes.
     y1_type: str = "num"

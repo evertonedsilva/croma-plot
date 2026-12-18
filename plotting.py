@@ -132,18 +132,13 @@ def wavelengths_to_plot(cfg, columns):
     return list(dict.fromkeys(wavelength for wavelength in chosen if wavelength))
 
 
-def y_axis_label(curves, typed_unit=""):
-    """Label of a y axis from its curves, each one (name, unit): the names joined by " / ", then the unit.
-
-    The unit is typed_unit (typed by the user) or else the units of the curves, each one once. A curve with no
-    unit (NO_UNIT) has none to show: with no unit at all, the label is only the names.
+def y_axis_label(curves):
+    """Label of a y axis from its curves, each one (name, unit): the names joined by " / ", then the units, each
+    one once. A curve with no unit (NO_UNIT) has none to show: with no unit at all, the label is only the names.
     """
-    if typed_unit:
-        units = typed_unit
-    else:
-        units_found = [unit for _, unit in curves if unit != NO_UNIT]
-        # dict.fromkeys drops the repeated units and keeps their order.
-        units = '/'.join(dict.fromkeys(units_found))
+    units_found = [unit for _, unit in curves if unit != NO_UNIT]
+    # dict.fromkeys drops the repeated units and keeps their order.
+    units = '/'.join(dict.fromkeys(units_found))
     names = ' / '.join(name for name, _ in curves)
     return f"{names} ({units})" if units else names
 
@@ -541,12 +536,13 @@ def free_x_axis_label(names_and_units):
     return names + (f" ({units})" if units else "")
 
 
-def free_name_and_unit(cfg, columns_table, column):
+def free_name_and_unit(cfg, columns_table, column, use_user_unit=True):
     """(name, unit) of a column of the free x axis, from its row in columns_table (the key is column).
 
-    A column with no unit (NO_UNIT) takes the unit chosen in the config for the x axis, if there is one.
+    The unit is as in curve_name_and_unit. A column with no unit (NO_UNIT) takes the unit chosen in the config
+    for the x axis, if there is one.
     """
-    name, unit = curve_name_and_unit(columns_table, column)
+    name, unit = curve_name_and_unit(columns_table, column, use_user_unit=use_user_unit)
     return name, (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
 
 
@@ -569,18 +565,22 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table):
     if not any(axes_curves):
         raise ValueError(f"none of the chosen columns in {file_name}")
     x_columns = [volume for found in axes_curves for _, volume, _, _ in found]
-    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, column) for column in x_columns])
+    # The units typed for the y axes are not for the columns of the x axis.
+    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, column, use_user_unit=False)
+                                 for column in x_columns])
     return draw_y_axes(cfg, data_raw, axes_curves, x_label)
 
 
-def curve_name_and_unit(table, column, full_name=False):
+def curve_name_and_unit(table, column, full_name=False, use_user_unit=True):
     """(name, unit) of a column, to name it in the plot: from its row in table (the key is column), the full name
-    instead of the name if full_name. Raises ValueError if the table has no row with that key."""
+    instead of the name if full_name. The unit is the user_unit of the row, if it has one and use_user_unit, or else
+    the unit of the files. Raises ValueError if the table has no row with that key."""
     rows = table[table["key"] == column]
     if rows.empty:
         raise ValueError(f"{column} is not in the table of the folder")
     row = rows.iloc[0]
-    return (row["full_name"] if full_name else row["name"]), row["unit"]
+    unit = row["user_unit"] if use_user_unit and row["user_unit"] else row["unit"]
+    return (row["full_name"] if full_name else row["name"]), unit
 
 
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table):
@@ -639,22 +639,20 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
     if not axes_curves[0]:
         main_axes.yaxis.set_visible(False)
 
-    units = (cfg.y1_unit, cfg.y2_unit, cfg.y3_unit)
     types = (cfg.y1_type, cfg.y2_type, cfg.y3_type)
     # The typed limits of each axis: (min auto, min, max auto, max).
     limits = ((cfg.y1_min_auto, cfg.y1_min, cfg.y1_max_auto, cfg.y1_max),
               (cfg.y2_min_auto, cfg.y2_min, cfg.y2_max_auto, cfg.y2_max),
               (cfg.y3_min_auto, cfg.y3_min, cfg.y3_max_auto, cfg.y3_max))
     legend_items = []
-    for position, (found, typed_unit, axis_type, axis_limits) in enumerate(zip(axes_curves, units, types, limits),
-                                                                           start=1):
+    for position, (found, axis_type, axis_limits) in enumerate(zip(axes_curves, types, limits), start=1):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
-        axis_label = y_axis_label([(name, unit) for name, _, _, unit in found], typed_unit)
+        axis_label = y_axis_label([(name, unit) for name, _, _, unit in found])
         if axis_type == "cat":
             # Bars with names, like the fractions, on an axis from 0 to 1: the names have no y value.
             # plot_curves with no curve only sets the label, ticks and limits of the axis.

@@ -920,10 +920,11 @@ def test_custom_y_axes_with_the_table_find_the_curve_by_its_key_and_name_it_by_t
     assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm (mAU)"
 
 
-def test_custom_y_axes_with_the_table_use_the_unit_typed_by_the_user(tmp_path, monkeypatch):
+def test_custom_y_axes_use_the_user_unit_of_the_table(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
-    cfg = custom_config(y1_columns=tuple(table["key"]), y1_unit="AU")
+    table["user_unit"] = "AU"
+    cfg = custom_config(y1_columns=tuple(table["key"]))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
@@ -1335,12 +1336,16 @@ def test_custom_y_axes_put_several_curves_on_one_axis_with_their_names_and_units
     assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm / Run:10_Cond (mAU/mS/cm)"
 
 
-def test_custom_y_axes_use_the_unit_typed_by_the_user(tmp_path, monkeypatch):
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(UV,), y1_unit="AU"),
-                                  custom_file(tmp_path), tmp_path)
+def test_custom_y_axes_use_the_unit_of_the_file_for_a_curve_with_no_user_unit(tmp_path, monkeypatch):
+    # Only the absorbance has a user unit: the conductivity keeps the unit of the file.
+    path = custom_file(tmp_path)
+    table = curves_table_of(path)
+    table.loc[table["key"] == UV, "user_unit"] = "AU"
+
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(UV, COND)), path, tmp_path, table)
     plt.close(figure)
 
-    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm (AU)"
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm / Run:10_Cond (AU/mS/cm)"
 
 
 def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):

@@ -226,11 +226,10 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
     """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
-    a dict with chosen (the curves), correct_all_checked, unit (the typed one), type ("num" or "cat") and limits
-    ({"min": (auto, value), "max": (auto, value)}). The typed unit is used only with correct_all_checked on; ""
-    is the unit found in the files. free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_columns are then the
-    columns chosen for X1, X2 and X3 ("" = none), sent only with it. problem is the reason why the plot cannot
-    go on, or None.
+    a dict with chosen (the curves), type ("num" or "cat") and limits ({"min": (auto, value), "max": (auto, value)}).
+    The unit typed for an axis is not here: it goes in the table of the folder (see table_with_typed_units).
+    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_columns are then the columns chosen for X1, X2 and X3
+    ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
     """
     if not custom:
         return {"custom_y_axes": False}, None
@@ -239,7 +238,6 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
         parameters[f"x{number}_column"] = x_column if free_x else ""
     for number, axis in enumerate(y_axes, start=1):
         parameters[f"y{number}_columns"] = tuple(axis["chosen"])
-        parameters[f"y{number}_unit"] = axis["unit"].strip() if axis["correct_all_checked"] else ""
         parameters[f"y{number}_type"] = axis["type"]
         for limit in ("min", "max"):
             auto, value = axis["limits"][limit]
@@ -253,6 +251,19 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
             if axis["chosen"] and not x_column:
                 return parameters, f"choose a column for X{number}"
     return parameters, None
+
+
+def table_with_typed_units(table, y_axes):
+    """A copy of the table of the folder (see scan_folder) with the user_unit of the curves chosen in each y axis
+    that has "Correct All Yn Units To" on: the unit typed for that axis. The other rows keep it empty ("" is the
+    unit of the files). y_axes are as in custom_axes_settings, with correct_all_checked and unit (the typed one);
+    a curve chosen in more than one of these axes takes the unit of the last one."""
+    table = table.copy()
+    for axis in y_axes:
+        typed_unit = axis["unit"].strip() if axis["correct_all_checked"] else ""
+        if typed_unit:
+            table.loc[table["key"].isin(axis["chosen"]), "user_unit"] = typed_unit
+    return table
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -1533,9 +1544,9 @@ def create_interface():
                 return
         # The lists of X1, X2 and X3 show curve_label, but the plot looks for the real name of the column.
         x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), '') for x_axis in x_axes_boxes]
+        y_axes_values = [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else []
         custom_parameters, custom_problem = custom_axes_settings(
-            custom, [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else [],
-            free_x=free_x.get(), x_columns=x_columns)
+            custom, y_axes_values, free_x=free_x.get(), x_columns=x_columns)
         if custom_problem:
             messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
             return
@@ -1648,8 +1659,10 @@ def create_interface():
         parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 
         
-        # The plot needs the table of the mode: the columns with the free x axis, the curves with the others.
+        # The plot needs the table of the mode: the columns with the free x axis, the curves with the others. The units
+        # typed for the y axes go in its user_unit.
         table = folder_lists['columns'] if free_x.get() else folder_lists['curves']
+        table = table_with_typed_units(table, y_axes_values)
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
                                                              table)
         # The notes about the x unit come first in the warnings of the report.
