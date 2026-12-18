@@ -10,7 +10,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, empty_table, NO_UNIT
+from reader import scan_folder, table_wavelengths, empty_table, NO_UNIT
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -783,7 +783,7 @@ def create_interface():
 
     def update_wavelength_list():
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        wavelengths, unreadable, file_count, units, curves, columns = scan_folder(source_dir_var.get())
+        unreadable, file_count, units, curves, columns = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
@@ -792,8 +792,9 @@ def create_interface():
             messagebox.showwarning("Source folder", message)
         else:
             messagebox.showinfo("Source folder", message)
-        # No wavelength found (e.g. empty folder): an empty list, and the button shows "—".
-        fill_wavelength_list(wavelengths)
+        # The UV wavelengths of the curves fill the list; none found (e.g. empty folder): an empty list, and the
+        # button shows "—".
+        fill_wavelength_list(table_wavelengths(curves))
         # The units of the files fill the Detected X Unit(s) box (or lock the fields if there is none).
         apply_x_unit_state(units)
         # The curves and the columns of the files fill the lists of the custom axes, in both modes.

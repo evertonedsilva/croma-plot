@@ -697,8 +697,20 @@ def test_scan_folder_joins_every_file_and_skips_bad_ones(tmp_path):
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    wavelengths, _, _, _, _, _ = scan_folder(tmp_path)
-    assert wavelengths == ["254", "280"]
+    curves = scan_folder(tmp_path)[3]
+    assert reader.table_wavelengths(curves) == ["254", "280"]
+
+
+def test_table_wavelengths_gives_the_uv_wavelengths_once_sorted_by_number():
+    rows = [("UV 1_1000", "mAU", "UV 1_1000", "UV 1_1000 (mAU)", "UV", "1000"),
+            ("UV 1_280", "mAU", "UV 1_280", "UV 1_280 (mAU)", "UV", "280"),
+            ("UV 2_280", "mAU", "UV 2_280", "UV 2_280 (mAU)", "UV", "280"),
+            ("Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "")]
+    assert reader.table_wavelengths(reader.make_table(rows, ["name", "unit"])) == ["280", "1000"]
+
+
+def test_table_wavelengths_of_an_empty_table_is_empty():
+    assert reader.table_wavelengths(reader.empty_table()) == []
 
 
 def test_scan_folder_gives_the_files_that_could_not_be_read(tmp_path):
@@ -706,7 +718,7 @@ def test_scan_folder_gives_the_files_that_could_not_be_read(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    _, unreadable, _, _, _, _ = scan_folder(tmp_path)
+    unreadable, _, _, _, _ = scan_folder(tmp_path)
     assert [name for name, _ in unreadable] == ["c.txt"]
     assert unreadable[0][1]  # the error message is not empty
 
@@ -787,13 +799,13 @@ def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    assert scan_folder(tmp_path)[2] == 2
+    assert scan_folder(tmp_path)[1] == 2
 
 
 def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    wavelengths, unreadable, file_count, units, curves, columns = scan_folder(tmp_path)
-    assert (wavelengths, unreadable, file_count, units) == ([], [], 0, [])
+    unreadable, file_count, units, curves, columns = scan_folder(tmp_path)
+    assert (unreadable, file_count, units) == ([], 0, [])
     assert curves.empty and columns.empty
     assert list(curves.columns) == reader.TABLE_COLUMNS
     assert list(columns.columns) == reader.TABLE_COLUMNS
@@ -801,8 +813,8 @@ def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
 
 def test_scan_folder_gives_a_text_file_as_unreadable():
     # The folder with the example of a file that is not a chromatography export.
-    wavelengths, unreadable, file_count, units, _, _ = scan_folder("fail examples")
-    assert wavelengths == []
+    unreadable, file_count, units, curves, _ = scan_folder("fail examples")
+    assert curves.empty
     assert [name for name, _ in unreadable] == ["Invalid file.txt"]
     assert "invalid char" in unreadable[0][1]
     assert file_count == 1
@@ -811,7 +823,7 @@ def test_scan_folder_gives_a_text_file_as_unreadable():
 
 def test_scan_folder_with_only_readable_files_has_no_unreadable(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
-    assert scan_folder(tmp_path)[1] == []
+    assert scan_folder(tmp_path)[0] == []
 
 
 def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(tmp_path):
@@ -820,7 +832,7 @@ def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(t
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm", "UV2_254nm"])
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    curves = scan_folder(tmp_path)[4]
+    curves = scan_folder(tmp_path)[3]
     assert list(curves.columns) == reader.TABLE_COLUMNS
     # The full name and the key are the ones of the reading with all the words of the header (full_names).
     # The kind and the wavelength come from the name, as curve_kind gives them.
@@ -836,7 +848,7 @@ def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_ord
     write_header_file(tmp_path / "a.asc", [["Time", "UV", "Sample Text"], ["min", "mAU", ""]], rows)
     write_header_file(tmp_path / "b.asc", [["Time", "Temp", "Cond"], ["min", "C", "mS/cm"]], rows)
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    columns = scan_folder(tmp_path)[5]
+    columns = scan_folder(tmp_path)[4]
     assert list(columns.columns) == reader.TABLE_COLUMNS
     # The table of the columns has no kind and no wavelength: they are only for the curves.
     assert columns.values.tolist() == [
@@ -904,13 +916,13 @@ def test_scan_folder_gives_the_x_axis_units_of_the_files(tmp_path):
     write_x_unit_file(tmp_path / "a.asc", "min")
     write_x_unit_file(tmp_path / "b.asc", "ml")
     write_x_unit_file(tmp_path / "c.asc", "CV")
-    assert scan_folder(tmp_path)[3] == ["ml", "min", "CV"]
+    assert scan_folder(tmp_path)[2] == ["ml", "min", "CV"]
 
 
 def test_scan_folder_gives_each_x_axis_unit_once(tmp_path):
     write_x_unit_file(tmp_path / "a.asc", "ml")
     write_x_unit_file(tmp_path / "b.asc", "ml")
-    assert scan_folder(tmp_path)[3] == ["ml"]
+    assert scan_folder(tmp_path)[2] == ["ml"]
 
 
 def test_scan_folder_does_not_count_a_file_without_unit_in_the_units(tmp_path):
@@ -918,21 +930,21 @@ def test_scan_folder_does_not_count_a_file_without_unit_in_the_units(tmp_path):
     rows = [["1,0", "10,0"], ["2,0", "20,0"]]
     write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], rows)
     write_x_unit_file(tmp_path / "in_min.asc", "min")
-    wavelengths, _, file_count, units, _, _ = scan_folder(tmp_path)
+    _, file_count, units, curves, _ = scan_folder(tmp_path)
     assert units == ["min"]
-    assert wavelengths == ["280"]  # its wavelength is still found
+    assert reader.table_wavelengths(curves) == ["280"]  # its wavelength is still found
     assert file_count == 2
 
 
 def test_scan_folder_of_files_without_unit_has_no_units(tmp_path):
     write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"]])
-    assert scan_folder(tmp_path)[3] == []
+    assert scan_folder(tmp_path)[2] == []
 
 
 def test_scan_folder_does_not_take_units_from_unreadable_files(tmp_path):
     write_x_unit_file(tmp_path / "a.asc", "min")
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    assert scan_folder(tmp_path)[3] == ["min"]
+    assert scan_folder(tmp_path)[2] == ["min"]
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
@@ -951,7 +963,7 @@ def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
     original = reader.read_unicorn_file
     monkeypatch.setattr(reader, "read_unicorn_file",
                         lambda path, **kwargs: calls.append(kwargs) or original(path, **kwargs))
-    assert scan_folder(tmp_path)[0] == ["280"]
+    scan_folder(tmp_path)
     # default_unit "": a file with no unit is not given the unit "ml" here, so it is not in the units.
     # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
     # The readings of the curves and of the free x and y columns (all_x), each one also with the full names.
@@ -963,15 +975,15 @@ def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
 
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert scan_folder(tmp_path)[4].values.tolist() == [
+    assert scan_folder(tmp_path)[3].values.tolist() == [
         ["Fraction", "Fraction", "Fraction ml", "Fraction ml (Fraction)", "Fraction", "", ""]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
-    # wavelengths instead of an error.
-    wavelengths, unreadable, file_count, units, curves, columns = scan_folder(tmp_path / "missing")
-    assert (wavelengths, unreadable, file_count, units) == ([], [], 0, [])
+    # curves instead of an error.
+    unreadable, file_count, units, curves, columns = scan_folder(tmp_path / "missing")
+    assert (unreadable, file_count, units) == ([], 0, [])
     assert curves.empty and columns.empty
     assert list(curves.columns) == reader.TABLE_COLUMNS
     assert list(columns.columns) == reader.TABLE_COLUMNS

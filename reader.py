@@ -595,11 +595,16 @@ def sort_units(units):
     return first + others
 
 
-def scan_folder(folder):
-    """Return (wavelengths, unreadable, file_count, units, curves, columns) of the .txt/.asc files in folder.
+def table_wavelengths(table):
+    """The UV wavelengths of the curves of a table (see scan_folder), each one once, sorted by number,
+    e.g. ["254", "280"]."""
+    return sorted(set(table.loc[table["kind"] == "UV", "wavelength"]), key=int)
 
-    wavelengths are the UV wavelengths of every file, e.g. ["254", "280"]. unreadable are the
-    files that could not be read, as (file name, error message); they do not stop the others.
+
+def scan_folder(folder):
+    """Return (unreadable, file_count, units, curves, columns) of the .txt/.asc files in folder.
+
+    unreadable are the files that could not be read, as (file name, error message); they do not stop the others.
     file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
     of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
@@ -608,11 +613,10 @@ def scan_folder(folder):
     words of the header (full_names).
     columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
     and y columns), each one once, in alphabetical order, as the curves; a column with no unit has NO_UNIT.
-    A missing folder gives ([], [], 0, [], an empty table, an empty table).
+    A missing folder gives ([], 0, [], an empty table, an empty table).
     """
     if not os.path.isdir(folder):
-        return [], [], 0, [], empty_table(), empty_table()
-    wavelengths = set()
+        return [], 0, [], empty_table(), empty_table()
     units = set()
     curve_rows = []
     column_rows = []
@@ -631,7 +635,6 @@ def scan_folder(folder):
                 # The same columns, in the same order, named with all the words of the header (full_names).
                 full_columns = read_unicorn_file(file_path, nrows=0, default_unit="", fractions_num=False,
                                                  full_names=True).columns
-                wavelengths.update(find_wavelengths(columns))
                 unit = find_elution_unit(columns)
                 if unit:
                     units.add(unit)
@@ -650,5 +653,5 @@ def scan_folder(folder):
                                         "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
-    return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units),
+    return (unreadable, file_count, sort_units(units),
             make_table(curve_rows, ["name", "unit"]), make_table(column_rows, ["name", "unit"]))

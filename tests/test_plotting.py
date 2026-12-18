@@ -329,7 +329,7 @@ def plot_file(cfg, path, destination, table=None):
     """Run chroma_plotting with the table that the window makes from the folder of the file (unless given)."""
     # Only the custom y axes (the curves) and the free x axis (the columns) use the table.
     if table is None and cfg.custom_y_axes:
-        curves, columns = reader.scan_folder(Path(path).parent)[4:]
+        curves, columns = reader.scan_folder(Path(path).parent)[3:]
         table = columns if cfg.free_x else curves
     return chroma_plotting(cfg, path, destination, table)
 
@@ -899,12 +899,12 @@ def test_x_unit_override_in_the_standard_mode_reads_the_file_once_with_the_unit(
 
 def curves_table_of(path):
     """The table of the curves that the window makes from the folder of the file."""
-    return reader.scan_folder(path.parent)[4]
+    return reader.scan_folder(path.parent)[3]
 
 
 def columns_table_of(path):
     """The table of the columns that the window makes from the folder of the file."""
-    return reader.scan_folder(path.parent)[5]
+    return reader.scan_folder(path.parent)[4]
 
 
 def test_custom_y_axes_with_the_table_find_the_curve_by_its_key_and_name_it_by_the_table(tmp_path, monkeypatch):
