@@ -727,16 +727,16 @@ def scan_folder(folder):
             file_count += 1
             try:
                 # Only the header: reading whole files could freeze the window.
-                # default_unit "": a file with no unit is not counted as "NaN"; when plotting it gets
+                # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets
                 # the unit that the user chose.
                 # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
                 # The header is read once; the sets of names below come from it.
                 header = read_header_columns(os.path.join(folder, name))
-                columns = new_column_names(header, default_unit="", fractions_num=False)
+                columns = new_column_names(header, fractions_num=False)
                 # The same columns, in the same order, named with all the words of the header (full_names).
-                full_columns = new_column_names(header, default_unit="", fractions_num=False, full_names=True)
+                full_columns = new_column_names(header, fractions_num=False, full_names=True)
                 unit = find_elution_unit(columns)
-                if unit:
+                if unit and unit != NO_UNIT:
                     units.add(unit)
                 # The curves are the value columns (2nd, 4th...): one row of the table for each, with the kind
                 # and the wavelength that search_columns writes.
