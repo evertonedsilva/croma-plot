@@ -742,15 +742,30 @@ def test_column_pieces_of_a_value_column_with_no_unit_have_none():
 
 
 def table_row(name, unit):
-    """A row (name, unit, full_name, key) of a table, with the full name equal to the name."""
-    return (name, unit, name, f"{name} ({unit})")
+    """A row (name, unit, full_name, key, kind, wavelength) of a table, with the full name equal to the name."""
+    return (name, unit, name, f"{name} ({unit})", "", "")
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("UV 1_280", ("UV", "280")),
+    ("Run:10_UV1_280nm", ("UV", "280")),       # the old export: no space, "nm" at the end
+    ("UV 2_254", ("UV", "254")),
+    ("Cond", ("Cond", "")),
+    ("Conc B", ("Conc", "")),
+    ("Fraction", ("Fraction", "")),
+    ("cond", ("Cond", "")),                     # the patterns of find_columns, with the case ignored
+    ("Seconds", ("", "")),                      # "cond" inside another word is not the conductivity
+    ("pH", ("", "")),                           # a curve that the program does not know
+])
+def test_curve_kind_gives_the_kind_of_a_curve_and_the_wavelength_of_the_uv(name, expected):
+    assert reader.curve_kind(name) == expected
 
 
 def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
     rows = [table_row("b", "x"), table_row("A", "y"), table_row("b", "x")]
     table = reader.make_table(rows, ["key"])
     assert list(table.columns) == reader.TABLE_COLUMNS
-    assert table.values.tolist() == [["A", "y", "A", "A (y)", ""], ["b", "x", "b", "b (x)", ""]]
+    assert table.values.tolist() == [["A", "y", "A", "A (y)", "", "", ""], ["b", "x", "b", "b (x)", "", "", ""]]
 
 
 def test_make_table_sorts_by_the_columns_it_is_told_to():
@@ -808,9 +823,10 @@ def test_scan_folder_gives_the_curves_of_every_file_once_in_alphabetical_order(t
     curves = scan_folder(tmp_path)[4]
     assert list(curves.columns) == reader.TABLE_COLUMNS
     # The full name and the key are the ones of the reading with all the words of the header (full_names).
+    # The kind and the wavelength come from the name, as curve_kind gives them.
     assert curves.values.tolist() == [
-        ["Run:10_UV1_280nm", "mAU", "Run:10_UV1_280nm ml", "Run:10_UV1_280nm ml (mAU)", ""],
-        ["Run:10_UV2_254nm", "mAU", "Run:10_UV2_254nm ml", "Run:10_UV2_254nm ml (mAU)", ""]]
+        ["Run:10_UV1_280nm", "mAU", "Run:10_UV1_280nm ml", "Run:10_UV1_280nm ml (mAU)", "UV", "280", ""],
+        ["Run:10_UV2_254nm", "mAU", "Run:10_UV2_254nm ml", "Run:10_UV2_254nm ml (mAU)", "UV", "254", ""]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_order(tmp_path):
@@ -822,12 +838,13 @@ def test_scan_folder_gives_every_column_read_with_all_x_once_in_alphabetical_ord
     (tmp_path / "c.txt").write_text("not a chromatography file")
     columns = scan_folder(tmp_path)[5]
     assert list(columns.columns) == reader.TABLE_COLUMNS
+    # The table of the columns has no kind and no wavelength: they are only for the curves.
     assert columns.values.tolist() == [
-        ["Cond", "mS/cm", "Cond mS/cm", "Cond mS/cm (mS/cm)", ""],
-        ["Sample Text", "NaN", "Sample Text", "Sample Text (NaN)", ""],
-        ["Temp", "C", "Temp C", "Temp C (C)", ""],
-        ["Time", "min", "Time min", "Time min (min)", ""],
-        ["UV", "mAU", "UV mAU", "UV mAU (mAU)", ""]]
+        ["Cond", "mS/cm", "Cond mS/cm", "Cond mS/cm (mS/cm)", "", "", ""],
+        ["Sample Text", "NaN", "Sample Text", "Sample Text (NaN)", "", "", ""],
+        ["Temp", "C", "Temp C", "Temp C (C)", "", "", ""],
+        ["Time", "min", "Time min", "Time min (min)", "", "", ""],
+        ["UV", "mAU", "UV mAU", "UV mAU (mAU)", "", "", ""]]
 
 
 def write_x_unit_file(path, x_unit):
@@ -947,7 +964,7 @@ def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
     assert scan_folder(tmp_path)[4].values.tolist() == [
-        ["Fraction", "Fraction", "Fraction ml", "Fraction ml (Fraction)", ""]]
+        ["Fraction", "Fraction", "Fraction ml", "Fraction ml (Fraction)", "Fraction", "", ""]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):

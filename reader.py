@@ -555,11 +555,24 @@ def split_column_name(column):
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 
 
+def curve_kind(name):
+    """(kind, wavelength) of a curve, from its name: kind is "UV" (with its wavelength, e.g. "280"), "Cond",
+    "Conc" or "Fraction", found by the patterns of find_columns; ("", "") for a curve that the program does not know.
+    """
+    match = re.search(r'UV ?\d+_(\d+)', name)
+    if match:
+        return "UV", match.group(1)
+    for kind in ("Cond", "Conc", "Fraction"):
+        if any(re.search(pattern, name) for pattern in CURVE_PATTERNS[kind]):
+            return kind, ""
+    return "", ""
+
+
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name and unit that
-# the files have, the full name (all the words of the header, the one of the unit too) and the key (full name +
-# unit, as read with full_names: the name of the column that the plot looks for), then the unit that the user
-# types ("" until then).
-ROW_COLUMNS = ["name", "unit", "full_name", "key"]
+# the files have, the full name (all the words of the header, the one of the unit too), the key (full name +
+# unit, as read with full_names: the name of the column that the plot looks for), and the kind and the wavelength
+# of the curve (see curve_kind; "" in the table of the columns), then the unit that the user types ("" until then).
+ROW_COLUMNS = ["name", "unit", "full_name", "key", "kind", "wavelength"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
 
 
@@ -625,14 +638,16 @@ def scan_folder(folder):
                 # The curves are the value columns (2nd, 4th...): one row of the table for each.
                 for column, full_column in zip(columns[1::2], full_columns[1::2]):
                     curve_name, curve_unit = split_column_name(column)
-                    curve_rows.append((curve_name, curve_unit, split_column_name(full_column)[0], full_column))
+                    curve_rows.append((curve_name, curve_unit, split_column_name(full_column)[0], full_column,
+                                       *curve_kind(curve_name)))
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
                 all_x_columns = read_unicorn_file(file_path, nrows=0, all_x=True).columns
                 all_x_full_columns = read_unicorn_file(file_path, nrows=0, all_x=True, full_names=True).columns
                 for column, full_column in zip(all_x_columns, all_x_full_columns):
                     column_name, column_unit = split_column_name(column)
-                    column_rows.append((column_name, column_unit, split_column_name(full_column)[0], full_column))
+                    column_rows.append((column_name, column_unit, split_column_name(full_column)[0], full_column,
+                                        "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (sorted(wavelengths, key=int), unreadable, file_count, sort_units(units),
