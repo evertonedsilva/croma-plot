@@ -182,19 +182,19 @@ def typed_units(table):
 def test_table_with_typed_units_gives_the_typed_unit_to_the_curves_of_an_axis_with_correct_all_on():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  AU "), y_axis(), y_axis()]
     table = chroma_plot_gui.table_with_typed_units(two_curves_table(), y_axes)
-    assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": ""}
+    assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": "mAU"}
 
 
 def test_table_with_typed_units_ignores_the_typed_unit_while_the_correct_all_button_is_off():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=False, unit="AU"), y_axis(), y_axis()]
     table = chroma_plot_gui.table_with_typed_units(two_curves_table(), y_axes)
-    assert typed_units(table) == {"Cond (mS/cm)": "", "UV (mAU)": ""}
+    assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
 def test_table_with_typed_units_ignores_an_empty_typed_unit():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  "), y_axis(), y_axis()]
     table = chroma_plot_gui.table_with_typed_units(two_curves_table(), y_axes)
-    assert typed_units(table) == {"Cond (mS/cm)": "", "UV (mAU)": ""}
+    assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
 def test_table_with_typed_units_gives_each_axis_its_unit_and_leaves_the_table_it_was_given_as_it_was():
@@ -203,7 +203,7 @@ def test_table_with_typed_units_gives_each_axis_its_unit_and_leaves_the_table_it
               y_axis(chosen=["UV (mAU)"], correct_all_checked=True, unit="B"), y_axis()]
     table = chroma_plot_gui.table_with_typed_units(original, y_axes)
     assert typed_units(table) == {"Cond (mS/cm)": "A", "UV (mAU)": "B"}
-    assert typed_units(original) == {"Cond (mS/cm)": "", "UV (mAU)": ""}
+    assert typed_units(original) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():

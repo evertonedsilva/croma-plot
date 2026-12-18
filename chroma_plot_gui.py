@@ -255,8 +255,8 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
 
 def table_with_typed_units(table, y_axes):
     """A copy of the table of the folder (see scan_folder) with the user_unit of the curves chosen in each y axis
-    that has "Correct All Yn Units To" on: the unit typed for that axis. The other rows keep it empty ("" is the
-    unit of the files). y_axes are as in custom_axes_settings, with correct_all_checked and unit (the typed one);
+    that has "Correct All Yn Units To" on: the unit typed for that axis. The other rows keep the unit of the files,
+    which the user_unit already has. y_axes are as in custom_axes_settings, with correct_all_checked and unit (the typed one);
     a curve chosen in more than one of these axes takes the unit of the last one."""
     table = table.copy()
     for axis in y_axes:
@@ -1660,8 +1660,8 @@ def create_interface():
         parameters['selected_bar_opacity'] = bar_select_inten.get()/100
 
         
-        # The plot needs the table of the mode: the columns with the free x axis, the curves with the others. The units
-        # typed for the y axes go in its user_unit.
+        # The plot needs the table of the mode: the columns with the free x axis, the curves with the others. Its
+        # user_unit has the unit of the files, and the units typed for the y axes go there.
         table = folder_lists['columns'] if free_x.get() else folder_lists['curves']
         table = table_with_typed_units(table, y_axes_values)
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,

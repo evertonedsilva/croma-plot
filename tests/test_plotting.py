@@ -787,6 +787,27 @@ def test_free_x_finds_a_column_with_no_unit_by_its_key_in_the_lists(tmp_path, mo
     assert [y1.get_ylabel(), y2.get_ylabel()] == ["UV (mAU)", "Level (ml)"]
 
 
+def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monkeypatch):
+    # The x axis reads the user_unit too: a column used as x and as y has one unit.
+    cfg = custom_config(free_x=True, x1_column="Time min (min)", y1_columns=("UV mAU (mAU)",))
+    path = free_x_file(tmp_path)
+    table = columns_table_of(path)
+    table.loc[table["key"] == "Time min (min)", "user_unit"] = "h"
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert figure.axes[0].get_xlabel() == "Time (h)"
+
+
+def test_curve_name_and_unit_reads_the_user_unit_of_the_row():
+    # The user_unit starts as the unit of the files; a typed unit replaces it.
+    table = reader.make_table([("Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", ""),
+                               ("UV", "mAU", "UV", "UV (mAU)", "UV", "")], ["name"])
+    table.loc[table["key"] == "UV (mAU)", "user_unit"] = "AU"
+    assert plotting.curve_name_and_unit(table, "Cond (mS/cm)") == ("Cond", "mS/cm")
+    assert plotting.curve_name_and_unit(table, "UV (mAU)") == ("UV", "AU")
+
+
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
     cfg = custom_config(free_x=True, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
@@ -1336,8 +1357,8 @@ def test_custom_y_axes_put_several_curves_on_one_axis_with_their_names_and_units
     assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm / Run:10_Cond (mAU/mS/cm)"
 
 
-def test_custom_y_axes_use_the_unit_of_the_file_for_a_curve_with_no_user_unit(tmp_path, monkeypatch):
-    # Only the absorbance has a user unit: the conductivity keeps the unit of the file.
+def test_custom_y_axes_give_each_curve_the_user_unit_of_its_row(tmp_path, monkeypatch):
+    # Only the absorbance has a typed unit: the conductivity keeps the unit of the file, already in its user_unit.
     path = custom_file(tmp_path)
     table = curves_table_of(path)
     table.loc[table["key"] == UV, "user_unit"] = "AU"

@@ -680,8 +680,10 @@ def empty_table():
 
 def make_table(rows, sort_by):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in alphabetical order of the
-    columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit of every row is ""."""
-    table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates().assign(user_unit="")
+    columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit of every row is the unit of
+    the files."""
+    table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
+    table = table.assign(user_unit=table["unit"])
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
 

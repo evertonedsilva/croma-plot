@@ -536,13 +536,13 @@ def free_x_axis_label(names_and_units):
     return names + (f" ({units})" if units else "")
 
 
-def free_name_and_unit(cfg, columns_table, column, use_user_unit=True):
+def free_name_and_unit(cfg, columns_table, column):
     """(name, unit) of a column of the free x axis, from its row in columns_table (the key is column).
 
     The unit is as in curve_name_and_unit. A column with no unit (NO_UNIT) takes the unit chosen in the config
     for the x axis, if there is one.
     """
-    name, unit = curve_name_and_unit(columns_table, column, use_user_unit=use_user_unit)
+    name, unit = curve_name_and_unit(columns_table, column)
     return name, (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
 
 
@@ -565,22 +565,19 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table):
     if not any(axes_curves):
         raise ValueError(f"none of the chosen columns in {file_name}")
     x_columns = [volume for found in axes_curves for _, volume, _, _ in found]
-    # The units typed for the y axes are not for the columns of the x axis.
-    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, column, use_user_unit=False)
-                                 for column in x_columns])
+    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, column) for column in x_columns])
     return draw_y_axes(cfg, data_raw, axes_curves, x_label)
 
 
-def curve_name_and_unit(table, column, full_name=False, use_user_unit=True):
+def curve_name_and_unit(table, column, full_name=False):
     """(name, unit) of a column, to name it in the plot: from its row in table (the key is column), the full name
-    instead of the name if full_name. The unit is the user_unit of the row, if it has one and use_user_unit, or else
-    the unit of the files. Raises ValueError if the table has no row with that key."""
+    instead of the name if full_name. The unit is the user_unit of the row. Raises ValueError if the table has no row
+    with that key."""
     rows = table[table["key"] == column]
     if rows.empty:
         raise ValueError(f"{column} is not in the table of the folder")
     row = rows.iloc[0]
-    unit = row["user_unit"] if use_user_unit and row["user_unit"] else row["unit"]
-    return (row["full_name"] if full_name else row["name"]), unit
+    return (row["full_name"] if full_name else row["name"]), row["user_unit"]
 
 
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table):
