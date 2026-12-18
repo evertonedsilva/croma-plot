@@ -383,6 +383,37 @@ def convert_x_unit(df, source_unit, target_unit, factor):
     return converted.rename(columns=renamed)
 
 
+def read_header(file_path):
+    """Read the header of a Unicorn file and return (encoding, header_size, columns).
+
+    columns are the cells of each column (see header_columns), as wide as the data, with the
+    columns that have no header too. Raises ValueError if the file is not an export (see read_unicorn_file).
+    """
+    # UTF-16 files start with a byte order mark; older exports are plain text.
+    with open(file_path, 'rb') as file:
+        encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
+    with open(file_path, encoding=encoding) as file:
+        # The lines to find the header and, after it, the lines of data to check: read once.
+        first_lines = [line.rstrip('\r\n').split('\t')
+                       for line in islice(file, HEADER_SEARCH_LINES + DATA_CHECK_LINES)]
+    header_size = find_header_size(first_lines[:HEADER_SEARCH_LINES])
+    check_first_x_column(take_data_lines(first_lines, header_size))
+    header_lines = first_lines[:header_size]
+    first_header_line = len(exclude_monotone_line(header_lines))
+    # The width is the widest line read, not only the first of data: a later line with one more
+    # field would stop the reading. Extra columns with no header and no data are dropped later.
+    width = max(len(cells) for cells in first_lines[header_size:])
+    return encoding, header_size, header_columns(header_lines[first_header_line:], width)
+
+
+def read_header_columns(file_path):
+    """The cells of each column of the header of a Unicorn file (see header_columns), as a header-only
+    reading gives them: the columns with no header are left out, since no data is read to keep them.
+    """
+    _, _, columns = read_header(file_path)
+    return [column for column in columns if any(column)]
+
+
 def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False, override_unit=None,
                       all_x=False, full_names=False):
     """Read a Unicorn file and return a DataFrame with single-level columns.
@@ -407,27 +438,13 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num
     Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
     header that starts with text instead of a number (see check_first_x_column) is "invalid char (line N)".
     """
-    # UTF-16 files start with a byte order mark; older exports are plain text.
-    with open(file_path, 'rb') as file:
-        encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
-    with open(file_path, encoding=encoding) as file:
-        # The lines to find the header and, after it, the lines of data to check: read once.
-        first_lines = [line.rstrip('\r\n').split('\t')
-                       for line in islice(file, HEADER_SEARCH_LINES + DATA_CHECK_LINES)]
-    header_size = find_header_size(first_lines[:HEADER_SEARCH_LINES])
-    check_first_x_column(take_data_lines(first_lines, header_size))
-    header_lines = first_lines[:header_size]
-    first_header_line = len(exclude_monotone_line(header_lines))
+    encoding, header_size, columns = read_header(file_path)
     # The data only: pandas does not read the header, so the width is the one of the data (with a
     # header it could take the first column as the index when the data is wider) and a repeated
     # name gets no ".1". The names come from the header cells read above.
-    # The width is the widest line read, not only the first of data: a later line with one more
-    # field would stop the reading. Extra columns with no header and no data are dropped below.
-    width = max(len(cells) for cells in first_lines[header_size:])
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
-    df = pd.read_table(file_path, header=None, names=range(width), skiprows=header_size, encoding=encoding,
+    df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
                        skipinitialspace=True, nrows=nrows)
-    columns = header_columns(header_lines[first_header_line:], df.shape[1])
     df, columns = drop_empty_columns(df, columns)
     df.columns = new_column_names(columns, default_unit, fractions_num, override_unit, all_x, full_names)
 
@@ -630,11 +647,11 @@ def scan_folder(folder):
                 # default_unit "": a file with no unit is not counted as "NaN"; when plotting it gets
                 # the unit that the user chose.
                 # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
-                file_path = os.path.join(folder, name)
-                columns = read_unicorn_file(file_path, nrows=0, default_unit="", fractions_num=False).columns
+                # The header is read once; the sets of names below come from it.
+                header = read_header_columns(os.path.join(folder, name))
+                columns = new_column_names(header, default_unit="", fractions_num=False)
                 # The same columns, in the same order, named with all the words of the header (full_names).
-                full_columns = read_unicorn_file(file_path, nrows=0, default_unit="", fractions_num=False,
-                                                 full_names=True).columns
+                full_columns = new_column_names(header, default_unit="", fractions_num=False, full_names=True)
                 unit = find_elution_unit(columns)
                 if unit:
                     units.add(unit)
@@ -645,8 +662,8 @@ def scan_folder(folder):
                                        *curve_kind(curve_name)))
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
-                all_x_columns = read_unicorn_file(file_path, nrows=0, all_x=True).columns
-                all_x_full_columns = read_unicorn_file(file_path, nrows=0, all_x=True, full_names=True).columns
+                all_x_columns = new_column_names(header, all_x=True)
+                all_x_full_columns = new_column_names(header, all_x=True, full_names=True)
                 for column, full_column in zip(all_x_columns, all_x_full_columns):
                     column_name, column_unit = split_column_name(column)
                     column_rows.append((column_name, column_unit, split_column_name(full_column)[0], full_column,

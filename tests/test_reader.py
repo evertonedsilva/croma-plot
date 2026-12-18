@@ -956,21 +956,36 @@ def test_reading_only_the_header_gives_the_same_column_names(path):
     assert len(header_only) == 0
 
 
-def test_scan_folder_reads_only_the_header(tmp_path, monkeypatch):
-    # Reading whole files could freeze the window when the Source folder is chosen.
+def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monkeypatch):
+    # Reading whole files could freeze the window when the Source folder is chosen. The four sets of names
+    # (curves and free x and y columns, each one also with the full names) come from one reading of the header.
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
-    calls = []
-    original = reader.read_unicorn_file
-    monkeypatch.setattr(reader, "read_unicorn_file",
-                        lambda path, **kwargs: calls.append(kwargs) or original(path, **kwargs))
+    write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
+    header_reads = []
+    original = reader.read_header_columns
+    monkeypatch.setattr(reader, "read_header_columns", lambda path: header_reads.append(path) or original(path))
+    monkeypatch.setattr(reader, "read_unicorn_file", lambda *args, **kwargs: pytest.fail("whole file reading"))
     scan_folder(tmp_path)
-    # default_unit "": a file with no unit is not given the unit "ml" here, so it is not in the units.
-    # fractions_num False: the lists of the custom y axes show the unit of the file for a fraction too.
-    # The readings of the curves and of the free x and y columns (all_x), each one also with the full names.
-    assert calls == [{"nrows": 0, "default_unit": "", "fractions_num": False},
-                     {"nrows": 0, "default_unit": "", "fractions_num": False, "full_names": True},
-                     {"nrows": 0, "all_x": True},
-                     {"nrows": 0, "all_x": True, "full_names": True}]
+    assert len(header_reads) == 2
+
+
+@pytest.mark.parametrize("path", EXAMPLE_FILES)
+def test_read_header_columns_gives_the_names_that_reading_only_the_header_gives(path):
+    # The same columns, with the same names, as the four readings that scan_folder did before.
+    header = reader.read_header_columns(path)
+    for options in [{"default_unit": "", "fractions_num": False},
+                    {"default_unit": "", "fractions_num": False, "full_names": True},
+                    {"all_x": True},
+                    {"all_x": True, "full_names": True}]:
+        assert new_column_names(header, **options) == list(read_unicorn_file(path, nrows=0, **options).columns)
+
+
+def test_read_header_columns_gives_the_cells_of_each_column_without_the_empty_ones(tmp_path):
+    # The line of "UV 1_280" has an empty cell (the value column) and every line ends with a tab: that last
+    # column has no header, so it is left out (with no data read, as in the reading of only the header).
+    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", ""], ["ml", "mAU", ""]],
+                             [["1,0", "10,0", ""], ["2,0", "20,0", ""]])
+    assert reader.read_header_columns(path) == [("UV 1_280", "ml"), ("", "mAU")]
 
 
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
