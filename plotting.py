@@ -197,10 +197,24 @@ def absorbance_axis(abs_min, abs_max):
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 
 
-def manual_y_limits(axis, min_auto, typed_min, max_auto, typed_max):
-    """The y axis with the limits typed by the user, where they are not automatic (True = automatic)."""
+def check_limits_order(name, axis_min, min_auto, axis_max, max_auto):
+    """Raise ValueError when one limit of an axis (name, e.g. "X") is typed and the other one, automatic, is not on
+    its right side, e.g. X min 200 typed and the automatic X max 160: the axis would be upside down, so the file is
+    not plotted. Both limits typed are checked by the window; both automatic are left as they are."""
+    if axis_min < axis_max or min_auto == max_auto:
+        return
+    if max_auto:
+        raise ValueError(f"{name} min ({axis_min:g}) is not less than the automatic {name} max ({axis_max:g})")
+    raise ValueError(f"the automatic {name} min ({axis_min:g}) is not less than {name} max ({axis_max:g})")
+
+
+def manual_y_limits(name, axis, min_auto, typed_min, max_auto, typed_max):
+    """The y axis (name, e.g. "Y1") with the limits typed by the user, where they are not automatic (True =
+    automatic). Raises ValueError when a typed limit is on the wrong side of the automatic one (see
+    check_limits_order)."""
     ymin = axis.min if min_auto else typed_min
     ymax = axis.max if max_auto else typed_max
+    check_limits_order(name, ymin, min_auto, ymax, max_auto)
     if (ymin, ymax) == (axis.min, axis.max):
         return axis
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
@@ -621,6 +635,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
     volumes = [volume for _, volume, _, _ in all_curves]
     xmax = data_raw[volumes].max().max() if cfg.x_max_auto else cfg.xmax
     xmin = data_raw[volumes].min().min() if cfg.x_min_auto else cfg.xmin
+    check_limits_order("X", xmin, cfg.x_min_auto, xmax, cfg.x_max_auto)
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
@@ -663,7 +678,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
                     legend_items.append(bars)
             continue
         curves = [(name, volume, column) for name, volume, column, _ in found]
-        y_axis = manual_y_limits(curves_axis(data_raw, curves, x_axis), *axis_limits)
+        y_axis = manual_y_limits(f"Y{position}", curves_axis(data_raw, curves, x_axis), *axis_limits)
         # The colors go on through the axes, so no two curves have the same color.
         colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] for i in range(len(found))]
         legend_items += plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes)
@@ -862,6 +877,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
                'frac': [frac_X]}[order[0]]
     xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto else cfg.xmax
     xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto else cfg.xmin
+    check_limits_order("X", xmin, cfg.x_min_auto, xmax, cfg.x_max_auto)
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
     file = FileData(df_data_raw, curves, (cond_X, cond_Y), (grad_X, grad_Y), x_axis,
                     table_names(table, os.path.basename(file_path)))
@@ -874,7 +890,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
         if len(empty_wavelengths) < len(curves):
             warn("no absorbance values in the given range")
         y1_automatic = Axis(0, 1, axis_step(0, 1, 7))
-    y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits(y1_automatic, cfg.y_min_auto, cfg.ymin,
+    y1_axis = y1_automatic if order[0] == 'frac' else manual_y_limits("Y", y1_automatic, cfg.y_min_auto, cfg.ymin,
                                                                          cfg.y_max_auto, cfg.ymax)
 
     labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])

@@ -1,4 +1,5 @@
 import dataclasses
+import re
 import shutil
 from pathlib import Path
 
@@ -604,6 +605,33 @@ def test_manual_y_limits_apply_to_the_absorbance_on_y1(tmp_path, monkeypatch):
     plt.close(figure)
 
     assert figure.axes[0].get_ylim() == (-5, 50)
+
+
+# A file whose x goes from 0 to 9 and whose absorbance goes from 0 to 90: the automatic y axis is -0.99 to 99.
+@pytest.mark.parametrize("limits, message", [
+    ({"x_min_auto": False, "xmin": 20}, "X min (20) is not less than the automatic X max (9)"),
+    ({"x_max_auto": False, "xmax": -5}, "the automatic X min (0) is not less than X max (-5)"),
+    ({"y_min_auto": False, "ymin": 500}, "Y min (500) is not less than the automatic Y max (99)"),
+    ({"y_max_auto": False, "ymax": -50}, "the automatic Y min (-0.99) is not less than Y max (-50)"),
+])
+def test_a_typed_limit_on_the_wrong_side_of_the_automatic_one_is_not_plotted(tmp_path, limits, message):
+    # The axis would be upside down: the file is not plotted, and the message goes to the report.
+    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, **limits)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        plot_file(cfg, path, tmp_path)
+
+
+@pytest.mark.parametrize("limits, message", [
+    ({"x_min_auto": False, "xmin": 20}, "X min (20) is not less than the automatic X max (9)"),
+    ({"y1_min_auto": False, "y1_min": 500}, "Y1 min (500) is not less than the automatic Y1 max (99)"),
+])
+def test_a_typed_limit_of_the_custom_axes_on_the_wrong_side_of_the_automatic_one_is_not_plotted(
+        tmp_path, limits, message):
+    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = custom_config(y1_columns=tuple(curves_table_of(path)["key"]), **limits)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        plot_file(cfg, path, tmp_path)
 
 
 def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, monkeypatch):
