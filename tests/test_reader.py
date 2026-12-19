@@ -1,8 +1,9 @@
 import reader
-from reader import (read_unicorn_file, find_columns, find_wavelengths, scan_folder, find_elution_unit,
-                    curve_patterns, columns_by_pattern, is_number, find_header_size, exclude_monotone_line,
+from reader import (read_unicorn_file, find_wavelengths, scan_folder, find_elution_unit,
+                    is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
+import os
 import re
 import pandas as pd
 import pytest
@@ -361,7 +362,6 @@ def test_read_unicorn_file_with_a_single_header_line_of_names_finds_the_curves(t
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
     columns = read_unicorn_file(path).columns
     assert list(columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
-    assert find_columns(columns, "UV", "280", elution_unit="NaN") == ("UV 1_280 (NaN)", "UV 1_280")
 
 
 def test_read_unicorn_file_without_the_units_line_finds_the_curves(tmp_path):
@@ -370,8 +370,7 @@ def test_read_unicorn_file_without_the_units_line_finds_the_curves(tmp_path):
                              [["10", "", "10", ""], ["Run:10_UV1_280nm", "", "Run:10_Cond", ""]],
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
     columns = read_unicorn_file(path).columns
-    assert find_columns(columns, "UV", "280", elution_unit="NaN") == ("Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm")
-    assert find_columns(columns, "Cond", elution_unit="NaN") == ("Run:10_Cond (NaN)", "Run:10_Cond")
+    assert list(columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm", "Run:10_Cond (NaN)", "Run:10_Cond"]
 
 
 def test_new_column_names_an_x_column_with_only_the_unit_does_not_take_the_name_before_it():
@@ -609,33 +608,10 @@ def test_values_of_example_file():
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES_WITH_UV)
 def test_every_example_file_has_uv_columns_and_data(path):
-    df = read_unicorn_file(path)
-    # The x axis unit comes from the file: some examples are in minutes.
-    elution_unit = find_elution_unit(df.columns)
-    volume, absorbance = find_columns(df.columns, "UV", "280", elution_unit=elution_unit)
-    assert volume is not None
-    assert absorbance is not None
-    assert len(df) > 0
-
-
-def test_find_columns_picks_shortest_names():
-    columns = [
-        "UV 1_280 (ml)", "UV 1_280 (mAU)",
-        "Cond (ml)", "Cond (mS/cm)",
-        "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
-    ]
-    assert find_columns(columns, "UV", "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
-
-
-def test_find_columns_ignores_ml_in_run_name():
-    # "5ml" in the run name must not turn the absorbance into a volume column.
-    columns = ["Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)"]
-    assert find_columns(columns, "UV", "280") == ("Run 5ml:10_UV1_280nm (ml)", "Run 5ml:10_UV1_280nm (mAU)")
-
-
-def test_find_columns_picks_requested_wavelength():
-    columns = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
-    assert find_columns(columns, "UV", "260") == ("UV 2_260 (ml)", "UV 2_260 (mAU)")
+    # The table of the folder has the 280 nm curve of the file.
+    assert len(read_unicorn_file(path)) > 0
+    curves = scan_folder(os.path.dirname(path))[3]
+    assert "280" in reader.table_wavelengths(curves[curves["file"] == os.path.basename(path)])
 
 
 def test_find_wavelengths_lists_each_uv_wavelength_once_sorted():
@@ -782,8 +758,19 @@ def classify(*pairs):
     ("Cond", ("Cond", "")),
     ("Conc B", ("Conc", "")),
     ("Fraction", ("Fraction", "")),
-    ("cond", ("Cond", "")),                     # the patterns of find_columns, with the case ignored
+    ("cond", ("Cond", "")),                     # the 2nd try of the patterns, with the case ignored
+    ("COND", ("Cond", "")),
+    ("conc b", ("Conc", "")),
+    ("fractions", ("Fraction", "")),
+    ("Run:10_frac", ("Fraction", "")),
+    ("Conductivity", ("Cond", "")),             # the start of the word is enough
+    ("Concentration B", ("Conc", "")),
+    ("Fractions", ("Fraction", "")),
+    ("Frac", ("Fraction", "")),
     ("Seconds", ("", "")),                      # "cond" inside another word is not the conductivity
+    ("Refractive Index", ("", "")),             # nor "frac" the fractions
+    ("inconclusive", ("", "")),                 # nor "conc" the gradient
+    ("Test_Cond:10_UV1_280nm", ("UV", "280")),  # "_Cond" in the run name (before ":10_") is not a curve
     ("pH", ("", "")),                           # a curve that the program does not know
 ])
 def test_search_columns_gives_the_kind_of_a_curve_and_the_wavelength_of_the_uv(name, expected):
@@ -896,24 +883,6 @@ def test_search_columns_takes_the_number_of_the_uv_found_with_no_wavelength(pair
 def test_search_columns_gives_each_wavelength_once_in_a_file_whatever_the_step():
     assert classify(("UV 1_254 (ml)", "UV 1_254 (mAU)"), ("UV254 (ml)", "UV254 (mAU)"),
                     ("UV (ml)", "Sample 254 (mAU)")) == [("UV", "254"), ("UV", ""), ("UV", "")]
-
-
-@pytest.mark.parametrize("path", EXAMPLE_FILES)
-def test_search_columns_finds_the_same_curves_as_find_columns_in_the_examples(path):
-    # The curve of each kind and wavelength is the one that the plot finds. The other UV curves (e.g.
-    # 'UV 1_280_CUT_TEMP@100,BASEM') are UV with no wavelength, so they are not in the comparison.
-    columns = new_column_names(reader.read_header_columns(path), default_unit="", fractions_num=False)
-    found = {}
-    for column, kind in zip(columns[1::2], classify(*zip(columns[0::2], columns[1::2]))):
-        if kind[0] and (kind[0] != "UV" or kind[1]):
-            found[kind] = column
-    unit = find_elution_unit(columns)
-    expected = {}
-    for kind in ("Cond", "Conc", "Fraction"):
-        expected[(kind, "")] = find_columns(columns, kind, elution_unit=unit)[1]
-    for wavelength in find_wavelengths(columns):
-        expected[("UV", wavelength)] = find_columns(columns, "UV", wavelength, elution_unit=unit)[1]
-    assert found == {kind: column for kind, column in expected.items() if column}
 
 
 def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
@@ -1176,149 +1145,15 @@ def test_scan_folder_of_missing_folder_is_empty(tmp_path):
     assert list(columns.columns) == reader.TABLE_COLUMNS
 
 
-def test_find_columns_ignores_wavelength_in_run_name():
-    # "280" in the run name is not a UV curve: only "UV<number>_280" counts.
-    columns = ["Sample 280:10_Cond (ml)", "Sample 280:10_Cond (mS/cm)"]
-    assert find_columns(columns, "UV", "280") == (None, None)
-
-
-def test_find_columns_does_not_take_a_longer_wavelength():
-    # 280 must not match the 2800 curve.
-    columns = ["UV 1_2800 (ml)", "UV 1_2800 (mAU)"]
-    assert find_columns(columns, "UV", "280") == (None, None)
-
-
-def test_find_columns_finds_every_curve_in_both_formats():
-    # New exports ("Cond") and old ones with a run prefix ("Run:10_Cond"); "Fractions" in plural too.
-    columns = [
-        "Run:10_Cond (ml)", "Run:10_Cond (mS/cm)",
-        "Conc B (ml)", "Conc B (%)",
-        "Fractions (ml)", "Fractions ((Fractions))",
-    ]
-    assert find_columns(columns, "Cond") == ("Run:10_Cond (ml)", "Run:10_Cond (mS/cm)")
-    assert find_columns(columns, "Conc") == ("Conc B (ml)", "Conc B (%)")
-    assert find_columns(columns, "Fraction") == ("Fractions (ml)", "Fractions ((Fractions))")
-
-
-def test_find_columns_finds_the_fraction_named_only_frac():
-    # "Frac" alone is found too; "Fraction" and "Fractions" still are (see the test above).
-    columns = ["Frac (ml)", "Frac (num)"]
-    assert find_columns(columns, "Fraction") == ("Frac (ml)", "Frac (num)")
-
-
-@pytest.mark.parametrize("curve, name, unit", [
-    ("Cond", "Conductivity", "mS/cm"),
-    ("Conc", "Concentration B", "%"),
-])
-def test_find_columns_finds_the_curve_with_the_full_word_in_the_name(curve, name, unit):
-    # "Cond" and "Conc" are the start of the word: "Conductivity" and "Concentration" are found too.
-    columns = [f"{name} (ml)", f"{name} ({unit})"]
-    assert find_columns(columns, curve) == (f"{name} (ml)", f"{name} ({unit})")
-
-
-@pytest.mark.parametrize("curve, name, unit", [
-    ("Cond", "cond", "mS/cm"),
-    ("Cond", "COND", "mS/cm"),
-    ("Conc", "conc b", "%"),
-    ("Fraction", "fractions", "Fractions"),
-    ("Fraction", "Run:10_frac", "num"),
-])
-def test_find_columns_finds_the_curve_written_in_lower_or_upper_case(curve, name, unit):
-    # Second try of the curve: upper or lower case does not matter.
-    columns = [f"{name} (ml)", f"{name} ({unit})"]
-    assert find_columns(columns, curve) == (f"{name} (ml)", f"{name} ({unit})")
-
-
-@pytest.mark.parametrize("curve, name", [
-    ("Cond", "Seconds"),
-    ("Fraction", "Refractive Index"),
-    ("Conc", "inconclusive"),
-])
-def test_find_columns_does_not_take_the_curve_name_inside_another_word(curve, name):
-    # Ignoring the case, "cond" is inside "Seconds" and "frac" inside "Refractive": a letter before it
-    # means it is another word.
-    assert find_columns([f"{name} (ml)", f"{name} (x)"], curve) == (None, None)
-
-
-def test_find_columns_prefers_the_curve_name_with_upper_case():
-    # The first try (as UNICORN writes it) comes before the one that ignores the case.
-    columns = ["cond (ml)", "cond (mS/cm)", "Cond (ml)", "Cond (mS/cm)"]
-    assert find_columns(columns, "Cond") == ("Cond (ml)", "Cond (mS/cm)")
-
-
-def test_find_columns_uses_the_user_pattern_as_plain_text():
-    # The user's text is searched as it is: "Conc C" finds the C gradient, not "Conc B",
-    # and a "." is a dot, not "any character" as in regex.
-    columns = ["Conc B (ml)", "Conc B (%)", "Conc C (ml)", "Conc C (%)", "UV 1_280 (ml)", "UV 1_280 (mAU)"]
-    assert find_columns(columns, "Conc", user_pattern="Conc C") == ("Conc C (ml)", "Conc C (%)")
-    assert find_columns(columns, "UV", "280", user_pattern="UV.1") == (None, None)
-
-
-def test_find_columns_tries_the_patterns_in_order(monkeypatch):
-    # When the first pattern finds nothing, the next one in the list is tried.
-    monkeypatch.setitem(reader.CURVE_PATTERNS, 'Cond', [r'NoSuchCurve', r'(^|_)Cond'])
-    assert find_columns(["Cond (ml)", "Cond (mS/cm)"], "Cond") == ("Cond (ml)", "Cond (mS/cm)")
-
-
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_example_files_have_no_column_without_unit(path):
     # A tab at the end of each line used to create an extra empty column, with no name and no unit.
     assert not [column for column in read_unicorn_file(path).columns if column.startswith(reader.UNTITLED_COLUMN)]
 
 
-def test_find_columns_prefers_the_curve_with_less_text_after_the_match():
-    # A run prefix makes the real curve's name longer than the derived "_CUT_TEMP" curve:
-    # the choice must look at the text after the matched part, not the whole name.
-    columns = [
-        "Desalting HiPrep 2610:10_UV1_280nm (ml)", "Desalting HiPrep 2610:10_UV1_280nm (mAU)",
-        "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
-    ]
-    assert find_columns(columns, "UV", "280") == (
-        "Desalting HiPrep 2610:10_UV1_280nm (ml)", "Desalting HiPrep 2610:10_UV1_280nm (mAU)")
-
-
-def test_find_columns_falls_back_to_the_wavelength_alone():
-    # A UV curve not named "UV<number>_280" is still found by its wavelength (second pattern).
-    columns = ["280 (ml)", "280 (mAU)"]
-    assert find_columns(columns, "UV", "280") == ("280 (ml)", "280 (mAU)")
-
-
-def test_find_columns_ignores_curve_names_inside_a_run_name_with_underscore():
-    # "_280" and "_Cond" inside the run name (before ":10_") are not curves.
-    assert find_columns(["Run_280:10_Cond (ml)", "Run_280:10_Cond (mS/cm)"], "UV", "280") == (None, None)
-    assert find_columns(["Test_Cond:10_UV1_280nm (ml)", "Test_Cond:10_UV1_280nm (mAU)"], "Cond") == (None, None)
-
-
-ELUTION_COLUMNS = [
-    "Run Log (ml)", "Run Log (Logbook)",
-    "UV 1_330 (min)", "UV 1_330 (mAU)",
-    "Cond (ml)", "Cond (mS/cm)",
-]
-
-
-def test_find_elution_unit_takes_the_first_wanted_column_in_the_file():
-    # "Run Log" is not wanted and is skipped; the first wanted column is UV 330, in minutes.
-    # File order counts, not the order of the wanted curves.
-    assert find_elution_unit(ELUTION_COLUMNS, [("UV", "330"), ("Cond", None)]) == "min"
-    assert find_elution_unit(ELUTION_COLUMNS, [("Cond", None), ("UV", "330")]) == "min"
-    assert find_elution_unit(ELUTION_COLUMNS, [("Cond", None)]) == "ml"
-
-
-def test_find_elution_unit_without_wanted_curves_is_none():
-    assert find_elution_unit(ELUTION_COLUMNS, [("UV", "280")]) is None
-
-
-def test_find_columns_uses_the_elution_unit_for_the_x_axis():
-    # With the x axis in minutes, the curve is found only when the elution unit is "min";
-    # the default is still "ml".
-    columns = ["UV 1_280 (min)", "UV 1_280 (mAU)"]
-    assert find_columns(columns, "UV", "280", elution_unit="min") == ("UV 1_280 (min)", "UV 1_280 (mAU)")
-    assert find_columns(columns, "UV", "280") == (None, None)
-
-
-def test_find_elution_unit_without_curves_takes_the_first_x_axis_with_a_unit():
-    # No wanted curve: any curve gives the unit. Columns come in pairs (x axis, value),
-    # so only the 1st, 3rd, 5th... columns are x axes; one without unit is skipped.
+def test_find_elution_unit_takes_the_first_x_axis_with_a_unit():
+    # Columns come in pairs (x axis, value), so only the 1st, 3rd, 5th... columns are x axes; one without unit
+    # is skipped.
     columns = [
         "Untitled (NaN)", "Run Log (Logbook)",
         "Injection (min)", "Injection (num)",
@@ -1328,41 +1163,3 @@ def test_find_elution_unit_without_curves_takes_the_first_x_axis_with_a_unit():
     assert find_elution_unit(["Untitled (NaN)", "Run Log (Logbook)"]) is None
 
 
-def test_curve_patterns_put_the_wavelength_in_the_patterns():
-    # No "{wavelength}" is left in the patterns, and they all have the wavelength.
-    patterns = curve_patterns("UV", "280")
-    assert patterns
-    assert not any('{wavelength}' in pattern for pattern in patterns)
-    assert all('280' in pattern for pattern in patterns)
-    # A curve without wavelength gets its patterns as they are.
-    assert curve_patterns("Cond") == reader.CURVE_PATTERNS['Cond']
-
-
-def test_columns_by_pattern_gives_first_the_columns_of_the_first_pattern_that_finds_something():
-    # As find_columns uses it: the first result is the one that counts. The "UV<number>_280"
-    # pattern finds "UV 1_280 (ml)" first, even with a "280 (min)" column in the file.
-    columns = ["280 (min)", "UV 1_280 (ml)", "Cond (ml)"]
-    _, matching = next(columns_by_pattern(columns, curve_patterns("UV", "280")))
-    assert matching == ["UV 1_280 (ml)"]
-    # The conductivity is found by its own patterns.
-    _, cond_matching = next(columns_by_pattern(columns, curve_patterns("Cond")))
-    assert cond_matching == ["Cond (ml)"]
-
-
-def test_find_columns_finds_a_curve_with_the_chromatogram_name_in_front():
-    # "Chrom.1" before the curve name: the strict patterns (name at the start) do not find it,
-    # the last, loose one does.
-    columns = ["Chrom.1 UV 1_280 (ml)", "Chrom.1 UV 1_280 (mAU)"]
-    assert find_columns(columns, "UV", "280") == ("Chrom.1 UV 1_280 (ml)", "Chrom.1 UV 1_280 (mAU)")
-
-
-def test_columns_by_pattern_leaves_out_the_patterns_that_find_nothing():
-    assert list(columns_by_pattern(["Cond (ml)", "Cond (mS/cm)"], curve_patterns("UV", "280"))) == []
-
-
-def test_find_elution_unit_takes_the_column_of_the_first_pattern_like_find_columns():
-    # "280 (min)" only matches the second UV pattern; "UV 1_280 (ml)" matches the first one,
-    # which comes first in the list. find_columns uses the "ml" curve, so the unit must be "ml" too.
-    columns = ["280 (min)", "280 (mAU)", "UV 1_280 (ml)", "UV 1_280 (mAU)"]
-    assert find_columns(columns, "UV", "280") == ("UV 1_280 (ml)", "UV 1_280 (mAU)")
-    assert find_elution_unit(columns, [("UV", "280")]) == "ml"
