@@ -267,14 +267,15 @@ def fill_typed_units(table, y_axes):
             table.loc[table["key"].isin(axis["chosen"]), "user_unit"] = typed_unit
 
 
-def fill_x_units(table, x_unit, x_unit_override):
-    """Write in the table of the curves of the folder (see scan_folder) the user_x_unit that the plot uses.
+def fill_x_units(table, x_unit, correct_all):
+    """Write in the table of the curves of the folder (see scan_folder) the user_x_unit: the right unit of the x axis
+    of each curve, which the conversion starts from.
 
-    x_unit and x_unit_override are as x_unit_settings gives them. With x_unit_override ("Correct All X Units To"),
-    every curve takes x_unit, whatever the unit of its file. Without it, every curve has the unit of its file
-    (x_unit of the table), so what an earlier plot wrote does not count.
+    x_unit is as x_unit_settings gives it. correct_all: the "Correct All X Units To" button is marked, with the
+    conversion on or off; every curve then takes x_unit (the typed unit), whatever the unit of its file. Without it,
+    every curve has the unit of its file (x_unit of the table), so what an earlier plot wrote does not count.
     """
-    table["user_x_unit"] = x_unit if x_unit_override else table["x_unit"]
+    table["user_x_unit"] = x_unit if correct_all else table["x_unit"]
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -1679,7 +1680,7 @@ def create_interface():
             table = folder_lists['columns']
         else:
             table = folder_lists['curves']
-            fill_x_units(table, parameters['x_unit'], parameters['x_unit_override'])
+            fill_x_units(table, parameters['x_unit'], correct_all_x_units.get())
         fill_typed_units(table, y_axes_values)
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
                                                              table)

@@ -231,24 +231,25 @@ def x_units(table):
 
 
 def test_fill_x_units_with_correct_all_x_gives_the_typed_unit_to_every_curve():
-    # Correct All X: whatever the unit of the files, every x axis is in the typed unit.
+    # Correct All X: whatever the unit of the files, every x axis is in the typed unit, with the conversion on too
+    # (the conversion starts from it).
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", x_unit_override=True)
+    chroma_plot_gui.fill_x_units(table, "min", correct_all=True)
     assert x_units(table) == {"a.asc": "min", "b.asc": "min"}
 
 
 def test_fill_x_units_without_correct_all_x_keeps_the_units_of_the_files():
     # The x axis with no unit stays NaN here: it takes the unit of the plot only when the file is read.
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", x_unit_override=False)
+    chroma_plot_gui.fill_x_units(table, "min", correct_all=False)
     assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
 
 
 def test_fill_x_units_starts_from_the_units_of_the_files_so_unmarking_correct_all_x_brings_them_back():
     # The same table, plotted with Correct All X and then without it: the x_unit has the units of the files.
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", x_unit_override=True)
-    chroma_plot_gui.fill_x_units(table, "", x_unit_override=False)
+    chroma_plot_gui.fill_x_units(table, "min", correct_all=True)
+    chroma_plot_gui.fill_x_units(table, "", correct_all=False)
     assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
 
 
