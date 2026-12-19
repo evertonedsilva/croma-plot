@@ -222,7 +222,8 @@ def conductivity_axis(data_raw, volume, conductivity, x_axis):
     if math.isnan(cond_max):
         return Axis(0, 1, axis_step(0, 1, 7))
 
-    delta = cond_max - cond_min
+    # A flat curve takes 1 as its range, like the absorbance.
+    delta = (cond_max - cond_min) or 1
     cond_max = cond_max + delta * 0.4
     cond_min = round_axis_min(round(cond_min - delta * 0.02, 1))
     return Axis(cond_min, cond_max, axis_step(cond_min, cond_max, 7))

@@ -632,6 +632,14 @@ def test_automatic_axis_of_an_empty_conductivity_is_0_to_1():
     assert (axis.min, axis.max) == (0, 1)
 
 
+def test_automatic_axis_of_a_flat_conductivity_takes_1_as_its_range():
+    # Like the absorbance: a flat curve would give an axis from 5 to 5, with no ticks.
+    data = pd.DataFrame({"c (ml)": [0.0, 1.0, 2.0], "c (mS/cm)": [5.0] * 3})
+    axis = automatic_axis(file_data(data, cond=("c (ml)", "c (mS/cm)")), 'cond')
+    assert axis.min == 5
+    assert axis.max == pytest.approx(5.4)
+
+
 def test_chroma_plotting_plots_a_file_with_an_empty_conductivity_and_warns(tmp_path):
     # The conductivity column is in the file, but has no value.
     lines = [
