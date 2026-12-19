@@ -7,7 +7,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import read_unicorn_file, find_wavelengths, NO_UNIT
+from reader import read_unicorn_file, NO_UNIT
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -119,14 +119,14 @@ def set_ticks(axes, x_ticks, y_ticks, cfg):
     plt.setp(axes.get_xticklabels() + axes.get_yticklabels(), **tick_style(cfg))
 
 
-def wavelengths_to_plot(cfg, columns):
+def wavelengths_to_plot(cfg, curves):
     """Wavelengths to plot, e.g. ['280', '260'].
 
-    With "All", every wavelength in the file; otherwise the chosen ones,
-    digits only ("280 nm" -> "280") and without repeats.
+    With "All", every wavelength of the curves of the file (as table_curves gives them), sorted by number: the same
+    ones as the list of the window. Otherwise the chosen ones, digits only ("280 nm" -> "280") and without repeats.
     """
     if cfg.all_wavelengths:
-        return find_wavelengths(columns)
+        return sorted({wavelength for kind, wavelength in curves if kind == "UV" and wavelength}, key=int)
     chosen = [''.join(re.findall(r'\d+', wavelength)) for wavelength in cfg.wavelengths]
     return list(dict.fromkeys(wavelength for wavelength in chosen if wavelength))
 
@@ -812,7 +812,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
                                                   cfg.conversion_factor)
     find = partial(find_table_curve, table_found, elution_unit=elution_unit)
 
-    requested = wavelengths_to_plot(cfg, df_data_raw.columns)
+    requested = wavelengths_to_plot(cfg, table_found)
 
     # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
     curves = []

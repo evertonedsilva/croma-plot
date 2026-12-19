@@ -180,19 +180,35 @@ def test_check_and_process_files_to_plot_uses_the_first_chosen_wavelength(tmp_pa
 
 
 # Example column names; the detector number (UV 1, UV 2...) can be any number.
-UV_COLUMNS = ["UV 1_280 (ml)", "UV 1_280 (mAU)", "UV 2_260 (ml)", "UV 2_260 (mAU)"]
+# The curves of a file, as table_curves gives them: a UV with no wavelength and the conductivity are not wavelengths.
+UV_CURVES = {("UV", "280"): ("UV 1_280 (ml)", "UV 1_280 (mAU)", "ml"),
+             ("UV", "260"): ("UV 2_260 (ml)", "UV 2_260 (mAU)", "ml"),
+             ("UV", ""): ("UV (ml)", "UV (mAU)", "ml"),
+             ("Cond", ""): ("Cond (ml)", "Cond (mS/cm)", "ml")}
 
 
 def test_wavelengths_to_plot_keeps_chosen_order_without_repeats():
     # The same wavelength given twice is plotted only once.
     cfg = PlotConfig(wavelengths=('280', '260', '280'))
-    assert wavelengths_to_plot(cfg, UV_COLUMNS) == ['280', '260']
+    assert wavelengths_to_plot(cfg, UV_CURVES) == ['280', '260']
 
 
 def test_wavelengths_to_plot_with_all_uses_every_wavelength_of_the_file():
     # "Plot All Found" ignores the chosen wavelengths.
     cfg = PlotConfig(wavelengths=('254',), all_wavelengths=True)
-    assert wavelengths_to_plot(cfg, UV_COLUMNS) == ['260', '280']
+    assert wavelengths_to_plot(cfg, UV_CURVES) == ['260', '280']
+
+
+def test_plot_all_found_plots_the_wavelengths_of_the_list_of_the_window(tmp_path, monkeypatch):
+    # "UV280" is in the list of the window (280): "Plot All Found" plots it too.
+    path = write_asc(tmp_path, "uv280.asc", [("UV280", "ml", "mAU")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, all_wavelengths=True, plot_frac=False, plot_cond=False,
+                     plot_grad=False)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert len(figure.axes[0].get_lines()) == 1
 
 
 def test_absorbance_axis_label_with_one_or_more_wavelengths():

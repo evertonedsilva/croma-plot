@@ -1,5 +1,5 @@
 import reader
-from reader import (read_unicorn_file, find_wavelengths, scan_folder, find_elution_unit,
+from reader import (read_unicorn_file, scan_folder, find_elution_unit,
                     is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
@@ -586,30 +586,6 @@ def test_every_example_file_has_uv_columns_and_data(path):
     assert len(read_unicorn_file(path)) > 0
     curves = scan_folder(os.path.dirname(path))[3]
     assert "280" in reader.table_wavelengths(curves[curves["file"] == os.path.basename(path)])
-
-
-def test_find_wavelengths_lists_each_uv_wavelength_once_sorted():
-    columns = [
-        "UV 2_280 (ml)", "UV 2_280 (mAU)",
-        "UV 1_260 (ml)", "UV 1_260 (mAU)",
-        "UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)",
-        "Cond (ml)", "Cond (mS/cm)",
-    ]
-    assert find_wavelengths(columns) == ["260", "280"]
-
-
-def test_find_wavelengths_reads_old_format_names():
-    columns = ["Run:10_UV1_280nm (ml)", "Run:10_UV1_280nm (mAU)", "Run:10_UV2_254nm (ml)", "Run:10_UV2_254nm (mAU)"]
-    assert find_wavelengths(columns) == ["254", "280"]
-
-
-def test_find_wavelengths_sorts_by_number_not_text():
-    columns = ["UV 1_1000 (ml)", "UV 1_1000 (mAU)", "UV 2_280 (ml)", "UV 2_280 (mAU)"]
-    assert find_wavelengths(columns) == ["280", "1000"]
-
-
-def test_find_wavelengths_returns_empty_list_without_uv():
-    assert find_wavelengths(["Cond (ml)", "Cond (mS/cm)"]) == []
 
 
 @pytest.mark.parametrize("column, expected", [
