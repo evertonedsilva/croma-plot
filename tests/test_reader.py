@@ -761,7 +761,7 @@ def test_column_pieces_of_a_value_column_with_no_unit_have_none():
 
 
 def table_row(name, unit, file="a.asc"):
-    """A row (file, name, unit, full_name, key, kind, wavelength, user_x_unit) of a table, with the full name equal to
+    """A row (file, name, unit, full_name, key, kind, wavelength, x_unit) of a table, with the full name equal to
     the name and the x axis in ml."""
     return (file, name, unit, name, f"{name} ({unit})", "", "", "ml")
 
@@ -922,12 +922,12 @@ def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
 
 
 def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
-    # The user_unit of every row starts as the unit of the files.
+    # The user_unit and the user_x_unit of every row start as the units of the files (unit and x_unit).
     rows = [table_row("b", "x"), table_row("A", "y"), table_row("b", "x")]
     table = reader.make_table(rows, ["key"])
     assert list(table.columns) == reader.TABLE_COLUMNS
-    assert table.values.tolist() == [["a.asc", "A", "y", "A", "A (y)", "", "", "ml", "y"],
-                                     ["a.asc", "b", "x", "b", "b (x)", "", "", "ml", "x"]]
+    assert table.values.tolist() == [["a.asc", "A", "y", "A", "A (y)", "", "", "ml", "y", "ml"],
+                                     ["a.asc", "b", "x", "b", "b (x)", "", "", "ml", "x", "ml"]]
 
 
 def test_make_table_sorts_by_the_columns_it_is_told_to():
@@ -988,11 +988,11 @@ def test_scan_folder_gives_the_curves_of_every_file_in_order_of_file_and_name(tm
     # The kind and the wavelength come from the names of the columns, as search_columns gives them.
     assert curves.values.tolist() == [
         ["a.asc", "Run:10_UV1_280nm", "mAU", "Run:10_UV1_280nm ml", "Run:10_UV1_280nm ml (mAU)", "UV", "280", "ml",
-         "mAU"],
+         "mAU", "ml"],
         ["a.asc", "Run:10_UV2_254nm", "mAU", "Run:10_UV2_254nm ml", "Run:10_UV2_254nm ml (mAU)", "UV", "254", "ml",
-         "mAU"],
+         "mAU", "ml"],
         ["b.asc", "Run:10_UV1_280nm", "mAU", "Run:10_UV1_280nm ml", "Run:10_UV1_280nm ml (mAU)", "UV", "280", "ml",
-         "mAU"]]
+         "mAU", "ml"]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_name(tmp_path):
@@ -1004,14 +1004,14 @@ def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_nam
     (tmp_path / "c.txt").write_text("not a chromatography file")
     columns = scan_folder(tmp_path)[4]
     assert list(columns.columns) == reader.TABLE_COLUMNS
-    # The table of the columns has no kind, no wavelength and no user_x_unit: they are only for the curves.
+    # The table of the columns has no kind, no wavelength, no x_unit and no user_x_unit: they are only for the curves.
     assert columns.values.tolist() == [
-        ["a.asc", "Sample Text", "NaN", "Sample Text", "Sample Text (NaN)", "", "", "", "NaN"],
-        ["a.asc", "Time", "min", "Time min", "Time min (min)", "", "", "", "min"],
-        ["a.asc", "UV", "mAU", "UV mAU", "UV mAU (mAU)", "", "", "", "mAU"],
-        ["b.asc", "Cond", "mS/cm", "Cond mS/cm", "Cond mS/cm (mS/cm)", "", "", "", "mS/cm"],
-        ["b.asc", "Temp", "C", "Temp C", "Temp C (C)", "", "", "", "C"],
-        ["b.asc", "Time", "min", "Time min", "Time min (min)", "", "", "", "min"]]
+        ["a.asc", "Sample Text", "NaN", "Sample Text", "Sample Text (NaN)", "", "", "", "NaN", ""],
+        ["a.asc", "Time", "min", "Time min", "Time min (min)", "", "", "", "min", ""],
+        ["a.asc", "UV", "mAU", "UV mAU", "UV mAU (mAU)", "", "", "", "mAU", ""],
+        ["b.asc", "Cond", "mS/cm", "Cond mS/cm", "Cond mS/cm (mS/cm)", "", "", "", "mS/cm", ""],
+        ["b.asc", "Temp", "C", "Temp C", "Temp C (C)", "", "", "", "C", ""],
+        ["b.asc", "Time", "min", "Time min", "Time min (min)", "", "", "", "min", ""]]
 
 
 def write_x_unit_file(path, x_unit):
@@ -1074,11 +1074,14 @@ def test_scan_folder_gives_the_x_axis_units_of_the_files(tmp_path):
     assert scan_folder(tmp_path)[2] == ["ml", "min", "CV"]
 
 
-def test_scan_folder_gives_the_unit_of_the_x_axis_of_each_curve_in_user_x_unit(tmp_path):
-    # It starts as the unit of the x axis column of the curve in the file; a column with no unit has NO_UNIT.
+def test_scan_folder_gives_the_unit_of_the_x_axis_of_each_curve_in_x_unit_and_user_x_unit(tmp_path):
+    # The unit of the x axis column of the curve in the file; a column with no unit has NO_UNIT. The user_x_unit
+    # starts equal to it.
     write_x_unit_file(tmp_path / "a.asc", "min")
     write_x_unit_file(tmp_path / "no_unit.asc", "")
-    assert scan_folder(tmp_path)[3]["user_x_unit"].tolist() == ["min", "NaN"]
+    curves = scan_folder(tmp_path)[3]
+    assert curves["x_unit"].tolist() == ["min", "NaN"]
+    assert curves["user_x_unit"].tolist() == ["min", "NaN"]
 
 
 def test_scan_folder_gives_each_x_axis_unit_once(tmp_path):
@@ -1154,13 +1157,13 @@ def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
     assert scan_folder(tmp_path)[3].values.tolist() == [
         ["fraction.asc", "Fraction", "Fraction", "Fraction ml", "Fraction ml (Fraction)", "Fraction", "", "ml",
-         "Fraction"]]
+         "Fraction", "ml"]]
 
 
 def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
     write_header_file(tmp_path / "a.asc", [["Sample", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
     assert scan_folder(tmp_path)[3].values.tolist() == [
-        ["a.asc", "Sample", "mAU", "Sample ml", "Sample ml (mAU)", "UV", "", "ml", "mAU"]]
+        ["a.asc", "Sample", "mAU", "Sample ml", "Sample ml (mAU)", "UV", "", "ml", "mAU", "ml"]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):

@@ -227,7 +227,7 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
     a dict with chosen (the curves), type ("num" or "cat") and limits ({"min": (auto, value), "max": (auto, value)}).
-    The unit typed for an axis is not here: it goes in the table of the folder (see table_with_typed_units).
+    The unit typed for an axis is not here: it goes in the table of the folder (see fill_typed_units).
     free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_columns are then the columns chosen for X1, X2 and X3
     ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
     """
@@ -253,32 +253,28 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
     return parameters, None
 
 
-def table_with_typed_units(table, y_axes):
-    """A copy of the table of the folder (see scan_folder) with the user_unit of the curves chosen in each y axis
-    that has "Correct All Yn Units To" on: the unit typed for that axis. The other rows keep the unit of the files,
-    which the user_unit already has. y_axes are as in custom_axes_settings, with correct_all_checked and unit (the typed one);
-    a curve chosen in more than one of these axes takes the unit of the last one."""
-    table = table.copy()
+def fill_typed_units(table, y_axes):
+    """Write in the table of the folder (see scan_folder) the user_unit that the plot uses.
+
+    It starts from the units of the files (unit of the table), so what an earlier plot wrote does not count. The
+    curves chosen in each y axis that has "Correct All Yn Units To" on take the unit typed for that axis; the other
+    rows keep the unit of the files. y_axes are as in custom_axes_settings, with correct_all_checked and unit (the
+    typed one); a curve chosen in more than one of these axes takes the unit of the last one."""
+    table["user_unit"] = table["unit"]
     for axis in y_axes:
         typed_unit = axis["unit"].strip() if axis["correct_all_checked"] else ""
         if typed_unit:
             table.loc[table["key"].isin(axis["chosen"]), "user_unit"] = typed_unit
-    return table
 
 
-def table_with_x_units(table, x_unit, x_unit_override):
-    """A copy of the table of the curves of the folder (see scan_folder) with the user_x_unit that the plot uses.
+def fill_x_units(table, x_unit, x_unit_override):
+    """Write in the table of the curves of the folder (see scan_folder) the user_x_unit that the plot uses.
 
     x_unit and x_unit_override are as x_unit_settings gives them. With x_unit_override ("Correct All X Units To"),
-    every curve takes x_unit, whatever the unit of its file. Without it, only a curve whose x axis has no unit
-    (NO_UNIT) takes x_unit, if there is one; the others keep the unit of the files.
+    every curve takes x_unit, whatever the unit of its file. Without it, every curve has the unit of its file
+    (x_unit of the table), so what an earlier plot wrote does not count.
     """
-    table = table.copy()
-    if x_unit_override:
-        table["user_x_unit"] = x_unit
-    elif x_unit:
-        table.loc[table["user_x_unit"] == NO_UNIT, "user_x_unit"] = x_unit
-    return table
+    table["user_x_unit"] = x_unit if x_unit_override else table["x_unit"]
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -1677,12 +1673,14 @@ def create_interface():
         
         # The plot needs the table of the mode: the columns with the free x axis, the curves with the others. Its
         # user_unit has the unit of the files, and the units typed for the y axes go there. The user_x_unit of the
-        # curves takes the unit of the x axis (the free x axis does not use it).
+        # curves takes the unit of the x axis (the free x axis does not use it). Both are written in the table of the
+        # folder itself.
         if free_x.get():
             table = folder_lists['columns']
         else:
-            table = table_with_x_units(folder_lists['curves'], parameters['x_unit'], parameters['x_unit_override'])
-        table = table_with_typed_units(table, y_axes_values)
+            table = folder_lists['curves']
+            fill_x_units(table, parameters['x_unit'], parameters['x_unit_override'])
+        fill_typed_units(table, y_axes_values)
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
                                                              table)
         # The notes about the x unit come first in the warnings of the report.

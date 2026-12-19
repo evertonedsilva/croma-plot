@@ -575,11 +575,12 @@ def split_column_name(column):
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name of the file,
 # the name and unit that the files have, the full name (all the words of the header, the one of the unit too), the
 # key (full name + unit, as read with full_names: the name of the column that the plot looks for), and the kind and
-# the wavelength of the curve (see search_columns; "" in the table of the columns), the unit of the x axis of the
-# curve (user_x_unit: the one of the file, NO_UNIT if it has none, until the window changes it; "" in the table of the
-# columns, which has no pairs), then the unit that the user types ("" until then).
-ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength", "user_x_unit"]
-TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
+# the wavelength of the curve (see search_columns; "" in the table of the columns), and the unit of the x axis of the
+# curve in the file (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs). Then the
+# units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit
+# and which the window changes.
+ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength", "x_unit"]
+TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit"]
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
 # next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.
@@ -682,10 +683,10 @@ def empty_table():
 
 def make_table(rows, sort_by):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in alphabetical order of the
-    columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit of every row is the unit of
-    the files."""
+    columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit and the user_x_unit of every
+    row are the units of the files (unit and x_unit)."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
-    table = table.assign(user_unit=table["unit"])
+    table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"])
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
 
