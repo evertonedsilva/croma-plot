@@ -266,6 +266,21 @@ def table_with_typed_units(table, y_axes):
     return table
 
 
+def table_with_x_units(table, x_unit, x_unit_override):
+    """A copy of the table of the curves of the folder (see scan_folder) with the user_x_unit that the plot uses.
+
+    x_unit and x_unit_override are as x_unit_settings gives them. With x_unit_override ("Correct All X Units To"),
+    every curve takes x_unit, whatever the unit of its file. Without it, only a curve whose x axis has no unit
+    (NO_UNIT) takes x_unit, if there is one; the others keep the unit of the files.
+    """
+    table = table.copy()
+    if x_unit_override:
+        table["user_x_unit"] = x_unit
+    elif x_unit:
+        table.loc[table["user_x_unit"] == NO_UNIT, "user_x_unit"] = x_unit
+    return table
+
+
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
     """True when no curve is chosen: no wavelength, "Plot All Found" off and the gradient, the
     conductivity and the fractions off. A plot with no absorbance is fine (e.g. only the fractions)."""
@@ -1661,8 +1676,12 @@ def create_interface():
 
         
         # The plot needs the table of the mode: the columns with the free x axis, the curves with the others. Its
-        # user_unit has the unit of the files, and the units typed for the y axes go there.
-        table = folder_lists['columns'] if free_x.get() else folder_lists['curves']
+        # user_unit has the unit of the files, and the units typed for the y axes go there. The user_x_unit of the
+        # curves takes the unit of the x axis (the free x axis does not use it).
+        if free_x.get():
+            table = folder_lists['columns']
+        else:
+            table = table_with_x_units(folder_lists['curves'], parameters['x_unit'], parameters['x_unit_override'])
         table = table_with_typed_units(table, y_axes_values)
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
                                                              table)

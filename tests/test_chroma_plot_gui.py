@@ -207,6 +207,41 @@ def test_table_with_typed_units_gives_each_axis_its_unit_and_leaves_the_table_it
     assert typed_units(original) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
+def x_units_table():
+    """The table of a folder with a curve whose x axis is in ml and one whose x axis has no unit (NaN)."""
+    rows = [("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "ml"),
+            ("b.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "NaN")]
+    return reader.make_table(rows, ["file"])
+
+
+def x_units(table):
+    """The user_x_unit of each file of the table."""
+    return dict(zip(table["file"], table["user_x_unit"]))
+
+
+def test_table_with_x_units_with_correct_all_x_gives_the_typed_unit_to_every_curve():
+    # Correct All X: whatever the unit of the files, every x axis is in the typed unit.
+    table = chroma_plot_gui.table_with_x_units(x_units_table(), "min", x_unit_override=True)
+    assert x_units(table) == {"a.asc": "min", "b.asc": "min"}
+
+
+def test_table_with_x_units_without_correct_all_x_gives_the_unit_only_to_the_x_axes_with_no_unit():
+    table = chroma_plot_gui.table_with_x_units(x_units_table(), "min", x_unit_override=False)
+    assert x_units(table) == {"a.asc": "ml", "b.asc": "min"}
+
+
+def test_table_with_x_units_with_no_unit_chosen_keeps_the_units_of_the_files():
+    # "Detected X Unit(s)" with no unit (""): the x axes with no unit stay NaN.
+    table = chroma_plot_gui.table_with_x_units(x_units_table(), "", x_unit_override=False)
+    assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
+
+
+def test_table_with_x_units_leaves_the_table_it_was_given_as_it_was():
+    original = x_units_table()
+    chroma_plot_gui.table_with_x_units(original, "min", x_unit_override=True)
+    assert x_units(original) == {"a.asc": "ml", "b.asc": "NaN"}
+
+
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():
     parameters, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()])
     assert problem == "choose a curve for Y1, Y2 or Y3"
