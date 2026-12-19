@@ -7,7 +7,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import read_unicorn_file, find_wavelengths, find_elution_unit, convert_x_unit, NO_UNIT
+from reader import read_unicorn_file, find_wavelengths, NO_UNIT
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -529,11 +529,15 @@ def free_x_axis_label(names_and_units):
 def free_name_and_unit(cfg, columns_table, column):
     """(name, unit) of a column of the free x axis, from its row in columns_table (the key is column).
 
-    The unit is as in curve_name_and_unit. A column with no unit (NO_UNIT) takes the unit chosen in the config
-    for the x axis, if there is one.
+    The unit is the user_unit of the row. A column with no unit (NO_UNIT) takes the unit chosen in the config
+    for the x axis, if there is one. Raises ValueError if the table has no row with that key.
     """
-    name, unit = curve_name_and_unit(columns_table, column)
-    return name, (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
+    rows = columns_table[columns_table["key"] == column]
+    if rows.empty:
+        raise ValueError(f"{column} is not in the table of the folder")
+    row = rows.iloc[0]
+    unit = row["user_unit"]
+    return row["name"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
 
 
 def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table):
@@ -559,48 +563,49 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table):
     return draw_y_axes(cfg, data_raw, axes_curves, x_label)
 
 
-def curve_name_and_unit(table, column, full_name=False):
-    """(name, unit) of a column, to name it in the plot: from its row in table (the key is column), the full name
-    instead of the name if full_name. The unit is the user_unit of the row. Raises ValueError if the table has no row
-    with that key."""
-    rows = table[table["key"] == column]
-    if rows.empty:
-        raise ValueError(f"{column} is not in the table of the folder")
-    row = rows.iloc[0]
-    return (row["full_name"] if full_name else row["name"]), row["user_unit"]
-
-
-def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table):
+def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table, table_file):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
-    A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a warning.
-    The chosen curves are keys of curves_table (see scan_folder), and data_raw was read with full_names.
-    The name and the unit of each curve come from the table. With "Correct All X Units To" (x_unit_override),
-    a curve whose x axis has another unit than x_unit is named by its full name, and its x axis is taken as in x_unit.
+    The chosen curves are keys of curves_table (see scan_folder), and data_raw was read with full_names; table_file
+    is the name of the file in the table (with its extension). The unit of the x axis of each curve is its
+    user_x_unit; one with no unit (NO_UNIT) takes x_unit, as the reading gives it to the x columns with no unit.
+    With the conversion, a curve in x_unit is converted to convert_to_unit (its x column divided by the factor, as in
+    convert_x_unit). A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a
+    warning. The name and the unit of each curve come from the table: a curve whose x axis is corrected by
+    Correct All X (see table_names) is named by its full name.
     The axes are drawn by draw_y_axes. Returns the lines, for the legend. Raises ValueError when none
     of the chosen curves is in the file.
     """
     columns = list(data_raw.columns)
+    rows = curves_table[curves_table["file"] == table_file]
+    converting = bool(cfg.x_unit and cfg.convert_x_unit)
+    data = data_raw.copy()
     # For each axis, the chosen curves found in the file: (name, x column, y column, unit) each.
     axes_curves = []
     for chosen in (cfg.y1_columns, cfg.y2_columns, cfg.y3_columns):
         found = []
         for column in chosen:
+            matching = rows[rows["key"] == column]
             # A curve is a value column (2nd, 4th...): its x column is the one right before it.
-            if column not in columns or columns.index(column) % 2 == 0:
+            if column not in columns or columns.index(column) % 2 == 0 or matching.empty:
                 warn(f"{column} missing")
                 continue
+            row = matching.iloc[0]
             volume = columns[columns.index(column) - 1]
-            corrected = cfg.x_unit_override and find_elution_unit([volume]) != cfg.x_unit
-            if not corrected and not volume.endswith(f'({elution_unit})'):
-                warn(f"{column} is in {find_elution_unit([volume])}, not {elution_unit}")
+            unit = (cfg.x_unit or NO_UNIT) if row["user_x_unit"] == NO_UNIT else row["user_x_unit"]
+            if converting and unit == cfg.x_unit:
+                # From data_raw: a curve chosen in two axes is divided once.
+                data[volume] = data_raw[volume] / cfg.conversion_factor
+                unit = cfg.convert_to_unit
+            if unit != elution_unit:
+                warn(f"{column} is in {unit}, not {elution_unit}")
                 continue
-            name, unit = curve_name_and_unit(curves_table, column, corrected)
-            found.append((name, volume, column, unit))
+            corrected = row["x_unit"] != NO_UNIT and row["user_x_unit"] != row["x_unit"]
+            found.append((row["full_name"] if corrected else row["name"], volume, column, row["user_unit"]))
         axes_curves.append(found)
     if not any(axes_curves):
         raise ValueError(f"none of the chosen curves in {file_name}")
-    return draw_y_axes(cfg, data_raw, axes_curves, elution_axis_label(labels, elution_unit))
+    return draw_y_axes(cfg, data, axes_curves, elution_axis_label(labels, elution_unit))
 
 
 def draw_y_axes(cfg, data_raw, axes_curves, x_label):
@@ -791,11 +796,9 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
 
     # Custom y axes: only the curves chosen for Y1, Y2 and Y3; the curve options below are not used.
     if cfg.custom_y_axes:
-        if converting:
-            # The files are in x_unit and the user wants convert_to_unit.
-            df_data_raw = convert_x_unit(df_data_raw, cfg.x_unit, cfg.convert_to_unit, cfg.conversion_factor)
         labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
-        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name, table)
+        legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name, table,
+                                          os.path.basename(file_path))
         save_plot(cfg, legend_items, file_name, destination_dir)
         return file_warnings
 

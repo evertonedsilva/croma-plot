@@ -813,13 +813,13 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
     assert figure.axes[0].get_xlabel() == "Time (h)"
 
 
-def test_curve_name_and_unit_reads_the_user_unit_of_the_row():
+def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     # The user_unit starts as the unit of the files; a typed unit replaces it.
     table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "", "ml"),
                                ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "ml")], ["name"])
     table.loc[table["key"] == "UV (mAU)", "user_unit"] = "AU"
-    assert plotting.curve_name_and_unit(table, "Cond (mS/cm)") == ("Cond", "mS/cm")
-    assert plotting.curve_name_and_unit(table, "UV (mAU)") == ("UV", "AU")
+    assert plotting.free_name_and_unit(PlotConfig(), table, "Cond (mS/cm)") == ("Cond", "mS/cm")
+    assert plotting.free_name_and_unit(PlotConfig(), table, "UV (mAU)") == ("UV", "AU")
 
 
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
@@ -973,14 +973,30 @@ def test_custom_y_axes_use_the_user_unit_of_the_table(tmp_path, monkeypatch):
 ])
 def test_x_unit_override_with_the_table_names_the_curve_by_its_full_name_only_with_another_unit(
         tmp_path, monkeypatch, x_unit, expected):
+    # The table is the one of the window, with the user_x_unit of Correct All X.
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = custom_config(x_unit=x_unit, x_unit_override=True, y1_columns=tuple(curves_table_of(path)["key"]))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
+
+
+def test_custom_y_axes_convert_from_the_user_x_unit_of_the_table(tmp_path, monkeypatch):
+    # The file says "ml", but Correct All X says "min" (user_x_unit): the curve is converted from min to s, with
+    # 0.5 min/s, so 9 (min) are 18 s.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
-    cfg = custom_config(x_unit=x_unit, x_unit_override=True, y1_columns=tuple(table["key"]))
+    table["user_x_unit"] = "min"
+    cfg = custom_config(x_unit="min", convert_x_unit=True, convert_to_unit="s", conversion_factor=0.5,
+                        y1_columns=tuple(table["key"]))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
 
-    assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
+    assert figure.axes[0].get_xlabel() == "Elution (s)"
+    assert figure.axes[0].get_lines()[0].get_xdata().max() == pytest.approx(18.0)
 
 
 def test_custom_y_axes_with_the_table_warn_about_a_chosen_curve_missing(tmp_path):
