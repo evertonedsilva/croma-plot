@@ -917,8 +917,8 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     assert len(figure.axes[0].get_lines()) == 1
 
 
-def test_x_unit_override_in_the_standard_mode_reads_the_file_once_with_the_unit(tmp_path, monkeypatch):
-    # The columns are named by the read itself, with no second reading of the header to rename them.
+def test_x_unit_override_in_the_standard_mode_reads_the_file_once_without_the_unit(tmp_path, monkeypatch):
+    # The unit of Correct All X comes from the table (user_x_unit), not from the reading.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     calls = []
     original = plotting.read_unicorn_file
@@ -929,7 +929,7 @@ def test_x_unit_override_in_the_standard_mode_reads_the_file_once_with_the_unit(
     assert plot_file(cfg, path, tmp_path) == []
 
     assert len(calls) == 1
-    assert calls[0]["override_unit"] == "min"
+    assert "override_unit" not in calls[0]
 
 
 def curves_table_of(path):
@@ -1013,6 +1013,22 @@ def test_conversion_of_the_x_unit_keeps_a_file_that_is_already_in_the_unit_to_co
     plt.close(figure)
 
     assert figure.axes[0].get_lines()[0].get_xdata().max() == pytest.approx(9.0)
+
+
+def test_conversion_of_the_x_unit_starts_from_the_user_x_unit_of_the_table(tmp_path, monkeypatch):
+    # The file says "ml", but Correct All X says "min" (user_x_unit): the curve is converted from min to s, with
+    # 0.5 min/s, so 9 (min) are 18 s.
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    table = curves_table_of(path)
+    table["user_x_unit"] = "min"
+    cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min",
+                     convert_x_unit=True, convert_to_unit="s", conversion_factor=0.5)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert figure.axes[0].get_xlabel() == "Elution (s)"
+    assert figure.axes[0].get_lines()[0].get_xdata().max() == pytest.approx(18.0)
 
 
 def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
@@ -1317,6 +1333,19 @@ def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_pat
         "Run:10_UV1_280nm", "Run:10_UV2_260nm", "Run:10_Conc", "Run:10_Cond"]
 
 
+def test_raw_col_names_name_a_curve_corrected_by_correct_all_x_by_its_full_name(tmp_path, monkeypatch):
+    # The file says "ml" and Correct All X says "min": the name keeps the word of the unit of the file, as in the
+    # custom y axes. A curve already in "min" would keep its name.
+    path = write_asc(tmp_path, "raw.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(x_unit="min", x_unit_override=True, plot_pdf=False, plot_frac=False, plot_cond=False,
+                     plot_grad=False, raw_col_names=True)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm ml (mAU)"
+
+
 # Custom y axes: the curves chosen for Y1, Y2 and Y3 (keys of the table of the curves), each one on its axis.
 UV = "Run:10_UV1_280nm ml (mAU)"
 COND = "Run:10_Cond ml (mS/cm)"
@@ -1329,13 +1358,16 @@ def custom_file(folder):
     return write_asc(folder, "custom.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%")])
 
 
-@pytest.mark.parametrize("changes, expected", [
-    ({"plot_frac": True}, True),
-    ({"plot_frac": False}, False),
-    ({"plot_frac": True, "custom_y_axes": True}, False),
-    ({"plot_frac": False, "custom_y_axes": True}, False),
+@pytest.mark.parametrize("changes", [
+    {"plot_frac": True},
+    {"plot_frac": False},
+    {"x_unit_override": True},
+    {"convert_x_unit": True, "convert_to_unit": "min", "conversion_factor": 0.5},
+    {"custom_y_axes": True},
 ])
-def test_fraction_unit_is_num_only_in_the_standard_mode_with_plot_fractions(tmp_path, monkeypatch, changes, expected):
+def test_the_standard_and_custom_modes_read_the_file_always_the_same_way(tmp_path, monkeypatch, changes):
+    # With all the words of the header (full_names), as the keys of the table; no "num" for the fractions and no
+    # unit of Correct All X in the reading: the table says which curve is a fraction and the unit of each x axis.
     calls = []
 
     def stop_after_reading(path, **kwargs):
@@ -1345,7 +1377,7 @@ def test_fraction_unit_is_num_only_in_the_standard_mode_with_plot_fractions(tmp_
     monkeypatch.setattr(plotting, "read_unicorn_file", stop_after_reading)
     with pytest.raises(ValueError):
         chroma_plotting(PlotConfig(x_unit="ml", plot_pdf=False, **changes), "any.asc", tmp_path)
-    assert calls[0]["fractions_num"] is expected
+    assert calls == [{"default_unit": "ml", "full_names": True}]
 
 
 def custom_config(**changes):
