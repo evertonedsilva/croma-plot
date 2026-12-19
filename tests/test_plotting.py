@@ -326,20 +326,20 @@ def write_254_and_cond_file(folder):
     return path
 
 
-def window_table(cfg, folder):
+def window_table(cfg, folder, correct_all=False):
     """The table that the window gives to the plot for the folder: the columns with the free x axis, else the curves,
-    with the user_x_unit of the x unit chosen (see fill_x_units)."""
+    with the user_x_unit of the x unit chosen (see fill_x_units). correct_all: "Correct All X Units To" is marked."""
     curves, columns = reader.scan_folder(folder)[3:]
     if cfg.free_x:
         return columns
-    chroma_plot_gui.fill_x_units(curves, cfg.x_unit, cfg.x_unit_override)
+    chroma_plot_gui.fill_x_units(curves, cfg.x_unit, correct_all)
     return curves
 
 
-def plot_file(cfg, path, destination, table=None):
+def plot_file(cfg, path, destination, table=None, correct_all=False):
     """Run chroma_plotting with the table that the window makes from the folder of the file (unless given)."""
     if table is None:
-        table = window_table(cfg, Path(path).parent)
+        table = window_table(cfg, Path(path).parent, correct_all)
     return chroma_plotting(cfg, path, destination, table)
 
 
@@ -348,11 +348,11 @@ def plot_folder(cfg, source, destination):
     return check_and_process_files_to_plot(cfg, source, destination, window_table(cfg, source))
 
 
-def plot_and_keep_figure(monkeypatch, cfg, path, destination, table=None):
+def plot_and_keep_figure(monkeypatch, cfg, path, destination, table=None, correct_all=False):
     """Run chroma_plotting without closing the figure, so the test can look at it."""
     close = plt.close
     monkeypatch.setattr(plt, "close", lambda *args: None)
-    plot_file(cfg, path, destination, table)
+    plot_file(cfg, path, destination, table, correct_all)
     figure = plt.gcf()
     monkeypatch.setattr(plt, "close", close)
     return figure
@@ -767,7 +767,7 @@ def free_x_file(folder):
     {},
     # The changes of the unit of the x axis are not used: every column keeps its name and its values.
     {"x_unit": "min", "convert_x_unit": True, "conversion_factor": 0.5},
-    {"x_unit": "ml", "x_unit_override": True},
+    {"x_unit": "ml"},
 ])
 def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, monkeypatch, unit_changes):
     # The columns chosen are the keys of the table of the columns: all the words of the header and the unit.
@@ -902,34 +902,18 @@ def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is
     assert plot_file(cfg, path, tmp_path) == ["280 nm is in ml, not min"]
 
 
-def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeypatch):
+def test_correct_all_x_replaces_the_unit_that_the_files_have(tmp_path, monkeypatch):
     # The file says "ml" but the user knows it is in "min": the typed unit replaces the one read.
     path = write_asc(tmp_path, "wrong_unit.asc", [("UV1_280nm", "ml", "mAU")])
-    # Without the override, the curve in "ml" does not fit the unit "min" of the plot: nothing to plot.
-    plain = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min")
+    cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min")
+    # Without Correct All X, the curve in "ml" does not fit the unit "min" of the plot: nothing to plot.
     with pytest.raises(ValueError, match="nothing to plot: 280 nm is in ml, not min"):
-        plot_file(plain, path, tmp_path)
+        plot_file(cfg, path, tmp_path)
 
-    override = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min", x_unit_override=True)
-    figure = plot_and_keep_figure(monkeypatch, override, path, tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, correct_all=True)
     plt.close(figure)
     assert figure.axes[0].get_xlabel() == "Elution (min)"
     assert len(figure.axes[0].get_lines()) == 1
-
-
-def test_x_unit_override_in_the_standard_mode_reads_the_file_once_without_the_unit(tmp_path, monkeypatch):
-    # The unit of Correct All X comes from the table (user_x_unit), not from the reading.
-    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    calls = []
-    original = plotting.read_unicorn_file
-    monkeypatch.setattr(plotting, "read_unicorn_file", lambda file, **kwargs: calls.append(kwargs) or original(file, **kwargs))
-    cfg = PlotConfig(x_unit="min", x_unit_override=True, plot_pdf=False, plot_frac=False, plot_cond=False,
-                     plot_grad=False)
-
-    assert plot_file(cfg, path, tmp_path) == []
-
-    assert len(calls) == 1
-    assert "override_unit" not in calls[0]
 
 
 def curves_table_of(path):
@@ -971,13 +955,13 @@ def test_custom_y_axes_use_the_user_unit_of_the_table(tmp_path, monkeypatch):
     ("min", "Run:10_UV1_280nm ml"),   # another unit: the word of the unit found stays in the name
     ("ml", "Run:10_UV1_280nm"),       # the same unit: the name is not changed
 ])
-def test_x_unit_override_with_the_table_names_the_curve_by_its_full_name_only_with_another_unit(
+def test_correct_all_x_with_the_table_names_the_curve_by_its_full_name_only_with_another_unit(
         tmp_path, monkeypatch, x_unit, expected):
     # The table is the one of the window, with the user_x_unit of Correct All X.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = custom_config(x_unit=x_unit, x_unit_override=True, y1_columns=tuple(curves_table_of(path)["key"]))
+    cfg = custom_config(x_unit=x_unit, y1_columns=tuple(curves_table_of(path)["key"]))
 
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, correct_all=True)
     plt.close(figure)
 
     assert [line.get_label() for line in figure.axes[0].get_lines()] == [expected]
@@ -1353,10 +1337,10 @@ def test_raw_col_names_name_a_curve_corrected_by_correct_all_x_by_its_full_name(
     # The file says "ml" and Correct All X says "min": the name keeps the word of the unit of the file, as in the
     # custom y axes. A curve already in "min" would keep its name.
     path = write_asc(tmp_path, "raw.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="min", x_unit_override=True, plot_pdf=False, plot_frac=False, plot_cond=False,
-                     plot_grad=False, raw_col_names=True)
+    cfg = PlotConfig(x_unit="min", plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False,
+                     raw_col_names=True)
 
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, correct_all=True)
     plt.close(figure)
 
     assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm ml (mAU)"
@@ -1377,7 +1361,6 @@ def custom_file(folder):
 @pytest.mark.parametrize("changes", [
     {"plot_frac": True},
     {"plot_frac": False},
-    {"x_unit_override": True},
     {"convert_x_unit": True, "convert_to_unit": "min", "conversion_factor": 0.5},
     {"custom_y_axes": True},
 ])

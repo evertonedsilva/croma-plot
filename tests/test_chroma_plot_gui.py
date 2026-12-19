@@ -314,7 +314,7 @@ def settings(**changes):
 
 def test_x_unit_settings_uses_the_detected_x_unit_when_the_correct_all_button_is_off():
     parameters, problem, notes = settings(detected_unit="min")
-    assert parameters == {"x_unit": "min", "x_unit_override": False, "convert_x_unit": False}
+    assert parameters == {"x_unit": "min", "convert_x_unit": False}
     assert problem is None and notes == []
 
 
@@ -323,9 +323,10 @@ def test_x_unit_settings_without_a_unit_leaves_the_unit_empty():
     assert parameters["x_unit"] == ""
 
 
-def test_x_unit_settings_with_the_correct_all_button_replaces_the_unit_of_the_files():
+def test_x_unit_settings_with_the_correct_all_button_gives_the_typed_unit():
+    # The typed unit replaces the one of the files in the table (see fill_x_units).
     parameters, problem, _ = settings(correct_all_checked=True, correct_all_text=" CV ")
-    assert parameters == {"x_unit": "CV", "x_unit_override": True, "convert_x_unit": False}
+    assert parameters == {"x_unit": "CV", "convert_x_unit": False}
     assert problem is None
 
 
@@ -344,7 +345,7 @@ def test_x_unit_settings_does_not_convert_from_a_unit_that_is_nan():
 def test_x_unit_settings_with_the_conversion_gives_the_unit_to_convert_to_and_the_factor():
     parameters, problem, _ = settings(correct_all_checked=True, correct_all_text="ml", convert_checked=True,
                                       convert_to_text="min", factor_text="0,5")
-    assert parameters == {"x_unit": "ml", "x_unit_override": False, "convert_x_unit": True,
+    assert parameters == {"x_unit": "ml", "convert_x_unit": True,
                           "convert_to_unit": "min", "conversion_factor": 0.5}
     assert problem is None
 

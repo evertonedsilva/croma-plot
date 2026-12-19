@@ -569,8 +569,8 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
     The chosen curves are keys of curves_table (see scan_folder), and data_raw was read with full_names; table_file
     is the name of the file in the table (with its extension). The unit of the x axis of each curve is its
     user_x_unit; one with no unit (NO_UNIT) takes x_unit, as the reading gives it to the x columns with no unit.
-    With the conversion, a curve in x_unit is converted to convert_to_unit (its x column divided by the factor, as in
-    convert_x_unit). A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a
+    With the conversion, a curve in x_unit is converted to convert_to_unit (its x column divided by the factor, a
+    flow, e.g. 0.5 ml/min). A chosen curve not in the file, or whose x axis is not in elution_unit, is left out with a
     warning. The name and the unit of each curve come from the table: a curve whose x axis is corrected by
     Correct All X (see table_names) is named by its full name.
     The axes are drawn by draw_y_axes. Returns the lines, for the legend. Raises ValueError when none
@@ -730,7 +730,8 @@ def convert_curves(data, curves, source_unit, target_unit, factor):
     """(data, curves) with the curves whose x axis is in source_unit converted to target_unit.
 
     curves are as table_curves gives them. The values of the x column of each of these curves are divided by the
-    factor (as in convert_x_unit), in a copy of data, and its unit becomes target_unit; the other curves stay as
+    factor (a flow, e.g. 0.5 ml/min: 10 ml are 20 min), in a copy of data, and its unit becomes target_unit; the
+    other curves stay as
     they are.
     """
     data = data.copy()

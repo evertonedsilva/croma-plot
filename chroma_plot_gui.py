@@ -141,7 +141,7 @@ def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, conver
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
     The unit is the one typed in the field of "Correct All X Units To" when its button is marked (it replaces
-    the unit of the files, unless the conversion is on), else the one of the "Detected X Unit(s)" box
+    the unit of the files in the table: see fill_x_units), else the one of the "Detected X Unit(s)" box
     (NO_X_UNIT is no unit, ""). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
@@ -153,8 +153,7 @@ def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, conver
             notes.append(f"X unit was empty: set to {NO_UNIT}")
     else:
         unit = '' if detected_unit == NO_X_UNIT else detected_unit
-    parameters = {"x_unit": unit, "x_unit_override": correct_all_checked and not convert_checked,
-                  "convert_x_unit": convert_checked}
+    parameters = {"x_unit": unit, "convert_x_unit": convert_checked}
     if not convert_checked:
         return parameters, None, notes
 

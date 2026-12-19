@@ -22,8 +22,6 @@ def test_plot_config_x_unit_starts_empty_which_means_no_unit():
     # "" = no unit chosen: the plot has no unit, the same as "NaN".
     assert PlotConfig().x_unit == ""
     assert PlotConfig(x_unit="min").x_unit == "min"
-    # The typed unit replaces the one of the files only when asked.
-    assert PlotConfig().x_unit_override is False
     # The conversion starts off, with the values that the window shows.
     cfg = PlotConfig()
     assert cfg.convert_x_unit is False

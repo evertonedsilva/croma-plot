@@ -251,13 +251,6 @@ def test_split_x_name_and_unit_without_a_unit_uses_the_default_unit_it_is_given(
     assert reader.split_x_name_and_unit(["UV", "1_280", "ml"], "min") == ("UV 1_280", "ml")
 
 
-def test_new_column_names_with_an_override_unit_keep_the_whole_header_in_the_name_of_the_x_column():
-    # "Correct All X Units To": the typed unit replaces the one of the header, which stays in the name;
-    # the value column takes that name.
-    columns = [("UV 1_280", "ml"), ("", "mAU")]
-    assert new_column_names(columns, override_unit="min") == ["UV 1_280 ml (min)", "UV 1_280 ml (mAU)"]
-
-
 def test_new_column_names_with_full_names_keep_the_word_of_the_unit_in_the_name_of_the_x_column():
     # The unit found stays in the unit, and its word stays in the name; the value column takes that name.
     columns = [("UV 1_280", "ml"), ("", "mAU")]
@@ -279,19 +272,6 @@ def test_new_column_names_with_full_names_have_the_same_special_cases_as_without
 def test_read_unicorn_file_with_full_names_names_the_columns_with_all_the_words_of_the_header(tmp_path):
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
     assert list(read_unicorn_file(path, full_names=True).columns) == ["UV 1_280 ml (ml)", "UV 1_280 ml (mAU)"]
-
-
-@pytest.mark.parametrize("columns, unit", [
-    ([("Volume", "ml"), ("", "mAU")], "ml"),   # "Volume (ml)"
-    ([("min", "min"), ("", "mAU")], "min"),    # "min (num)"
-])
-def test_new_column_names_with_an_override_unit_equal_to_the_one_of_the_header_are_as_without_it(columns, unit):
-    assert new_column_names(columns, override_unit=unit) == new_column_names(columns)
-
-
-def test_read_unicorn_file_with_an_override_unit_keeps_the_whole_header_in_the_name(tmp_path):
-    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", ""], ["ml", "mAU"]], [["1,0", "10,0"], ["2,0", "20,0"]])
-    assert list(read_unicorn_file(path, override_unit="min").columns) == ["UV 1_280 ml (min)", "UV 1_280 ml (mAU)"]
 
 
 def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_given():
@@ -409,12 +389,6 @@ def test_new_column_names_with_all_x_name_every_column_by_the_rule_of_the_x_axis
     columns = [("Time", "min"), ("UV", "absorbância"), ("Cond", "mS/cm"), ("Sample Text",)]
     assert new_column_names(columns, "ml", all_x=True) == [
         "Time (min)", "UV absorbância (ml)", "Cond (mS/cm)", "Sample Text (ml)"]
-
-
-def test_new_column_names_with_all_x_ignore_the_override_unit():
-    # "Correct All X Units To" is not used: the columns keep the units of the header.
-    columns = [("Time", "ml"), ("Cond", "mS/cm")]
-    assert new_column_names(columns, override_unit="min", all_x=True) == ["Time (ml)", "Cond (mS/cm)"]
 
 
 def test_new_column_names_with_all_x_a_column_with_no_name_is_col_and_its_letter():
@@ -986,47 +960,6 @@ def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_nam
 def write_x_unit_file(path, x_unit):
     """Small file with one absorbance curve whose x axis is in x_unit."""
     write_header_file(path, [["UV 1_280", ""], [x_unit, "mAU"]], [["1,0", "10,0"], ["2,0", "20,0"]])
-
-
-def test_replace_x_unit_changes_only_the_unit_of_the_x_axis_columns():
-    # The columns come in pairs (x axis, value): the 1st, 3rd... are x axes. The values do not change.
-    data = pd.DataFrame([[1.0, 10.0, 2.0, 3.0]], columns=["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)"])
-    changed = reader.replace_x_unit(data, "min")
-    assert list(changed.columns) == ["UV 1_280 (min)", "UV 1_280 (mAU)", "Cond (min)", "Cond (mS/cm)"]
-    assert changed.iloc[0].tolist() == [1.0, 10.0, 2.0, 3.0]
-    assert list(data.columns)[0] == "UV 1_280 (ml)"  # the original is not changed
-
-
-def test_replace_x_unit_leaves_alone_a_column_with_no_unit():
-    data = pd.DataFrame([[1.0, 2.0]], columns=["Untitled (NaN)", "Untitled (mAU)"])
-    assert list(reader.replace_x_unit(data, "min").columns) == ["Untitled (NaN)", "Untitled (mAU)"]
-
-
-def test_convert_x_unit_divides_by_the_factor_the_x_columns_in_the_source_unit():
-    # The factor is a flow (0.5 ml/min): the time is the volume divided by it, so 10 ml are 20 min.
-    # A column already in the target unit stays as it is; one in another unit is not touched.
-    data = pd.DataFrame([[10.0, 5.0, 3.0, 7.0, 4.0, 1.0]], columns=[
-        "UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (min)", "Cond (mS/cm)", "Conc (CV)", "Conc (%)"])
-    converted = reader.convert_x_unit(data, "ml", "min", 0.5)
-    assert list(converted.columns) == [
-        "UV 1_280 (min)", "UV 1_280 (mAU)", "Cond (min)", "Cond (mS/cm)", "Conc (CV)", "Conc (%)"]
-    assert converted.iloc[0].tolist() == [20.0, 5.0, 3.0, 7.0, 4.0, 1.0]
-    assert data.iloc[0, 0] == 10.0  # the original is not changed
-
-
-def test_convert_x_unit_always_divides_so_the_user_gives_the_factor_that_fits_the_units():
-    # From min to ml with 2: the factor is the one that the user needs for those units, still a division.
-    data = pd.DataFrame([[10.0, 5.0]], columns=["UV 1_280 (min)", "UV 1_280 (mAU)"])
-    converted = reader.convert_x_unit(data, "min", "ml", 2)
-    assert list(converted.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
-    assert converted.iloc[0].tolist() == [5.0, 5.0]
-
-
-@pytest.mark.parametrize("factor", [0, -1, 0.0])
-def test_convert_x_unit_needs_a_factor_greater_than_zero(factor):
-    data = pd.DataFrame([[10.0, 5.0]], columns=["UV 1_280 (ml)", "UV 1_280 (mAU)"])
-    with pytest.raises(ValueError, match="greater than zero"):
-        reader.convert_x_unit(data, "ml", "min", factor)
 
 
 def test_sort_units_puts_ml_first_then_min_then_the_others_alphabetically():
