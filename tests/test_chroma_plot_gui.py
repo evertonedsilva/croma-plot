@@ -170,7 +170,8 @@ def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
 
 def two_curves_table():
     """The table of a folder with two curves: Cond (mS/cm) and UV (mAU)."""
-    rows = [("Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", ""), ("UV", "mAU", "UV", "UV (mAU)", "", "")]
+    rows = [("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", ""),
+            ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "", "")]
     return reader.make_table(rows, ["name", "unit"])
 
 

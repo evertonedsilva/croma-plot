@@ -572,11 +572,11 @@ def split_column_name(column):
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 
 
-# Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name and unit that
-# the files have, the full name (all the words of the header, the one of the unit too), the key (full name +
-# unit, as read with full_names: the name of the column that the plot looks for), and the kind and the wavelength
-# of the curve (see search_columns; "" in the table of the columns), then the unit that the user types ("" until then).
-ROW_COLUMNS = ["name", "unit", "full_name", "key", "kind", "wavelength"]
+# Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name of the file,
+# the name and unit that the files have, the full name (all the words of the header, the one of the unit too), the
+# key (full name + unit, as read with full_names: the name of the column that the plot looks for), and the kind and
+# the wavelength of the curve (see search_columns; "" in the table of the columns), then the unit that the user types ("" until then).
+ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
@@ -708,11 +708,12 @@ def scan_folder(folder):
     file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
     of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
-    with a row for each curve of every file (its value columns, the 2nd, 4th...), each one once, in alphabetical
-    order: name and unit are the ones of the files, and full_name and key come from the reading with all the
-    words of the header (full_names).
+    with a row for each curve of every file (its value columns, the 2nd, 4th...), in alphabetical order of file
+    and then of name: file is the name of the file (the same curve in two files has a row for each), name and
+    unit are the ones of the files, and full_name and key come from the reading with all the words of the header
+    (full_names).
     columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
-    and y columns), each one once, in alphabetical order, as the curves; a column with no unit has NO_UNIT.
+    and y columns), in the same order as the curves; a column with no unit has NO_UNIT.
     A missing folder gives ([], 0, [], an empty table, an empty table).
     """
     if not os.path.isdir(folder):
@@ -743,7 +744,7 @@ def scan_folder(folder):
                 rows = []
                 for column, full_column in zip(columns[1::2], full_columns[1::2]):
                     curve_name, curve_unit = split_column_name(column)
-                    rows.append([curve_name, curve_unit, split_column_name(full_column)[0], full_column, "", ""])
+                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0], full_column, "", ""])
                 search_columns(columns, rows)
                 curve_rows += rows
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
@@ -752,9 +753,9 @@ def scan_folder(folder):
                 all_x_full_columns = new_column_names(header, all_x=True, full_names=True)
                 for column, full_column in zip(all_x_columns, all_x_full_columns):
                     column_name, column_unit = split_column_name(column)
-                    column_rows.append((column_name, column_unit, split_column_name(full_column)[0], full_column,
-                                        "", ""))
+                    column_rows.append((name, column_name, column_unit, split_column_name(full_column)[0],
+                                        full_column, "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),
-            make_table(curve_rows, ["name", "unit"]), make_table(column_rows, ["name", "unit"]))
+            make_table(curve_rows, ["file", "name", "unit"]), make_table(column_rows, ["file", "name", "unit"]))
