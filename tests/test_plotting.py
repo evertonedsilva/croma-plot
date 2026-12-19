@@ -801,8 +801,8 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
 
 def test_curve_name_and_unit_reads_the_user_unit_of_the_row():
     # The user_unit starts as the unit of the files; a typed unit replaces it.
-    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", ""),
-                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "")], ["name"])
+    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "", "ml"),
+                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "ml")], ["name"])
     table.loc[table["key"] == "UV (mAU)", "user_unit"] = "AU"
     assert plotting.curve_name_and_unit(table, "Cond (mS/cm)") == ("Cond", "mS/cm")
     assert plotting.curve_name_and_unit(table, "UV (mAU)") == ("UV", "AU")

@@ -575,8 +575,10 @@ def split_column_name(column):
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name of the file,
 # the name and unit that the files have, the full name (all the words of the header, the one of the unit too), the
 # key (full name + unit, as read with full_names: the name of the column that the plot looks for), and the kind and
-# the wavelength of the curve (see search_columns; "" in the table of the columns), then the unit that the user types ("" until then).
-ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength"]
+# the wavelength of the curve (see search_columns; "" in the table of the columns), the unit of the x axis of the
+# curve (user_x_unit: the one of the file, NO_UNIT if it has none, until the window changes it; "" in the table of the
+# columns, which has no pairs), then the unit that the user types ("" until then).
+ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength", "user_x_unit"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit"]
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
@@ -742,9 +744,10 @@ def scan_folder(folder):
                 # The curves are the value columns (2nd, 4th...): one row of the table for each, with the kind
                 # and the wavelength that search_columns writes.
                 rows = []
-                for column, full_column in zip(columns[1::2], full_columns[1::2]):
+                for x_column, column, full_column in zip(columns[0::2], columns[1::2], full_columns[1::2]):
                     curve_name, curve_unit = split_column_name(column)
-                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0], full_column, "", ""])
+                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0], full_column, "", "",
+                                 split_column_name(x_column)[1]])
                 search_columns(columns, rows)
                 curve_rows += rows
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
@@ -754,7 +757,7 @@ def scan_folder(folder):
                 for column, full_column in zip(all_x_columns, all_x_full_columns):
                     column_name, column_unit = split_column_name(column)
                     column_rows.append((name, column_name, column_unit, split_column_name(full_column)[0],
-                                        full_column, "", ""))
+                                        full_column, "", "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),
