@@ -1675,7 +1675,7 @@ def create_interface():
         # user_unit has the unit of the files, and the units typed for the y axes go there. The user_x_unit of the
         # curves takes the unit of the x axis (the free x axis does not use it). Both are written in the table of the
         # folder itself.
-        if free_x.get():
+        if custom and free_x.get():
             table = folder_lists['columns']
         else:
             table = folder_lists['curves']
