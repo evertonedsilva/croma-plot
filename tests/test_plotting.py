@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
+import chroma_plot_gui
 import plotting
 import reader
 from plotting import (LABEL_TRANSLATIONS, ABS_COLORS, Axis, chroma_plotting, plot_absorbance, plot_gradient, plot_conductivity,
@@ -80,7 +81,7 @@ def test_check_and_process_files_to_plot_plots_file_without_gradient(tmp_path):
     ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
     (source / "no_gradient.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=True), source, destination)
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=True), source, destination)
 
     assert failures == []
     assert (destination / "no_gradient.png").exists()
@@ -99,7 +100,7 @@ def test_check_and_process_files_to_plot_plots_file_with_only_absorbance(tmp_pat
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_uv.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
 
     assert failures == []
     assert (destination / "only_uv.png").exists()
@@ -114,7 +115,7 @@ def test_check_and_process_files_to_plot_keeps_the_dots_of_the_file_name(tmp_pat
     shutil.copy("examples/Desalting HiPrep.txt", source / "run.1.txt")
     shutil.copy("examples/Desalting HiPrep.txt", source / "run.2.txt")
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
 
     assert failures == []
     assert sorted(path.name for path in destination.iterdir()) == ["run.1.png", "run.2.png"]
@@ -130,7 +131,7 @@ def test_check_and_process_files_to_plot_skips_bad_file_and_reports_it(tmp_path)
     (source / "a_bad.txt").write_text("not a chromatography file")
     shutil.copy("examples/Desalting HiPrep.txt", source / "b_good.txt")
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
 
     assert (destination / "b_good.png").exists()
     assert [name for name, _ in failures] == ["a_bad.txt"]
@@ -150,7 +151,7 @@ def test_check_and_process_files_to_plot_closes_the_figure_of_a_file_that_fails(
     monkeypatch.setattr(plotting, "save_plot", fail)
     plt.close('all')
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
 
     assert failures == [("fails.txt", "failed after the figure")]
     assert plt.get_fignums() == []
@@ -171,7 +172,7 @@ def test_check_and_process_files_to_plot_uses_the_first_chosen_wavelength(tmp_pa
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_254.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('254',)),
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('254',)),
                                                   source, destination)
 
     assert failures == []
@@ -241,7 +242,7 @@ def test_check_and_process_files_to_plot_skips_only_the_missing_wavelength(tmp_p
     ] + [f"{i},0\t{i * 10},0" for i in range(10)]
     (source / "only_280.asc").write_text("\n".join(lines), encoding="latin-1")
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280')),
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280')),
                                                   source, destination)
 
     assert failures == []
@@ -254,14 +255,14 @@ def test_chroma_plotting_returns_the_missing_wavelength_as_a_warning(tmp_path):
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280'), plot_frac=False, plot_cond=False, plot_grad=False)
 
-    assert chroma_plotting(cfg, path, tmp_path) == ["260 nm missing"]
+    assert plot_file(cfg, path, tmp_path) == ["260 nm missing"]
 
 
 def test_chroma_plotting_returns_a_warning_for_each_missing_curve(tmp_path):
     # Fractions, conductivity and gradient are chosen (the default) but the file has only absorbance.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
 
-    assert chroma_plotting(PlotConfig(x_unit="ml", plot_pdf=False), path, tmp_path) == [
+    assert plot_file(PlotConfig(x_unit="ml", plot_pdf=False), path, tmp_path) == [
         "no fraction data", "no conductivity data", "no gradient data"]
 
 
@@ -275,7 +276,7 @@ def test_check_and_process_files_to_plot_returns_the_warnings_of_each_file(tmp_p
     write_asc(source, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280'), plot_frac=False, plot_cond=False, plot_grad=False)
 
-    failures, warnings = check_and_process_files_to_plot(cfg, source, destination)
+    failures, warnings = plot_folder(cfg, source, destination)
 
     assert failures == []
     assert warnings == [("only_280.asc", "260 nm missing")]
@@ -289,7 +290,7 @@ def test_check_and_process_files_to_plot_plots_two_wavelengths_of_a_real_file(tm
     destination.mkdir()
     shutil.copy("examples/HisTrap 280&254nm.asc", source)
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254')),
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254')),
                                                   source, destination)
 
     assert failures == []
@@ -325,13 +326,26 @@ def write_254_and_cond_file(folder):
     return path
 
 
+def window_table(cfg, folder):
+    """The table that the window gives to the plot for the folder: the columns with the free x axis, else the curves,
+    with the user_x_unit of the x unit chosen (see fill_x_units)."""
+    curves, columns = reader.scan_folder(folder)[3:]
+    if cfg.free_x:
+        return columns
+    chroma_plot_gui.fill_x_units(curves, cfg.x_unit, cfg.x_unit_override)
+    return curves
+
+
 def plot_file(cfg, path, destination, table=None):
     """Run chroma_plotting with the table that the window makes from the folder of the file (unless given)."""
-    # Only the custom y axes (the curves) and the free x axis (the columns) use the table.
-    if table is None and cfg.custom_y_axes:
-        curves, columns = reader.scan_folder(Path(path).parent)[3:]
-        table = columns if cfg.free_x else curves
+    if table is None:
+        table = window_table(cfg, Path(path).parent)
     return chroma_plotting(cfg, path, destination, table)
+
+
+def plot_folder(cfg, source, destination):
+    """Run check_and_process_files_to_plot with the table that the window makes from the source folder."""
+    return check_and_process_files_to_plot(cfg, source, destination, window_table(cfg, source))
 
 
 def plot_and_keep_figure(monkeypatch, cfg, path, destination, table=None):
@@ -364,7 +378,7 @@ def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, mon
     assert len(figure.axes[0].get_lines()) == 1
     assert figure.axes[0].get_xlim() == (0, 18)
     assert (tmp_path / "254_and_cond.png").exists()
-    assert chroma_plotting(cfg, path, tmp_path) == ["280 nm missing"]
+    assert plot_file(cfg, path, tmp_path) == ["280 nm missing"]
 
 
 def test_with_no_wavelength_chosen_only_the_other_curves_are_plotted_without_warnings(tmp_path, monkeypatch):
@@ -377,7 +391,7 @@ def test_with_no_wavelength_chosen_only_the_other_curves_are_plotted_without_war
     plt.close(figure)
 
     assert [axes.get_ylabel() for axes in figure.axes] == ["Conductivity (mS/cm)"]
-    assert chroma_plotting(cfg, path, tmp_path) == []
+    assert plot_file(cfg, path, tmp_path) == []
 
 
 def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, monkeypatch):
@@ -628,7 +642,7 @@ def test_chroma_plotting_plots_a_file_with_an_empty_conductivity_and_warns(tmp_p
     path = tmp_path / "empty_cond.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
 
-    warnings = chroma_plotting(PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=False, plot_frac=False), path, tmp_path)
+    warnings = plot_file(PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=False, plot_frac=False), path, tmp_path)
 
     assert warnings == ["conductivity empty"]
     assert (tmp_path / "empty_cond.png").exists()
@@ -667,7 +681,7 @@ def test_file_with_none_of_the_chosen_curves_is_not_plotted(tmp_path):
     destination.mkdir()
     write_asc(source, "only_220.asc", [("UV1_220nm", "ml", "mAU")])
 
-    failures, _ = check_and_process_files_to_plot(PlotConfig(plot_pdf=False, wavelengths=('280',)), source, destination)
+    failures, _ = plot_folder(PlotConfig(plot_pdf=False, wavelengths=('280',)), source, destination)
 
     assert [name for name, _ in failures] == ["only_220.asc"]
     assert not (destination / "only_220.png").exists()
@@ -828,7 +842,7 @@ def test_a_file_with_only_the_254_nm_in_min_and_the_280_nm_in_ml_asked_says_why_
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',))
 
     with pytest.raises(ValueError) as error:
-        chroma_plotting(cfg, path, tmp_path)
+        plot_file(cfg, path, tmp_path)
 
     assert str(error.value) == ("nothing to plot: 280 nm missing; no fraction data; no conductivity data; "
                                 "no gradient data")
@@ -840,7 +854,7 @@ def test_without_a_master_unit_a_file_in_minutes_is_not_plotted(tmp_path):
     path = write_asc(tmp_path, "minutes.asc", [("UV1_280nm", "min", "mAU")])
 
     with pytest.raises(ValueError, match="nothing to plot"):
-        chroma_plotting(PlotConfig(plot_pdf=False), path, tmp_path)
+        plot_file(PlotConfig(plot_pdf=False), path, tmp_path)
     assert not (tmp_path / "minutes.png").exists()
 
 
@@ -861,7 +875,7 @@ def test_wavelength_in_another_unit_is_warned_as_such_not_as_missing(tmp_path):
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254'), plot_frac=False, plot_cond=False, plot_grad=False)
 
-    assert chroma_plotting(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
+    assert plot_file(cfg, path, tmp_path) == ["254 nm is in min, not ml"]
 
 
 @pytest.mark.parametrize("curve_name, option, expected", [
@@ -876,7 +890,7 @@ def test_curve_in_another_unit_is_warned_as_such_not_as_missing(tmp_path, curve_
     options = {"plot_frac": False, "plot_cond": False, "plot_grad": False, option: True}
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), **options)
 
-    assert chroma_plotting(cfg, path, tmp_path) == [expected]
+    assert plot_file(cfg, path, tmp_path) == [expected]
 
 
 def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is_in_another(tmp_path):
@@ -885,7 +899,7 @@ def test_x_unit_of_the_config_is_the_unit_of_the_plot_even_if_the_first_curve_is
     path = write_asc(tmp_path, "ml_and_min.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "min", "mAU")])
     cfg = PlotConfig(plot_pdf=False, wavelengths=('280', '254'), plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min")
 
-    assert chroma_plotting(cfg, path, tmp_path) == ["280 nm is in ml, not min"]
+    assert plot_file(cfg, path, tmp_path) == ["280 nm is in ml, not min"]
 
 
 def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeypatch):
@@ -894,7 +908,7 @@ def test_x_unit_override_replaces_the_unit_that_the_files_have(tmp_path, monkeyp
     # Without the override, the curve in "ml" does not fit the unit "min" of the plot: nothing to plot.
     plain = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min")
     with pytest.raises(ValueError, match="nothing to plot: 280 nm is in ml, not min"):
-        chroma_plotting(plain, path, tmp_path)
+        plot_file(plain, path, tmp_path)
 
     override = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min", x_unit_override=True)
     figure = plot_and_keep_figure(monkeypatch, override, path, tmp_path)
@@ -912,7 +926,7 @@ def test_x_unit_override_in_the_standard_mode_reads_the_file_once_with_the_unit(
     cfg = PlotConfig(x_unit="min", x_unit_override=True, plot_pdf=False, plot_frac=False, plot_cond=False,
                      plot_grad=False)
 
-    assert chroma_plotting(cfg, path, tmp_path) == []
+    assert plot_file(cfg, path, tmp_path) == []
 
     assert len(calls) == 1
     assert calls[0]["override_unit"] == "min"
@@ -1006,7 +1020,7 @@ def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
     cfg = PlotConfig(plot_pdf=False, wavelengths=('280', '254'), plot_frac=False, plot_cond=False, plot_grad=False,
                      x_unit="ml", convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
 
-    assert chroma_plotting(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
+    assert plot_file(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
 
 
 @pytest.mark.parametrize("factor", [0, -0.5])
@@ -1033,7 +1047,7 @@ def test_check_and_process_files_to_plot_plots_nothing_when_the_conversion_facto
     write_asc(source, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(plot_pdf=False, x_unit="ml", convert_x_unit=True, conversion_factor=-1)
 
-    failures, warnings = check_and_process_files_to_plot(cfg, source, tmp_path)
+    failures, warnings = plot_folder(cfg, source, tmp_path)
 
     assert failures == [("Settings", "the conversion factor must be greater than zero")]
     assert warnings == []
@@ -1068,7 +1082,7 @@ def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, 
     plt.close(figure)
 
     assert len(figure.axes[0].get_lines()) == 1
-    assert chroma_plotting(cfg, path, tmp_path) == ["280 nm empty"]
+    assert plot_file(cfg, path, tmp_path) == ["280 nm empty"]
 
 
 def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path):
@@ -1078,7 +1092,7 @@ def test_only_the_empty_wavelength_is_warned_when_the_other_has_values(tmp_path)
     path.write_text("\n".join(lines), encoding="latin-1")
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254'), plot_frac=False, plot_cond=False, plot_grad=False)
 
-    assert chroma_plotting(cfg, path, tmp_path) == ["280 nm empty"]
+    assert plot_file(cfg, path, tmp_path) == ["280 nm empty"]
 
 
 def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_range(tmp_path):
@@ -1087,7 +1101,7 @@ def test_curve_with_values_outside_the_x_range_is_warned_as_not_in_the_given_ran
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), plot_frac=False, plot_cond=False, plot_grad=False,
                      x_min_auto=False, xmin=20, x_max_auto=False, xmax=30)
 
-    assert chroma_plotting(cfg, path, tmp_path) == ["no absorbance values in the given range"]
+    assert plot_file(cfg, path, tmp_path) == ["no absorbance values in the given range"]
 
 
 def test_axis_order_with_every_curve_keeps_absorbance_left():
@@ -1283,7 +1297,7 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
     plt.close(figure)
 
     assert len(figure.axes) == 1
-    assert chroma_plotting(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
+    assert plot_file(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
 
 
 def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_path, monkeypatch):
