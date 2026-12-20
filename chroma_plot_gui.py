@@ -387,7 +387,7 @@ def show_report(text, title="Plot report"):
 
 # The percentage fields of the bars, in the order of the window: the bars of the selected fractions, the bars of
 # TEXT VALUES, then the names of the fractions. Each one is (name, minimum, maximum, minimum_allowed), as
-# percent_problem wants.
+# range_problem wants.
 BAR_PERCENT_FIELDS = (
     ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
     ("Selected Frac Bar Height", 0, MAX_BAR_PERCENT, False),
