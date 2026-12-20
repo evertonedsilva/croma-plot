@@ -112,13 +112,16 @@ def header_columns(header_lines, width):
 
 
 def drop_empty_columns(df, columns):
-    """The DataFrame and the columns (tuples of header cells) without the empty columns.
+    """The DataFrame and the columns (tuples of header cells) without the empty columns at the end.
 
     Some exports end every line with a tab, which adds a column with no header (all cells blank).
-    It is dropped only if it is also empty, so no data is lost.
+    It is dropped only if it is also empty, so no data is lost. A column with no header in the middle is kept, even
+    with no data, as the reading of only the header keeps it (see read_header_columns): both have the same pairs.
     """
-    kept = [i for i, col in enumerate(columns) if any(col) or df.iloc[:, i].notna().any()]
-    return df.iloc[:, kept], [columns[i] for i in kept]
+    kept = len(columns)
+    while kept and not any(columns[kept - 1]) and df.iloc[:, kept - 1].isna().all():
+        kept -= 1
+    return df.iloc[:, :kept], columns[:kept]
 
 
 def find_unit_in_vocabulary(text):
@@ -370,10 +373,15 @@ def read_header(file_path):
 
 def read_header_columns(file_path):
     """The cells of each column of the header of a Unicorn file (see header_columns), as a header-only
-    reading gives them: the columns with no header are left out, since no data is read to keep them.
+    reading gives them: the columns with no header at the end are left out (the tab at the end of every line), since
+    no data is read to keep them. The ones in the middle are kept, as the reading of the whole file keeps them (see
+    drop_empty_columns): otherwise the pairs after them would not be the same.
     """
     _, _, columns = read_header(file_path)
-    return [column for column in columns if any(column)]
+    kept = len(columns)
+    while kept and not any(columns[kept - 1]):
+        kept -= 1
+    return columns[:kept]
 
 
 def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False, all_x=False,

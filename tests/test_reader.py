@@ -462,10 +462,11 @@ def test_read_unicorn_file_with_a_later_data_line_wider_than_the_first_is_read(t
     rows = [[f"{i},0", f"{i * 10},0", ""] for i in range(1, 6)] + [["6,0", "60,0", "", "99,0"]]
     path = write_header_file(tmp_path / "ragged.asc", header, rows)
     df = read_unicorn_file(path)
-    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
+    # The empty column before the one with 99 is not at the end, so it is kept too (see drop_empty_columns).
+    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled (NaN).3"]
     assert len(df) == 6
     assert df["UV 1_280 (mAU)"].tolist() == [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
-    assert df["Untitled (NaN)"].iloc[-1] == 99.0
+    assert df["Untitled (NaN).3"].iloc[-1] == 99.0
 
 
 def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
@@ -485,6 +486,17 @@ def test_drop_empty_columns_keeps_the_column_with_no_header_but_with_data():
     data, columns = drop_empty_columns(data, columns)
 
     assert list(data.columns) == [0, 1]
+
+
+def test_drop_empty_columns_keeps_the_column_with_no_header_and_no_data_in_the_middle():
+    # Only the ones at the end are dropped: the reading of only the header (see read_header_columns) cannot see
+    # the data, and it keeps the ones in the middle too, so both readings have the same pairs.
+    data = pd.DataFrame({0: [1, 2], 1: [None, None], 2: [3, 4]})
+    columns = [("UV 1_280", "ml"), ("", ""), ("", "mAU")]
+
+    data, columns = drop_empty_columns(data, columns)
+
+    assert list(data.columns) == [0, 1, 2]
 
 
 def test_column_names_join_the_header_lines_and_end_with_the_unit(tmp_path):
@@ -1029,6 +1041,23 @@ def test_read_header_columns_gives_the_cells_of_each_column_without_the_empty_on
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", ""], ["ml", "mAU", ""]],
                              [["1,0", "10,0", ""], ["2,0", "20,0", ""]])
     assert reader.read_header_columns(path) == [("UV 1_280", "ml"), ("", "mAU")]
+
+
+def test_read_header_columns_keeps_a_column_with_no_header_in_the_middle(tmp_path):
+    # Only the columns with no header at the end are left out.
+    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "", "Cond", "", ""], ["ml", "mAU", "", "ml", "mS/cm", ""]],
+                             [["1,0", "10,0", "5,0", "1,0", "3,0", ""]])
+    assert reader.read_header_columns(path) == [("UV 1_280", "ml"), ("", "mAU"), ("", ""), ("Cond", "ml"),
+                                                ("", "mS/cm")]
+
+
+def test_scan_folder_and_the_plot_see_the_same_columns_with_a_column_with_no_header_in_the_middle(tmp_path):
+    # The column with no header but with data shifts the pairs after it: both readings have to keep it, or the
+    # curves of the table are not found in the plot.
+    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "", "Cond", "", ""], ["ml", "mAU", "", "ml", "mS/cm", ""]],
+                             [["1,0", "10,0", "5,0", "1,0", "3,0", ""], ["2,0", "20,0", "5,0", "2,0", "3,5", ""]])
+    keys = scan_folder(tmp_path)[3]["key"]
+    assert set(keys) <= set(read_unicorn_file(path, full_names=True).columns)
 
 
 def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
