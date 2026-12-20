@@ -386,8 +386,8 @@ def show_report(text, title="Plot report"):
 
 
 # The percentage fields of the bars, in the order of the window: the bars of the selected fractions, the bars of
-# TEXT VALUES, then the names of the fractions. Each one is (name, minimum, maximum, minimum_allowed), as
-# range_problem wants.
+# TEXT VALUES, then the names of the fractions. Each one is (name, minimum, maximum, minimum_allowed): bars_problem
+# adds the typed text to each one and gives them to range_problem.
 BAR_PERCENT_FIELDS = (
     ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
     ("Selected Frac Bar Height", 0, MAX_BAR_PERCENT, False),
@@ -577,7 +577,6 @@ def create_interface():
     for column, width in CONTENT_COLUMN_WIDTHS.items():
         content_frame.columnconfigure(column, minsize=width)
 
-    #Label(win, text= "New Line Text", font= ('Helvetica 15 underline'),background="gray74").pack(pady=10, side= TOP, anchor="w")
     row_interface = 1
     # Instruction shown at the top of the window.
 
@@ -1331,11 +1330,6 @@ def create_interface():
     balloon_on_focus_out({legcol_field: (legcol, DEFAULT_LEGEND_COLUMNS)},
                          lambda: legend_columns_problem(legcol_field.get()))
 
-    # Distance between the legend and the plot (turned off for now).
-    #Label(content_frame, text="Distance Legend-Graphic:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
-    #legend_distance = DoubleVar(value=10)
-    #Entry(content_frame, textvariable=legend_distance, width=5).grid(column=9, row=row_interface, padx=(2, 5), pady=1, sticky='w')
-
 
     row_interface +=1
 
@@ -1628,7 +1622,6 @@ def create_interface():
 
         # Legend settings.
         parameters['legend_columns']=legcol.get()
-        #parameters['leg_graph_dis']= legend_distance.get()
         parameters['legend_font_size']=legend_font_size.get()
         
 
