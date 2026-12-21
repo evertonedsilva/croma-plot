@@ -931,12 +931,13 @@ def settings_problem(cfg):
     """Why the settings cannot be used to plot, or None if they can.
 
     With the conversion of the x unit on, the x axis is divided by the factor, so it has to be
-    greater than zero, and there is nothing to convert from or to when the unit is NO_UNIT ("NaN").
+    greater than zero and not infinite (every x value would be 0), and there is nothing to convert from or to when
+    the unit is NO_UNIT ("NaN").
     """
     if cfg.x_unit and cfg.convert_x_unit:
         if NO_UNIT in (cfg.x_unit, cfg.convert_to_unit):
             return f"there is no unit to convert from or to ({NO_UNIT})"
-        if not cfg.conversion_factor > 0:
+        if not (math.isfinite(cfg.conversion_factor) and cfg.conversion_factor > 0):
             return "the conversion factor must be greater than zero"
     return None
 

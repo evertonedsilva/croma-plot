@@ -1116,7 +1116,8 @@ def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
     assert plot_file(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
 
 
-@pytest.mark.parametrize("factor", [0, -0.5])
+# An infinite factor would make every x value 0.
+@pytest.mark.parametrize("factor", [0, -0.5, float("inf")])
 def test_settings_problem_is_the_conversion_factor_that_is_not_greater_than_zero(factor):
     assert "greater than zero" in settings_problem(PlotConfig(x_unit="ml", convert_x_unit=True, conversion_factor=factor))
 
