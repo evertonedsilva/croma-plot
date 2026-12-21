@@ -962,14 +962,14 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
     file_list = os.listdir(source_dir)
     # A folder with .txt and .asc files: every image keeps the extension of its file, so "a.txt" and "a.asc" do not
     # save over each other.
-    mixed = all(any(name.endswith(extension) for name in file_list) for extension in ('.txt', '.asc'))
+    mixed = all(any(name.lower().endswith(extension) for name in file_list) for extension in ('.txt', '.asc'))
     # Loop over the list of files and apply the function to each file
     # Returns two lists: (file name, error message) for the files that failed and
     # (file name, warning) for the files plotted with a warning.
     failures = []
     warnings = []
     for file_name in file_list:
-        if file_name.endswith(('.txt', '.asc')):
+        if file_name.lower().endswith(('.txt', '.asc')):
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:

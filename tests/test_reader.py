@@ -896,6 +896,13 @@ def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
     assert scan_folder(tmp_path)[1] == 2
 
 
+def test_scan_folder_reads_the_files_with_the_extension_in_upper_case(tmp_path):
+    write_uv_file(tmp_path / "A.ASC", ["UV1_280nm"])
+    _, file_count, _, curves, _ = scan_folder(tmp_path)
+    assert file_count == 1
+    assert curves["file"].tolist() == ["A.ASC"]
+
+
 def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
     unreadable, file_count, units, curves, columns = scan_folder(tmp_path)

@@ -622,7 +622,7 @@ def scan_folder(folder):
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
-        if name.endswith(('.txt', '.asc')):
+        if name.lower().endswith(('.txt', '.asc')):
             file_count += 1
             try:
                 # Only the header: reading whole files could freeze the window.
