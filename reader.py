@@ -532,14 +532,21 @@ def give_wavelengths(rows, found):
     """Write in the rows the wavelengths of found, a list of (index of the row, match whose group is the wavelength).
 
     Each wavelength goes to one row of the file only: among the ones that give it, the one with the least text after
-    the part found (on a tie, the first); none, if a row already has it. The others keep the wavelength "".
+    the part found (on a tie, the first); none, if a row already has it. The others keep the wavelength "" and get the
+    kind "UV_extra" (e.g. "UV 2_280" or "UV 1_280_CUT" next to "UV 1_280"), that "Plot All Unique UV" leaves out: it
+    plots one curve for each wavelength.
     """
     wavelength = ROW_COLUMNS.index("wavelength")
+    kind = ROW_COLUMNS.index("kind")
     used = {row[wavelength] for row in rows}
     for number in dict.fromkeys(match.group(1) for _, match in found):
-        if number not in used:
-            index, _ = min((item for item in found if item[1].group(1) == number), key=lambda item: text_after(item[1]))
-            rows[index][wavelength] = number
+        givers = [item for item in found if item[1].group(1) == number]
+        chosen = None if number in used else min(givers, key=lambda item: text_after(item[1]))[0]
+        if chosen is not None:
+            rows[chosen][wavelength] = number
+        for index, _ in givers:
+            if index != chosen:
+                rows[index][kind] = "UV_extra"
 
 
 def search_columns(columns, rows):
@@ -550,8 +557,9 @@ def search_columns(columns, rows):
     order, each one only on the pairs that the ones before did not classify (a curve has one kind):
     Cond, Conc and Fraction give one curve each, the one with the least text after the name found (the run name
     before it does not count; on a tie, the first); every curve found by a step of UV is UV, and each wavelength goes
-    to one curve only (see give_wavelengths). Then, the number of the UV found with no wavelength (by the word "UV"
-    or by the unit "mAU") is looked for: three digits on their own. A curve not found keeps the kind "".
+    to one curve only, the others with it being "UV_extra" (see give_wavelengths). Then, the number of the UV found
+    with no wavelength (by the word "UV" or by the unit "mAU") is looked for: three digits on their own. A curve not
+    found keeps the kind "".
     """
     kind = ROW_COLUMNS.index("kind")
     pairs = list(zip(columns[0::2], columns[1::2]))

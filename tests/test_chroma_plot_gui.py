@@ -259,7 +259,7 @@ def test_custom_axes_settings_without_any_curve_say_what_is_missing():
 
 
 def window_choices(**changes):
-    """Arguments of nothing_to_plot as the window starts: no wavelength, "Plot All Found" off and the
+    """Arguments of nothing_to_plot as the window starts: no wavelength, "Plot All Unique UV" off and the
     three curves on; changes replace some."""
     choices = dict(wavelengths=(), all_wavelengths=False, plot_grad=True, plot_cond=True, plot_frac=True)
     choices.update(changes)
@@ -271,7 +271,7 @@ def window_choices(**changes):
     dict(plot_grad=False, plot_frac=False),                # only the conductivity
     dict(plot_grad=False, plot_cond=False),                # only the fractions (e.g. a folder with no wavelength)
     dict(wavelengths=('280',), plot_grad=False, plot_cond=False, plot_frac=False),  # only a wavelength
-    dict(all_wavelengths=True, plot_grad=False, plot_cond=False, plot_frac=False),     # only "Plot All Found"
+    dict(all_wavelengths=True, plot_grad=False, plot_cond=False, plot_frac=False),     # only "Plot All Unique UV"
 ])
 def test_nothing_to_plot_is_false_with_any_curve_chosen_even_without_wavelength(changes):
     # The user may want a plot with no absorbance: only the gradient, the conductivity or the fractions.
@@ -279,7 +279,7 @@ def test_nothing_to_plot_is_false_with_any_curve_chosen_even_without_wavelength(
 
 
 def test_nothing_to_plot_is_true_with_no_curve_chosen():
-    # No wavelength, "Plot All Found" off and the three curves off: PLOT warns instead of making empty plots.
+    # No wavelength, "Plot All Unique UV" off and the three curves off: PLOT warns instead of making empty plots.
     assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=False, plot_cond=False, plot_frac=False))
 
 

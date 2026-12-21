@@ -23,7 +23,7 @@ class PlotConfig:
 
     # Curves
     wavelengths: tuple = ('280',)  # chosen wavelengths (nm)
-    all_wavelengths: bool = False  # True = plot every wavelength of the file
+    all_wavelengths: bool = True  # True = plot one UV curve for each wavelength, and the UV curves with none
     plot_grad: bool = True
     plot_cond: bool = True
     plot_frac: bool = True

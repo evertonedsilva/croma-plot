@@ -59,8 +59,8 @@ def test_plot_config_raw_col_names_starts_off():
 
 def test_plot_config_has_wavelength_list_and_all_option():
     # The single 'wavelength' became a tuple, so more than one curve can be chosen;
-    # all_wavelengths ("Plot All Found" in the GUI) starts off.
+    # all_wavelengths ("Plot All Unique UV" in the GUI) starts on.
     cfg = PlotConfig()
     assert cfg.wavelengths == ('280',)
-    assert cfg.all_wavelengths is False
+    assert cfg.all_wavelengths is True
     assert 'wavelength' not in {field.name for field in fields(PlotConfig)}

@@ -230,18 +230,18 @@ UV_CURVES = {("UV", "280"): ("UV 1_280 (ml)", "UV 1_280 (mAU)", "ml"),
 
 def test_wavelengths_to_plot_keeps_chosen_order_without_repeats():
     # The same wavelength given twice is plotted only once.
-    cfg = PlotConfig(wavelengths=('280', '260', '280'))
+    cfg = PlotConfig(wavelengths=('280', '260', '280'), all_wavelengths=False)
     assert wavelengths_to_plot(cfg, UV_CURVES) == ['280', '260']
 
 
 def test_wavelengths_to_plot_with_all_uses_every_wavelength_of_the_file():
-    # "Plot All Found" ignores the chosen wavelengths.
+    # "Plot All Unique UV" ignores the chosen wavelengths.
     cfg = PlotConfig(wavelengths=('254',), all_wavelengths=True)
     assert wavelengths_to_plot(cfg, UV_CURVES) == ['260', '280']
 
 
 def test_plot_all_found_plots_the_wavelengths_of_the_list_of_the_window(tmp_path, monkeypatch):
-    # "UV280" is in the list of the window (280): "Plot All Found" plots it too.
+    # "UV280" is in the list of the window (280): "Plot All Unique UV" plots it too.
     path = write_asc(tmp_path, "uv280.asc", [("UV280", "ml", "mAU")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, all_wavelengths=True, plot_frac=False, plot_cond=False,
                      plot_grad=False)
@@ -252,11 +252,32 @@ def test_plot_all_found_plots_the_wavelengths_of_the_list_of_the_window(tmp_path
     assert len(figure.axes[0].get_lines()) == 1
 
 
+def test_plot_all_uv_found_plots_the_uv_curves_with_no_wavelength(tmp_path, monkeypatch):
+    # The curves found as UV only by their unit (mAU) have no wavelength: each one is plotted with its name.
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, all_wavelengths=True, plot_frac=False, plot_cond=False,
+                     plot_grad=False)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, "examples/Superdex only unit.asc", tmp_path)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Untitled", "Untitled 2"]
+    assert figure.axes[0].get_ylabel() == "Absorbance (mAU)"
+
+
+def test_without_plot_all_uv_found_the_uv_curves_with_no_wavelength_are_not_plotted(tmp_path):
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, all_wavelengths=False, plot_frac=False, plot_cond=False,
+                     plot_grad=False)
+    with pytest.raises(ValueError, match="nothing to plot"):
+        plot_file(cfg, "examples/Superdex only unit.asc", tmp_path)
+
+
 def test_absorbance_axis_label_with_one_or_more_wavelengths():
     # One curve keeps the old label; more curves use the short "Abs." with every wavelength.
     labels = LABEL_TRANSLATIONS['en']
     assert absorbance_axis_label(labels, ['280']) == "Absorbance 280nm (mAU)"
     assert absorbance_axis_label(labels, ['280', '260']) == "Abs. 280/260nm (mAU)"
+    # A curve with no wavelength ("") has no number to show.
+    assert absorbance_axis_label(labels, ['280', '']) == "Absorbance (mAU)"
 
 
 def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
@@ -310,7 +331,8 @@ def test_chroma_plotting_returns_the_missing_wavelength_as_a_warning(tmp_path):
     # The warnings are shown on screen at the end, not only in the terminal:
     # 260 is chosen but the file has only 280, so chroma_plotting returns that warning.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280'), plot_frac=False, plot_cond=False, plot_grad=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280'), all_wavelengths=False, plot_frac=False,
+                     plot_cond=False, plot_grad=False)
 
     assert plot_file(cfg, path, tmp_path) == ["260 nm missing"]
 
@@ -331,7 +353,8 @@ def test_check_and_process_files_to_plot_returns_the_warnings_of_each_file(tmp_p
     source.mkdir()
     destination.mkdir()
     write_asc(source, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280'), plot_frac=False, plot_cond=False, plot_grad=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280'), all_wavelengths=False, plot_frac=False,
+                     plot_cond=False, plot_grad=False)
 
     failures, warnings = plot_folder(cfg, source, destination)
 
@@ -355,7 +378,8 @@ def test_check_and_process_files_to_plot_plots_two_wavelengths_of_a_real_file(tm
 
 
 def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path, monkeypatch):
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254'), plot_cond=False, plot_grad=False, plot_frac=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254'), all_wavelengths=False, plot_cond=False,
+                     plot_grad=False, plot_frac=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, "examples/HisTrap 280&254nm.asc", tmp_path)
     plt.close(figure)
@@ -425,7 +449,8 @@ def test_without_the_chosen_absorbance_the_conductivity_goes_to_y1(tmp_path, mon
     ] + [f"{i},0\t{i * 10},0\t{i * 2},0\t15,{i}" for i in range(10)]
     path = tmp_path / "254_and_cond.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), plot_frac=False, plot_grad=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), all_wavelengths=False, plot_frac=False,
+                     plot_grad=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -442,7 +467,8 @@ def test_with_no_wavelength_chosen_only_the_other_curves_are_plotted_without_war
     # The file has 280 nm, but the user chose no wavelength: only the conductivity, on Y1. Nothing was
     # asked and left out, so there is no warning.
     path = write_asc(tmp_path, "280_and_cond.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=(), plot_frac=False, plot_grad=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=(), all_wavelengths=False, plot_frac=False,
+                     plot_grad=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -453,7 +479,8 @@ def test_with_no_wavelength_chosen_only_the_other_curves_are_plotted_without_war
 
 def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "254_and_grad.asc", [("UV2_254nm", "ml", "mAU"), ("Conc", "ml", "%")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), plot_frac=False, plot_cond=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), all_wavelengths=False, plot_frac=False,
+                     plot_cond=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -465,7 +492,7 @@ def test_without_absorbance_and_conductivity_the_gradient_goes_to_y1(tmp_path, m
 def test_without_absorbance_conductivity_on_y1_and_gradient_on_y2(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "cond_and_grad.asc",
                      [("UV2_254nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), plot_frac=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), all_wavelengths=False, plot_frac=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -931,7 +958,7 @@ def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
 def test_a_file_with_only_the_254_nm_in_min_and_the_280_nm_in_ml_asked_says_why_nothing_is_plotted(tmp_path):
     # The 254 nm is not asked for, so it is ignored; the 280 nm is not in the file in any unit.
     path = write_asc(tmp_path, "only_254_in_min.asc", [("UV1_254nm", "min", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',))
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), all_wavelengths=False)
 
     with pytest.raises(ValueError) as error:
         plot_file(cfg, path, tmp_path)
@@ -1414,7 +1441,7 @@ def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_pat
     path = write_asc(tmp_path, "raw.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_260nm", "ml", "mAU"),
                                            ("Cond", "ml", "uS/cm"), ("Conc", "ml", "%B")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, lang="pt", wavelengths=('280', '260'),
-                     raw_col_names=True)
+                     all_wavelengths=False, raw_col_names=True)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)

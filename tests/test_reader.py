@@ -793,10 +793,11 @@ def test_search_columns_finds_the_wavelengths_in_the_x_columns():
 
 
 def test_search_columns_gives_a_wavelength_once_to_the_one_with_least_text_after_the_name():
+    # The others with the same wavelength are "UV_extra": "Plot All Unique UV" leaves them out.
     assert classify(("UV 1_280 (ml)", "UV 1_280 (mAU)"),
-                    ("UV 2_280 (ml)", "UV 2_280 (mAU)")) == [("UV", "280"), ("UV", "")]
+                    ("UV 2_280 (ml)", "UV 2_280 (mAU)")) == [("UV", "280"), ("UV_extra", "")]
     assert classify(("UV 1_280_CUT_TEMP@100,BASEM (ml)", "UV 1_280_CUT_TEMP@100,BASEM (mAU)"),
-                    ("UV 1_280 (ml)", "UV 1_280 (mAU)")) == [("UV", ""), ("UV", "280")]
+                    ("UV 1_280 (ml)", "UV 1_280 (mAU)")) == [("UV_extra", ""), ("UV", "280")]
 
 
 @pytest.mark.parametrize("name, wavelength", [("UV 1_2800", "280"), ("UV 1_28", "28")])
@@ -857,7 +858,7 @@ def test_search_columns_takes_the_number_of_the_uv_found_with_no_wavelength(pair
 
 def test_search_columns_gives_each_wavelength_once_in_a_file_whatever_the_step():
     assert classify(("UV 1_254 (ml)", "UV 1_254 (mAU)"), ("UV254 (ml)", "UV254 (mAU)"),
-                    ("UV (ml)", "Sample 254 (mAU)")) == [("UV", "254"), ("UV", ""), ("UV", "")]
+                    ("UV (ml)", "Sample 254 (mAU)")) == [("UV", "254"), ("UV_extra", ""), ("UV_extra", "")]
 
 
 def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():

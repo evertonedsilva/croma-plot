@@ -278,7 +278,7 @@ def fill_x_units(table, x_unit, correct_all):
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
-    """True when no curve is chosen: no wavelength, "Plot All Found" off and the gradient, the
+    """True when no curve is chosen: no wavelength, "Plot All Unique UV" off and the gradient, the
     conductivity and the fractions off. A plot with no absorbance is fine (e.g. only the fractions)."""
     return not (wavelengths or all_wavelengths or plot_grad or plot_cond or plot_frac)
 
@@ -748,15 +748,18 @@ def create_interface():
     wavelength_row = Frame(first_rows)
     wavelength_row.pack(anchor='w')
     Label(wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
-    # "Plot All Found" plots every wavelength of each file and greys out the wavelength button.
-    all_wavelengths = BooleanVar(value=False)
-    Checkbutton(wavelength_row, text="Plot All Found", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
+    # "Plot All Unique UV" plots one UV curve of each file for each wavelength, and the UV curves with no wavelength,
+    # and greys out the wavelength button. It starts marked.
+    all_wavelengths = BooleanVar(value=PlotConfig().all_wavelengths)
+    Checkbutton(wavelength_row, text="Plot All Unique UV", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
     # "Pick Found Ones": button that opens the list of the wavelengths of the Source folder, each one
     # with a box to mark; the list is filled when the folder is chosen.
     Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(15, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
-    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED)
+    # Greyed out while "Plot All Unique UV" is marked, as it starts.
+    wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED,
+                                   state=DISABLED if all_wavelengths.get() else NORMAL)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
@@ -1565,7 +1568,7 @@ def create_interface():
         parameters['all_wavelengths']=all_wavelengths.get()
         if not custom and nothing_to_plot(parameters['wavelengths'], parameters['all_wavelengths'],
                                           plot_grad.get(), plot_cond.get(), plot_frac.get()):
-            messagebox.showwarning("Nothing to plot", "Choose a wavelength, Plot All Found or another curve")
+            messagebox.showwarning("Nothing to plot", "Choose a wavelength, Plot All Unique UV or another curve")
             return
 
         x_unit_parameters, x_unit_problem, x_unit_notes = x_unit_settings(
