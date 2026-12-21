@@ -763,7 +763,7 @@ def create_interface():
     # Names and units of the header of the columns, with no translation and no fixed unit. It is in this row,
     # which is only in the standard mode: the custom mode already uses them.
     raw_col_names = BooleanVar(value=False)
-    Checkbutton(wavelength_row, text="Use Raw Col Names", variable=raw_col_names).pack(side=LEFT, padx=(60, 0))
+    Checkbutton(wavelength_row, text="Use Raw Column Labels", variable=raw_col_names).pack(side=LEFT, padx=(60, 0))
 
     def clear_choices(chosen, marks, button):
         # Called by "—" in a list (the wavelengths, the curves of a y axis): unmarks everything.
