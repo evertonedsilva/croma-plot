@@ -461,7 +461,8 @@ def split_column_name(column):
 
     A column with no unit gets NO_UNIT, and the ".<position>" that repeated "Untitled" names get is left out.
     """
-    column = re.sub(r'\.\d+$', '', column)
+    if column.startswith(UNTITLED_NAME):
+        column = re.sub(r'\.\d+$', '', column)
     match = re.fullmatch(r'(.*) \(([^()]*)\)', column)
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 

@@ -617,6 +617,7 @@ def test_the_280_nm_curve_is_found_in_the_examples_that_have_it(path):
     ("UV 1_280 - Col B (ml)", ("UV 1_280 - Col B", "ml")),
     ("Untitled (mAU).3", ("Untitled", "mAU")),   # the ".<position>" of a repeated "Untitled" is left out
     ("Run:10_UV1_280nm", ("Run:10_UV1_280nm", "NaN")),   # no unit
+    ("Buffer 7.5", ("Buffer 7.5", "NaN")),   # only an "Untitled" name loses the number at its end
 ])
 def test_split_column_name_gives_the_name_and_the_unit_of_a_column(column, expected):
     assert reader.split_column_name(column) == expected
