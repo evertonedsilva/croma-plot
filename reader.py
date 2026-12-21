@@ -273,6 +273,7 @@ def full_column_names(columns, default_unit=NO_UNIT, fractions_num=False):
     that was found too ("UV 1_280 ml (ml)"), and a value column with no name of its own takes it (see column_pieces).
     """
     new_columns = []
+    untitled_counts = Counter()
     x_pieces = ('', '')  # (full name, name) that the x axis column leaves for the value column right after it
     for i, col in enumerate(columns):
         words = ' '.join(col).split()
@@ -296,10 +297,20 @@ def full_column_names(columns, default_unit=NO_UNIT, fractions_num=False):
             if i % 2 == 0 and (name or UNTITLED_NAME).split()[-1:] == [unit]:
                 unit = 'num'
             column = full_name if unit is None else f"{full_name} ({unit})"
-        if column.startswith(UNTITLED_NAME) and column in new_columns:
-            column = f"{column}.{i}"
-        new_columns.append(column)
+        new_columns.append(number_untitled(column, untitled_counts))
     return new_columns
+
+
+def number_untitled(column, counts):
+    """The column, with a number when it is an "Untitled" name that already came: the 2nd "Untitled (mAU)" is
+    "Untitled 2 (mAU)", the 3rd "Untitled 3 (mAU)"... so every name stays different. counts (a Counter) keeps how many
+    times each name came, and is updated."""
+    if not column.startswith(UNTITLED_NAME):
+        return column
+    counts[column] += 1
+    if counts[column] == 1:
+        return column
+    return column.replace(UNTITLED_NAME, f"{UNTITLED_NAME} {counts[column]}", 1)
 
 
 def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, all_x=False, full_names=False):
@@ -318,13 +329,14 @@ def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, all_x=F
     line) is the unit; with no unit the column is only its name.
     Any other column with no name is "Untitled". In an x axis column, a unit equal to the end of the
     name becomes "num" (e.g. Fraction/Fraction). A column with no name and no unit is "Untitled (NaN)".
-    The names "Untitled ..." that repeat get ".<position>" at the end, so every name stays different.
+    The names "Untitled ..." that repeat get a number, so every name stays different (see number_untitled).
     """
     if all_x:
         return all_x_column_names(columns, default_unit, full_names)
     if full_names:
         return full_column_names(columns, default_unit, fractions_num)
     new_columns = []
+    untitled_counts = Counter()
     ref_x = ''  # name that the x axis column leaves for the value column; forgotten right after
     for i, col in enumerate(columns):
         borrowed_name, ref_x = ref_x, ''
@@ -346,9 +358,7 @@ def new_column_names(columns, default_unit=NO_UNIT, fractions_num=False, all_x=F
             if i % 2 == 0 and name.split()[-1:] == [unit]:
                 unit = 'num'
             column = name if unit is None else f"{name} ({unit})"
-        if column.startswith(UNTITLED_NAME) and column in new_columns:
-            column = f"{column}.{i}"
-        new_columns.append(column)
+        new_columns.append(number_untitled(column, untitled_counts))
     return new_columns
 
 
@@ -444,12 +454,17 @@ CURVE_PATTERNS = {
 }
 
 
+def is_untitled_without_unit(column):
+    """True for a column with no name and no unit: "Untitled (NaN)", "Untitled 2 (NaN)"..."""
+    return re.fullmatch(rf'{UNTITLED_NAME}(?: \d+)? \(NaN\)', column) is not None
+
+
 def find_elution_unit(columns):
     """Return the unit of the x axis, e.g. "ml" or "min", or None if it is not found: the unit of the first x axis
     column (1st, 3rd, 5th...) with a unit.
     """
-    # Columns come in pairs (x axis, value); a column with no name and no unit is "Untitled (NaN)".
-    x_columns = [column for column in list(columns)[::2] if not column.startswith(UNTITLED_COLUMN)]
+    # Columns come in pairs (x axis, value); a column with no name and no unit is skipped.
+    x_columns = [column for column in list(columns)[::2] if not is_untitled_without_unit(column)]
     if not x_columns:
         return None
     # read_unicorn_file always ends the name with the unit in parentheses.
@@ -459,10 +474,8 @@ def find_elution_unit(columns):
 def split_column_name(column):
     """(name, unit) of a column name, e.g. 'Cond (mS/cm)' -> ("Cond", "mS/cm").
 
-    A column with no unit gets NO_UNIT, and the ".<position>" that repeated "Untitled" names get is left out.
+    A column with no unit gets NO_UNIT.
     """
-    if column.startswith(UNTITLED_NAME):
-        column = re.sub(r'\.\d+$', '', column)
     match = re.fullmatch(r'(.*) \(([^()]*)\)', column)
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 

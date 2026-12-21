@@ -184,7 +184,7 @@ def test_new_column_names_of_several_untitled_columns_are_all_different():
     # Equal names would make df[name] give several columns.
     columns = [("UV 1_280", "ml"), ("", "mAU"),
                ("", ""), ("", "")]
-    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled (NaN).3"]
+    assert new_column_names(columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled 2 (NaN)"]
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -269,14 +269,14 @@ def test_new_column_names_with_full_names_have_the_same_special_cases_as_without
     # A unit equal to the end of the name is "num"; a column with no name and no unit is "Untitled (NaN)".
     assert new_column_names([("min", "min"), ("", "mAU")], full_names=True) == ["min min (num)", "min min (mAU)"]
     assert new_column_names([("Sample", ""), ("", "")], full_names=True) == ["Sample (NaN)", "Sample"]
-    assert new_column_names([("", ""), ("", "")], full_names=True) == ["Untitled (NaN)", "Untitled (NaN).1"]
+    assert new_column_names([("", ""), ("", "")], full_names=True) == ["Untitled (NaN)", "Untitled 2 (NaN)"]
 
 
 def test_read_unicorn_file_with_full_names_names_a_file_with_only_the_units_line_as_without_them():
     # The x axis columns have only the unit ("ml"): with no name of their own, they are "Untitled", as in the reading
     # without full names, so the names do not repeat.
     path = "examples/Superdex only unit.asc"
-    expected = ["Untitled (ml)", "Fraction", "Untitled (ml).2", "Untitled (mAU)", "Untitled (ml).4", "Untitled (mAU).5"]
+    expected = ["Untitled (ml)", "Fraction", "Untitled 2 (ml)", "Untitled (mAU)", "Untitled 3 (ml)", "Untitled 2 (mAU)"]
     assert list(read_unicorn_file(path).columns) == expected
     assert list(read_unicorn_file(path, full_names=True).columns) == expected
 
@@ -381,7 +381,7 @@ def test_new_column_names_a_value_column_after_an_untitled_x_column_has_no_name_
 def test_new_column_names_of_untitled_columns_with_the_same_unit_are_all_different():
     blank = ("", "")
     columns = [blank, ("", "mAU"), blank, ("", "mAU")]
-    assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)", "Untitled (NaN).2", "Untitled (mAU).3"]
+    assert new_column_names(columns) == ["Untitled (NaN)", "Untitled (mAU)", "Untitled 2 (NaN)", "Untitled 2 (mAU)"]
 
 
 @pytest.mark.parametrize("position, letter", [(0, "A"), (1, "B"), (25, "Z"), (26, "AA"), (27, "AB"), (701, "ZZ"), (702, "AAA")])
@@ -475,10 +475,10 @@ def test_read_unicorn_file_with_a_later_data_line_wider_than_the_first_is_read(t
     path = write_header_file(tmp_path / "ragged.asc", header, rows)
     df = read_unicorn_file(path)
     # The empty column before the one with 99 is not at the end, so it is kept too (see drop_empty_columns).
-    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled (NaN).3"]
+    assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled 2 (NaN)"]
     assert len(df) == 6
     assert df["UV 1_280 (mAU)"].tolist() == [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
-    assert df["Untitled (NaN).3"].iloc[-1] == 99.0
+    assert df["Untitled 2 (NaN)"].iloc[-1] == 99.0
 
 
 def test_drop_empty_columns_drops_the_column_with_no_header_and_no_data():
@@ -615,9 +615,9 @@ def test_the_280_nm_curve_is_found_in_the_examples_that_have_it(path):
 @pytest.mark.parametrize("column, expected", [
     ("UV 1_280 (mAU)", ("UV 1_280", "mAU")),
     ("UV 1_280 - Col B (ml)", ("UV 1_280 - Col B", "ml")),
-    ("Untitled (mAU).3", ("Untitled", "mAU")),   # the ".<position>" of a repeated "Untitled" is left out
+    ("Untitled 2 (mAU)", ("Untitled 2", "mAU")),   # the number of a repeated "Untitled" stays in the name
     ("Run:10_UV1_280nm", ("Run:10_UV1_280nm", "NaN")),   # no unit
-    ("Buffer 7.5", ("Buffer 7.5", "NaN")),   # only an "Untitled" name loses the number at its end
+    ("Buffer 7.5", ("Buffer 7.5", "NaN")),   # the number at the end stays in the name
 ])
 def test_split_column_name_gives_the_name_and_the_unit_of_a_column(column, expected):
     assert reader.split_column_name(column) == expected
@@ -1106,7 +1106,7 @@ def test_scan_folder_of_missing_folder_is_empty(tmp_path):
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_example_files_have_no_column_without_unit(path):
     # A tab at the end of each line used to create an extra empty column, with no name and no unit.
-    assert not [column for column in read_unicorn_file(path).columns if column.startswith(reader.UNTITLED_COLUMN)]
+    assert not [column for column in read_unicorn_file(path).columns if reader.is_untitled_without_unit(column)]
 
 
 def test_find_elution_unit_takes_the_first_x_axis_with_a_unit():
@@ -1119,5 +1119,7 @@ def test_find_elution_unit_takes_the_first_x_axis_with_a_unit():
     ]
     assert find_elution_unit(columns) == "min"
     assert find_elution_unit(["Untitled (NaN)", "Run Log (Logbook)"]) is None
+    # A second x axis with no name and no unit is skipped too.
+    assert find_elution_unit(["Untitled (NaN)", "a", "Untitled 2 (NaN)", "b", "UV (ml)", "UV (mAU)"]) == "ml"
 
 
