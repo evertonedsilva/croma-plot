@@ -688,8 +688,9 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label):
     return legend_items
 
 
-def save_plot(cfg, legend_items, file_name, destination_dir):
-    """Put the legend and the title on the current figure, save it (PDF and/or PNG) and close it."""
+def save_plot(cfg, legend_items, file_name, destination_dir, output_name):
+    """Put the legend and the title (file_name) on the current figure, save it (PDF and/or PNG) as output_name and
+    close it."""
     plt.legend(handles=legend_items,
                prop={"size": cfg.legend_font_size, 'family': cfg.font, 'weight': cfg.font_weight},
                frameon=False, ncol=cfg.legend_columns, loc='upper left')
@@ -700,11 +701,11 @@ def save_plot(cfg, legend_items, file_name, destination_dir):
     plt.tight_layout()
 
     if cfg.plot_pdf:
-        file_path = os.path.join(destination_dir, f'{file_name}.pdf')
+        file_path = os.path.join(destination_dir, f'{output_name}.pdf')
         plt.savefig(file_path, format='pdf', bbox_inches='tight', dpi=cfg.plot_resolution)
 
     if cfg.plot_png:
-        file_path = os.path.join(destination_dir, f'{file_name}.png')
+        file_path = os.path.join(destination_dir, f'{output_name}.png')
         plt.savefig(file_path, format='png', bbox_inches='tight', dpi=cfg.plot_resolution)
 
     plt.close()
@@ -779,16 +780,19 @@ def find_table_curve(curves, curve, label, missing_message, elution_unit, warn):
     return x_column, y_column
 
 
-def chroma_plotting(cfg, file_path, destination_dir, table=None):
+def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=False):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
     table (see scan_folder): the table of the columns with the free x axis, else the table of the curves. Every mode
     reads the columns with all the words of the header (full_names), and finds them by the keys of the table: the
     custom y axes, the curves chosen; the standard mode, the curves of the file by their kind and wavelength, with
     the unit of each x axis (user_x_unit).
+    The title is the name of the file without its extension. The saved files have that name too, or, with
+    keep_extension, the name with the extension ("a.txt.png"), so "a.txt" and "a.asc" do not save over each other.
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
+    output_name = os.path.basename(file_path) if keep_extension else file_name
     file_warnings = []
     warn = partial(add_warning, file_warnings, file_name)
 
@@ -799,7 +803,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
         # used: with no pairs, they would change columns that may be y.
         data = read_unicorn_file(file_path, all_x=True, full_names=True)
         legend_items = draw_free_x_axes(cfg, data, warn, file_name, table)
-        save_plot(cfg, legend_items, file_name, destination_dir)
+        save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
     # Every file is read the same way: with all the words of the header (full_names), as the keys of the table.
@@ -816,7 +820,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
         labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
         legend_items = draw_custom_y_axes(cfg, df_data_raw, elution_unit, labels, warn, file_name, table,
                                           os.path.basename(file_path))
-        save_plot(cfg, legend_items, file_name, destination_dir)
+        save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
     # The curves of the file come from the table, with the unit of each x axis (user_x_unit). With the conversion,
@@ -919,7 +923,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None):
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
         legend_items += draw(cfg, file, labels, curve, axes, automatic_axis(file, curve))
 
-    save_plot(cfg, legend_items, file_name, destination_dir)
+    save_plot(cfg, legend_items, file_name, destination_dir, output_name)
     return file_warnings
 
 
@@ -955,6 +959,9 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
     #options-------------------------------------------------------------------------
     # Get the list of files in the folder
     file_list = os.listdir(source_dir)
+    # A folder with .txt and .asc files: every image keeps the extension of its file, so "a.txt" and "a.asc" do not
+    # save over each other.
+    mixed = all(any(name.endswith(extension) for name in file_list) for extension in ('.txt', '.asc'))
     # Loop over the list of files and apply the function to each file
     # Returns two lists: (file name, error message) for the files that failed and
     # (file name, warning) for the files plotted with a warning.
@@ -966,7 +973,7 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
             # One bad file must not stop the others.
             try:
                 warnings += [(file_name, warning)
-                             for warning in chroma_plotting(cfg, file_path, destination_dir, table)]
+                             for warning in chroma_plotting(cfg, file_path, destination_dir, table, mixed)]
             except Exception as error:
                 failures.append((file_name, str(error)))
             finally:

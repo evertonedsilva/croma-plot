@@ -122,6 +122,31 @@ def test_check_and_process_files_to_plot_keeps_the_dots_of_the_file_name(tmp_pat
     assert sorted(path.name for path in destination.iterdir()) == ["run.1.png", "run.2.png"]
 
 
+def test_check_and_process_files_to_plot_keeps_the_extension_in_a_folder_with_txt_and_asc(tmp_path):
+    # "a.txt" and "a.asc" must not both become "a.png": the second would replace the first. In a folder with both
+    # kinds, every image keeps the extension of its file.
+    source = tmp_path / "source"
+    destination = tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    shutil.copy("examples/Desalting HiPrep.txt", source / "a.txt")
+    shutil.copy("examples/Desalting HiPrep.txt", source / "a.asc")
+
+    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
+
+    assert failures == []
+    assert sorted(path.name for path in destination.iterdir()) == ["a.asc.png", "a.txt.png"]
+
+
+def test_the_title_of_the_plot_is_the_name_of_the_file_without_the_extension(tmp_path, monkeypatch):
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_cond=False, plot_grad=False, plot_frac=False)
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, "examples/HisTrap 280&254nm.asc", tmp_path)
+    plt.close(figure)
+
+    assert figure.axes[0].get_title() == "HisTrap 280&254nm"
+
+
 def test_check_and_process_files_to_plot_skips_bad_file_and_reports_it(tmp_path):
     # A bad file in the folder must not stop the other files from being plotted.
     source = tmp_path / "source"
