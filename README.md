@@ -81,8 +81,8 @@ The window has these groups of options:
 
 ### X axis unit
 
-1. **Detected X Unit(s)**: the units found in the files of the Source folder. The chosen one is
-   used for the files.
+1. **Use Only X Data In**: the units found in the files of the Source folder. Only the curves whose x axis
+   is in the chosen unit are plotted.
 2. **Correct All X Units To**: type a unit; it replaces the one of the files (or sets one when the files
    have none).
 3. **Convert X Unit**: the files in the unit above are plotted in the unit of **Convert To**.

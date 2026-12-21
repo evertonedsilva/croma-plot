@@ -977,7 +977,7 @@ def test_sort_units_puts_ml_first_then_min_then_the_others_alphabetically():
 
 
 def test_scan_folder_gives_the_x_axis_units_of_the_files(tmp_path):
-    # The window fills the "Detected X Unit(s)" box with them: ml first, then min, then the others.
+    # The window fills the "Use Only X Data In" box with them: ml first, then min, then the others.
     write_x_unit_file(tmp_path / "a.asc", "min")
     write_x_unit_file(tmp_path / "b.asc", "ml")
     write_x_unit_file(tmp_path / "c.asc", "CV")

@@ -25,7 +25,7 @@ SELECTED_MORE_TEXT = 'Selected +{} ▼'
 # "Select ..." always fits.
 CHOICE_BUTTON_WIDTH = 42
 CHOICE_NAME_MAX = 26
-# What the "Detected X Unit(s)" box shows when the files have no unit, and the field of "Correct All X Units To"
+# What the "Use Only X Data In" box shows when the files have no unit, and the field of "Correct All X Units To"
 # while its button is off.
 NO_X_UNIT = '—'
 # Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
@@ -126,7 +126,7 @@ def x_unit_state(units):
     """How the fields of the x unit are after the Source folder is chosen, given its units.
 
     units are the units of the files, as scan_folder gives them. With units, they fill
-    the "Detected X Unit(s)" box and the "Correct All X Units To" button is free (not marked, with its field off).
+    the "Use Only X Data In" box and the "Correct All X Units To" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
     field holding NO_UNIT ("NaN").
     """
@@ -141,7 +141,7 @@ def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, conver
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
     The unit is the one typed in the field of "Correct All X Units To" when its button is marked (it replaces
-    the unit of the files in the table: see fill_x_units), else the one of the "Detected X Unit(s)" box
+    the unit of the files in the table: see fill_x_units), else the one of the "Use Only X Data In" box
     (NO_X_UNIT is no unit, ""). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
@@ -808,7 +808,7 @@ def create_interface():
         # The UV wavelengths of the curves fill the list; none found (e.g. empty folder): an empty list, and the
         # button shows "—".
         fill_wavelength_list(table_wavelengths(curves))
-        # The units of the files fill the Detected X Unit(s) box (or lock the fields if there is none).
+        # The units of the files fill the Use Only X Data In box (or lock the fields if there is none).
         apply_x_unit_state(units)
         # The curves and the columns of the files fill the lists of the custom axes, in both modes.
         folder_lists['curves'] = curves
@@ -882,7 +882,7 @@ def create_interface():
     # Row with the unit of the x axis of the files, and its conversion. It is placed under the limits of
     # the axes (GRAPHIC AXES), below.
     x_unit_row = Frame(content_frame)
-    Label(x_unit_row, text="Detected X Unit(s):").pack(side=LEFT, padx=(5, 2))
+    Label(x_unit_row, text="Use Only X Data In:").pack(side=LEFT, padx=(5, 2))
     # The units of the files of the Source folder, filled when the folder is chosen.
     detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
     detected_x_units_box.set(NO_X_UNIT)
