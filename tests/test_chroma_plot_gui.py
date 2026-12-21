@@ -259,8 +259,8 @@ def test_custom_axes_settings_without_any_curve_say_what_is_missing():
 
 
 def window_choices(**changes):
-    """Arguments of nothing_to_plot as the window starts: no wavelength, "Plot All Unique UV" off and the
-    three curves on; changes replace some."""
+    """Arguments of nothing_to_plot: no wavelength, "Plot All Unique UV" off (the window starts with it on) and
+    the three curves on; changes replace some."""
     choices = dict(wavelengths=(), all_wavelengths=False, plot_grad=True, plot_cond=True, plot_frac=True)
     choices.update(changes)
     return choices
