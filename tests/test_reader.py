@@ -10,8 +10,11 @@ import pytest
 
 EXAMPLE_FILE = "examples/Desalting HiPrep.txt"
 EXAMPLE_FILES = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
-# "frac only" has fractions and no absorbance, so it is left out of the UV test.
-EXAMPLE_FILES_WITH_UV = [path for path in EXAMPLE_FILES if "frac only" not in path]
+# The examples that have a 280 nm curve: not every file has one.
+EXAMPLE_FILES_WITH_280 = [
+    "examples/Desalting HiPrep.txt", "examples/Desalting HiPrep_2.txt", "examples/HTP Superose.asc",
+    "examples/HiLoad Sup 200.txt", "examples/HiTrap Chelating HP 5mL.txt", "examples/HisTrap 280&254nm.asc",
+    "examples/Superdex 75 min.asc", "examples/Superdex 75.asc"]
 
 
 def write_header_file(path, header_lines, rows):
@@ -267,6 +270,15 @@ def test_new_column_names_with_full_names_have_the_same_special_cases_as_without
     assert new_column_names([("min", "min"), ("", "mAU")], full_names=True) == ["min min (num)", "min min (mAU)"]
     assert new_column_names([("Sample", ""), ("", "")], full_names=True) == ["Sample (NaN)", "Sample"]
     assert new_column_names([("", ""), ("", "")], full_names=True) == ["Untitled (NaN)", "Untitled (NaN).1"]
+
+
+def test_read_unicorn_file_with_full_names_names_a_file_with_only_the_units_line_as_without_them():
+    # The x axis columns have only the unit ("ml"): with no name of their own, they are "Untitled", as in the reading
+    # without full names, so the names do not repeat.
+    path = "examples/Superdex only unit.asc"
+    expected = ["Untitled (ml)", "Fraction", "Untitled (ml).2", "Untitled (mAU)", "Untitled (ml).4", "Untitled (mAU).5"]
+    assert list(read_unicorn_file(path).columns) == expected
+    assert list(read_unicorn_file(path, full_names=True).columns) == expected
 
 
 def test_read_unicorn_file_with_full_names_names_the_columns_with_all_the_words_of_the_header(tmp_path):
@@ -592,8 +604,8 @@ def test_values_of_example_file():
     assert first_row["UV 1_280 (mAU)"] == pytest.approx(-0.023458)
     assert first_row["Cond (mS/cm)"] == pytest.approx(16.00425)
 
-@pytest.mark.parametrize("path", EXAMPLE_FILES_WITH_UV)
-def test_every_example_file_has_uv_columns_and_data(path):
+@pytest.mark.parametrize("path", EXAMPLE_FILES_WITH_280)
+def test_the_280_nm_curve_is_found_in_the_examples_that_have_it(path):
     # The table of the folder has the 280 nm curve of the file.
     assert len(read_unicorn_file(path)) > 0
     curves = scan_folder(os.path.dirname(path))[3]

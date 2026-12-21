@@ -285,6 +285,10 @@ def full_column_names(columns, default_unit=NO_UNIT, fractions_num=False):
         else:
             full_name, name, unit = column_pieces(words, default_unit=default_unit)
             x_pieces = (full_name, name)
+        # A column with no name of its own (e.g. only the unit "ml") is "Untitled", as without full names: otherwise
+        # the names would repeat ("ml (ml)", "ml (ml)").
+        if not name:
+            full_name = ''
         if not full_name and unit is None:
             column = UNTITLED_COLUMN
         else:
