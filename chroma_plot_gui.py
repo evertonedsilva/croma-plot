@@ -567,6 +567,9 @@ def create_interface():
     def scroll_with_mouse_wheel(event):
         # Only in the main window (the report window has its own scroll). On Windows, event.delta is 120 for each
         # step of the wheel, positive when it turns up.
+        # Over the open list of a font box, tkinter gives the widget as a text: that list is not the main window.
+        if isinstance(event.widget, str):
+            return
         if event.widget.winfo_toplevel() is main_window:
             canvas.yview_scroll(-(event.delta // 120), "units")
 
