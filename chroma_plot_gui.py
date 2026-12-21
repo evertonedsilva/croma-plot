@@ -1519,9 +1519,9 @@ def create_interface():
                 messagebox.showwarning("Selected fractions", fractions_problem)
                 return
         parameters = {}
-        source_dir = source_dir_var.get().replace("/", '\\\\')
+        source_dir = source_dir_var.get()
 
-        destination_dir = destination_dir_var.get().replace("/", '\\\\')
+        destination_dir = destination_dir_var.get()
 
         parameters['plot_pdf']=plot_pdf.get()
 
