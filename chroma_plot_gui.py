@@ -303,15 +303,21 @@ def fill_full_names(table):
     table["user_full_name"] = table["full_name"].where(corrected, table["name"])
 
 
+def copy_full_names(table):
+    """Give every curve of the table of the curves of the folder its full name, in user_full_name: done at the first
+    click on "Edit Curves - Manual" after the folder is read, so the window shows and edits the full names."""
+    table["user_full_name"] = table["full_name"]
+
+
 def edit_rows(table):
     """The rows of "Edit Curves - Manual" for the table of the curves of the folder (see scan_folder): one for each
     curve (key), in the order of the table, as (key, {column of EDIT_COLUMNS: text of its cell}).
 
     A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
-    the full name; the kind is its text in EDIT_KINDS, and a curve with no kind or "UV_extra" has an empty cell.
+    the user_full_name; the kind is its text in EDIT_KINDS, and a curve with no kind or "UV_extra" has an empty cell.
     """
     kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
-    shown = table.assign(user_full_name=table["full_name"], user_kind=table["user_kind"].map(kind_texts).fillna(""))
+    shown = table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
     rows = []
     for key in dict.fromkeys(shown["key"]):
         curve = shown[shown["key"] == key]
@@ -893,7 +899,7 @@ def create_interface():
         folder_tables['curves'] = curves
         folder_tables['columns'] = columns
         # A new folder: the names follow "Correct All X" again.
-        edit_state['names_edited'] = False
+        edit_state['edit_window_opened'] = False
         fill_axes_lists()
 
     # Row with the curves to plot.
@@ -1010,7 +1016,7 @@ def create_interface():
         x_unit = x_unit_settings(detected_x_units_box.get(), correct_all_x_units.get(),
                                  correct_all_x_units_text.get(), False, '', '')[0]['x_unit']
         fill_x_units(folder_tables['curves'], x_unit, correct_all_x_units.get())
-        if not edit_state['names_edited']:
+        if not edit_state['edit_window_opened']:
             fill_full_names(folder_tables['curves'])
 
     correct_all_x_units.trace_add('write', write_x_units)
@@ -1244,9 +1250,9 @@ def create_interface():
     # What the Source folder has for the lists of the custom axes: its table of curves and its table of columns
     # (scan_folder).
     folder_tables = {'curves': empty_table(), 'columns': empty_table()}
-    # After OK in "Edit Curves - Manual", the names are the ones of that window: "Correct All X" no longer changes
-    # them (write_x_units), until another folder is chosen.
-    edit_state = {'names_edited': False}
+    # After the first click on "Edit Curves - Manual", the names are the ones of that window (copy_full_names):
+    # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
+    edit_state = {'edit_window_opened': False}
 
     def open_edit_curves():
         """Window "Edit Curves - Manual": a row for each curve of the folder (see edit_rows), with a scroll bar. OK
@@ -1255,6 +1261,9 @@ def create_interface():
         if table.empty:
             messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
             return
+        if not edit_state['edit_window_opened']:
+            copy_full_names(table)
+            edit_state['edit_window_opened'] = True
         initial = dict(edit_rows(table))
         window = Toplevel()
         window.title("Edit Curves - Manual")
@@ -1298,7 +1307,6 @@ def create_interface():
         def ok():
             edited = {key: {column: text.get() for column, text in texts.items()} for key, texts in cells.items()}
             apply_edits(table, initial, edited, use_file_units.get())
-            edit_state['names_edited'] = True
             # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
             # wavelengths still in it.
             wavelengths = table_wavelengths(table)

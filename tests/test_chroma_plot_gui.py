@@ -323,9 +323,17 @@ def edit_table():
     return reader.make_table(rows, ["file", "name"])
 
 
+def test_copy_full_names_gives_every_curve_its_full_name():
+    table = edit_table()
+    chroma_plot_gui.copy_full_names(table)
+    assert list(table["user_full_name"]) == list(table["full_name"])
+
+
 def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_differ():
-    # The name is the full name; the kind is shown by its name in the window, and UV_extra or no kind is empty.
-    rows = dict(chroma_plot_gui.edit_rows(edit_table()))
+    # The kind is shown by its name in the window, and UV_extra or no kind is empty.
+    table = edit_table()
+    chroma_plot_gui.copy_full_names(table)
+    rows = dict(chroma_plot_gui.edit_rows(table))
     assert list(rows) == ["Cond x (uS/cm)", "Extra x (mAU)", "UV x (mAU)"]
     assert rows["UV x (mAU)"] == {"user_full_name": "UV x", "user_kind": "UV", "user_wavelength": "280",
                                   "user_unit": "mAU", "user_x_unit": "As in Files"}
@@ -334,8 +342,16 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     assert rows["Extra x (mAU)"]["user_kind"] == ""
 
 
+def test_edit_rows_show_the_name_that_the_user_gave():
+    table = edit_table()
+    table.loc[table["key"] == "UV x (mAU)", "user_full_name"] = "My UV"
+    assert dict(chroma_plot_gui.edit_rows(table))["UV x (mAU)"]["user_full_name"] == "My UV"
+
+
 def edit_and_apply(table, changes, use_file_units=False):
-    """Open the edit window on the table, change the cells of changes (key -> {column: value}) and press OK."""
+    """Open the edit window on the table for the first time, change the cells of changes (key -> {column: value})
+    and press OK."""
+    chroma_plot_gui.copy_full_names(table)
     initial = dict(chroma_plot_gui.edit_rows(table))
     edited = {key: {**values, **changes.get(key, {})} for key, values in initial.items()}
     chroma_plot_gui.apply_edits(table, initial, edited, use_file_units)
