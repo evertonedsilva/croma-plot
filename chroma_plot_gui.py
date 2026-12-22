@@ -890,8 +890,8 @@ def create_interface():
         # The units of the files fill the Use Only X Data In box (or lock the fields if there is none).
         apply_x_unit_state(units)
         # The curves and the columns of the files fill the lists of the custom axes, in both modes.
-        folder_lists['curves'] = curves
-        folder_lists['columns'] = columns
+        folder_tables['curves'] = curves
+        folder_tables['columns'] = columns
         # A new folder: the names follow "Correct All X" again.
         edit_state['names_edited'] = False
         fill_axes_lists()
@@ -1009,9 +1009,9 @@ def create_interface():
         # PLOT: the unit of the x axis of each curve, and then its name, so the table shows what will be plotted.
         x_unit = x_unit_settings(detected_x_units_box.get(), correct_all_x_units.get(),
                                  correct_all_x_units_text.get(), False, '', '')[0]['x_unit']
-        fill_x_units(folder_lists['curves'], x_unit, correct_all_x_units.get())
+        fill_x_units(folder_tables['curves'], x_unit, correct_all_x_units.get())
         if not edit_state['names_edited']:
-            fill_full_names(folder_lists['curves'])
+            fill_full_names(folder_tables['curves'])
 
     correct_all_x_units.trace_add('write', write_x_units)
     correct_all_x_units_text.trace_add('write', write_x_units)
@@ -1213,7 +1213,7 @@ def create_interface():
         y_axes = [{"chosen": [y_axis['columns'][label] for label in y_axis['chosen']],
                    "correct_all_checked": y_axis['correct_all_unit'].get(), "unit": y_axis['unit'].get()}
                   for y_axis in y_axes_columns]
-        for table in folder_lists.values():
+        for table in folder_tables.values():
             fill_typed_units(table, y_axes, use_file_units.get())
 
     def y_axis_values(y_axis):
@@ -1243,7 +1243,7 @@ def create_interface():
 
     # What the Source folder has for the lists of the custom axes: its table of curves and its table of columns
     # (scan_folder).
-    folder_lists = {'curves': empty_table(), 'columns': empty_table()}
+    folder_tables = {'curves': empty_table(), 'columns': empty_table()}
     # After OK in "Edit Curves - Manual", the names are the ones of that window: "Correct All X" no longer changes
     # them (write_x_units), until another folder is chosen.
     edit_state = {'names_edited': False}
@@ -1251,7 +1251,7 @@ def create_interface():
     def open_edit_curves():
         """Window "Edit Curves - Manual": a row for each curve of the folder (see edit_rows), with a scroll bar. OK
         writes in the table of the curves what was changed (see apply_edits); Cancel closes it with no change."""
-        table = folder_lists['curves']
+        table = folder_tables['curves']
         if table.empty:
             messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
             return
@@ -1297,11 +1297,11 @@ def create_interface():
 
         def ok():
             edited = {key: {column: text.get() for column, text in texts.items()} for key, texts in cells.items()}
-            apply_edits(folder_lists['curves'], initial, edited, use_file_units.get())
+            apply_edits(table, initial, edited, use_file_units.get())
             edit_state['names_edited'] = True
             # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
             # wavelengths still in it.
-            wavelengths = table_wavelengths(folder_lists['curves'])
+            wavelengths = table_wavelengths(table)
             fill_wavelength_list(wavelengths, kept_wavelengths(chosen_wavelengths, wavelengths))
             window.destroy()
 
@@ -1322,8 +1322,8 @@ def create_interface():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
-        column_items = list_items(folder_lists['columns'])
-        curve_items = list_items(folder_lists['curves'])
+        column_items = list_items(folder_tables['columns'])
+        curve_items = list_items(folder_tables['curves'])
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             fill_x_column_list(x_axis, column_items)
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)
@@ -1853,7 +1853,7 @@ def create_interface():
         # The plot needs the table of the mode: the columns with the free x axis, the curves with the others. The
         # PLOT changes nothing in it: the units and the names were written when the boxes were changed
         # (write_x_units, write_typed_units).
-        table = folder_lists['columns'] if custom and free_x.get() else folder_lists['curves']
+        table = folder_tables['columns'] if custom and free_x.get() else folder_tables['curves']
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
                                                              table)
         # The notes about the x unit come first in the warnings of the report.
