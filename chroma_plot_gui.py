@@ -5,6 +5,7 @@ from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
 from tkinter import scrolledtext
+from tkinter import font as tk_font
 from tkinter import ttk
 
 from matplotlib import font_manager
@@ -100,7 +101,7 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Edit Curves - Manual": the columns of the table that it edits, in the order of the window, and their titles; the
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
-EDIT_COLUMNS = {"user_full_name": "Name", "user_kind": "Kind", "user_wavelength": "nm", "user_unit": "Unit",
+EDIT_COLUMNS = {"user_full_name": "Name", "user_kind": "Type", "user_wavelength": "nm", "user_unit": "Y Unit",
                 "user_x_unit": "X Unit"}
 AS_IN_FILES = "As in Files"
 EDIT_KINDS = {NO_CHOICE: "", "Fraction": "Fraction", "Gradient": "Conc", "UV": "UV", "Conductivity": "Cond"}
@@ -309,15 +310,30 @@ def copy_full_names(table):
     table["user_full_name"] = table["full_name"]
 
 
+def with_kind_texts(table):
+    """The table with each user_kind as its text in EDIT_KINDS, as "Edit Curves - Manual" shows it: a curve with no
+    kind or "UV_extra" has an empty text."""
+    kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
+    return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
+
+
+def file_rows(table):
+    """The rows of "Edit Curves - Manual" by file for the table of the curves of the folder (see scan_folder): each
+    file, in the order of the table, as (file, [(index of the row of a curve of the file, {column of EDIT_COLUMNS:
+    text of its cell})]). Each cell has the value of its file; the kind is as with_kind_texts gives it."""
+    shown = with_kind_texts(table)
+    return [(file, [(index, {column: shown.at[index, column] for column in EDIT_COLUMNS}) for index in curves.index])
+            for file, curves in shown.groupby("file", sort=False)]
+
+
 def edit_rows(table):
     """The rows of "Edit Curves - Manual" for the table of the curves of the folder (see scan_folder): one for each
     curve (key), in the order of the table, as (key, {column of EDIT_COLUMNS: text of its cell}).
 
     A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
-    the user_full_name; the kind is its text in EDIT_KINDS, and a curve with no kind or "UV_extra" has an empty cell.
+    the user_full_name; the kind is as with_kind_texts gives it.
     """
-    kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
-    shown = table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
+    shown = with_kind_texts(table)
     rows = []
     for key in dict.fromkeys(shown["key"]):
         curve = shown[shown["key"] == key]
@@ -331,26 +347,38 @@ def apply_edits(table, initial, edited, use_file_units):
     curve. initial and edited are key -> {column of EDIT_COLUMNS: text}, as edit_rows gives them and as they are at
     OK.
 
-    The name is always written: the plot shows the name that the window showed. The other cells only if changed,
-    and not left as AS_IN_FILES. A kind that is not UV erases the wavelength; without use_file_units ("Use File
-    Units" unmarked) the unit follows the kind (see fill_typed_units), unless a unit was typed too.
+    A cell is written only if changed, and not left as AS_IN_FILES. A kind that is not UV erases the wavelength;
+    without use_file_units ("Use File Units" unmarked) the unit follows the kind (see fill_typed_units), unless a
+    unit was typed too.
     """
     for key, cells in edited.items():
-        rows = table["key"] == key
-        table.loc[rows, "user_full_name"] = cells["user_full_name"].strip()
-        changed = {column: text.strip() for column, text in cells.items()
-                   if column != "user_full_name" and text != initial[key][column] and text != AS_IN_FILES}
-        if "user_kind" in changed:
-            kind = EDIT_KINDS[changed["user_kind"]]
-            table.loc[rows, "user_kind"] = kind
-            if kind != "UV":
-                table.loc[rows, "user_wavelength"] = ""
-                changed.pop("user_wavelength", None)
-            if not use_file_units:
-                table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
-        for column in ("user_wavelength", "user_unit", "user_x_unit"):
-            if column in changed:
-                table.loc[rows, column] = changed[column]
+        write_cells(table, table["key"] == key, initial[key], cells, use_file_units)
+
+
+def apply_file_edits(table, initial, edited, use_file_units):
+    """Write in the table of the curves of the folder what "Edit Curves - Manual" by file got, each row only in its
+    file. initial and edited are index of the row -> {column of EDIT_COLUMNS: text}, as file_rows gives them and as
+    they are at the end; the cells are written as in apply_edits."""
+    for index, cells in edited.items():
+        write_cells(table, table.index == index, initial[index], cells, use_file_units)
+
+
+def write_cells(table, rows, initial, cells, use_file_units):
+    """Write the cells of one row of "Edit Curves - Manual" (column of EDIT_COLUMNS -> text, initial as the window
+    showed them) in the rows of the table, as apply_edits says."""
+    changed = {column: text.strip() for column, text in cells.items()
+               if text != initial[column] and text != AS_IN_FILES}
+    if "user_kind" in changed:
+        kind = EDIT_KINDS[changed["user_kind"]]
+        table.loc[rows, "user_kind"] = kind
+        if kind != "UV":
+            table.loc[rows, "user_wavelength"] = ""
+            changed.pop("user_wavelength", None)
+        if not use_file_units:
+            table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
+    for column in ("user_full_name", "user_wavelength", "user_unit", "user_x_unit"):
+        if column in changed:
+            table.loc[rows, column] = changed[column]
 
 
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -1255,8 +1283,11 @@ def create_interface():
     edit_state = {'edit_window_opened': False}
 
     def open_edit_curves():
-        """Window "Edit Curves - Manual": a row for each curve of the folder (see edit_rows), with a scroll bar. OK
-        writes in the table of the curves what was changed (see apply_edits); Cancel closes it with no change."""
+        """Window "Edit Curves - Manual", with a scroll bar: "By Curve" shows a row for each curve of the folder (see
+        edit_rows), "By File" each file with a row for each of its curves (see file_rows). The window edits a copy of
+        the table of the curves: changing the mode writes in it what was changed (see apply_edits and
+        apply_file_edits) and shows its rows in the other mode. OK writes what was changed and makes the copy the
+        table of the curves; Cancel closes it with no change."""
         table = folder_tables['curves']
         if table.empty:
             messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
@@ -1264,13 +1295,20 @@ def create_interface():
         if not edit_state['edit_window_opened']:
             copy_full_names(table)
             edit_state['edit_window_opened'] = True
-        initial = dict(edit_rows(table))
+        draft = table.copy()
         window = Toplevel()
         window.title("Edit Curves - Manual")
         # While it is open, the main window waits: nothing changes the table under it.
         window.grab_set()
         buttons = Frame(window)
         buttons.pack(side=BOTTOM, pady=5)
+        mode = StringVar(value='curve')
+        mode_row = Frame(window)
+        mode_row.pack(side=TOP, pady=5)
+        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
+        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
+            Radiobutton(mode_row, text=text, variable=mode, value=value,
+                        command=lambda: change_mode()).pack(side=LEFT, padx=5)
         canvas = Canvas(window, height=400, highlightthickness=0)
         scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
         canvas.configure(yscrollcommand=scroll_bar.set)
@@ -1281,13 +1319,26 @@ def create_interface():
         # The canvas is as wide as the rows, and scrolls over all of them.
         rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
                                                                        width=rows_frame.winfo_reqwidth()))
-        for index, title in enumerate(EDIT_COLUMNS.values()):
-            Label(rows_frame, text=title).grid(row=0, column=index, padx=2)
-        cells = {}
-        for row, (key, values) in enumerate(initial.items(), start=1):
+        # The first grid column is as wide as the longest name of a file, in both modes (see show_rows).
+        widest_name = Label(rows_frame, text=max((f"File: {file}" for file in draft["file"]),
+                                                 key=tk_font.nametofont('TkDefaultFont').measure))
+        # The label itself, plus its padx on the grid (see show_rows).
+        rows_frame.grid_columnconfigure(0, minsize=widest_name.winfo_reqwidth() + 4)
+        widest_name.destroy()
+        # The mode of the rows shown, what they showed when made (key or index of the row -> cells) and their fields.
+        shown = {'mode': None, 'initial': {}, 'cells': {}}
+
+        def add_titles(row, first):
+            """Put on the grid row the titles of the columns, from the grid column first."""
+            for index, title in enumerate(EDIT_COLUMNS.values(), start=first):
+                Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
+
+        def add_row(row, values, first):
+            """Put on the grid row, from the grid column first, the fields of one row of the window, with its values;
+            return their texts."""
             texts = {column: StringVar(value=values[column]) for column in EDIT_COLUMNS}
             fields = {}
-            for index, column in enumerate(EDIT_COLUMNS):
+            for index, column in enumerate(EDIT_COLUMNS, start=first):
                 if column == "user_kind":
                     fields[column] = ttk.Combobox(rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
                                                   state='readonly', width=12)
@@ -1296,20 +1347,60 @@ def create_interface():
                                            width=40 if column == "user_full_name" else 10)
                 fields[column].grid(row=row, column=index, padx=2, pady=1)
 
-            def follow_kind(*_, texts=texts, fields=fields):
+            def follow_kind(*_):
                 # The nm field is on only with UV.
                 fields["user_wavelength"].config(state=NORMAL if texts["user_kind"].get() == "UV" else DISABLED)
 
             texts["user_kind"].trace_add('write', follow_kind)
             follow_kind()
-            cells[key] = texts
+            return texts
+
+        def show_rows():
+            """Make the rows of the mode chosen from the copy of the table, in place of the ones shown: by curve, the
+            titles of the columns on top; by file, a row for each file with its name and the titles of the columns,
+            the fields of its curves under them. The first grid column, of the names of the files, is there in both
+            modes (empty by curve), so the columns and the window keep their place when the mode changes."""
+            for child in rows_frame.winfo_children():
+                child.destroy()
+            if mode.get() == 'curve':
+                add_titles(0, 1)
+                initial = dict(edit_rows(draft))
+                cells = {key: add_row(row, values, 1) for row, (key, values) in enumerate(initial.items(), start=1)}
+            else:
+                initial = {}
+                cells = {}
+                row = 0
+                for file, curves in file_rows(draft):
+                    Label(rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
+                    add_titles(row, 1)
+                    row += 1
+                    for index, values in curves:
+                        initial[index] = values
+                        cells[index] = add_row(row, values, 1)
+                        row += 1
+            shown.update(mode=mode.get(), initial=initial, cells=cells)
+            canvas.yview_moveto(0)
+
+        def write_fields():
+            """Write in the copy of the table what was changed in the rows shown."""
+            edited = {key: {column: text.get() for column, text in texts.items()}
+                      for key, texts in shown['cells'].items()}
+            apply = apply_edits if shown['mode'] == 'curve' else apply_file_edits
+            apply(draft, shown['initial'], edited, use_file_units.get())
+
+        def change_mode():
+            if mode.get() != shown['mode']:
+                write_fields()
+                show_rows()
+
+        show_rows()
 
         def ok():
-            edited = {key: {column: text.get() for column, text in texts.items()} for key, texts in cells.items()}
-            apply_edits(table, initial, edited, use_file_units.get())
+            write_fields()
+            folder_tables['curves'] = draft
             # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
             # wavelengths still in it.
-            wavelengths = table_wavelengths(table)
+            wavelengths = table_wavelengths(draft)
             fill_wavelength_list(wavelengths, kept_wavelengths(chosen_wavelengths, wavelengths))
             window.destroy()
 

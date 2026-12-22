@@ -348,10 +348,11 @@ def test_edit_rows_show_the_name_that_the_user_gave():
     assert dict(chroma_plot_gui.edit_rows(table))["UV x (mAU)"]["user_full_name"] == "My UV"
 
 
-def edit_and_apply(table, changes, use_file_units=False):
-    """Open the edit window on the table for the first time, change the cells of changes (key -> {column: value})
-    and press OK."""
-    chroma_plot_gui.copy_full_names(table)
+def edit_and_apply(table, changes, use_file_units=False, copy=True):
+    """Open the edit window on the table (for the first time if copy, so the full names are copied), change the cells
+    of changes (key -> {column: value}) and press OK."""
+    if copy:
+        chroma_plot_gui.copy_full_names(table)
     initial = dict(chroma_plot_gui.edit_rows(table))
     edited = {key: {**values, **changes.get(key, {})} for key, values in initial.items()}
     chroma_plot_gui.apply_edits(table, initial, edited, use_file_units)
@@ -377,6 +378,14 @@ def test_apply_edits_gives_every_curve_the_name_shown_even_if_not_changed():
     edit_and_apply(table, {"Cond x (uS/cm)": {"user_full_name": "My Cond"}})
     assert column_of(table, "Cond x (uS/cm)", "user_full_name") == {"a.asc": "My Cond"}
     assert column_of(table, "UV x (mAU)", "user_full_name") == {"a.asc": "UV x", "b.asc": "UV x"}
+
+
+def test_apply_edits_keeps_the_name_of_each_file_when_it_is_left_as_in_files():
+    # Names given by file, then the window by curve: the cell shows "As in Files", and OK keeps each name.
+    table = edit_table()
+    file_edit_and_apply(table, {4: {"user_full_name": "UV of b"}})
+    edit_and_apply(table, {}, copy=False)
+    assert column_of(table, "UV x (mAU)", "user_full_name") == {"a.asc": "UV", "b.asc": "UV of b"}
 
 
 def test_apply_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_and_gives_the_fixed_unit():
@@ -406,6 +415,41 @@ def test_apply_edits_makes_uv_a_curve_that_was_uv_extra_and_no_kind_a_curve_with
     assert column_of(table, "Extra x (mAU)", "user_kind") == {"a.asc": "UV", "b.asc": "UV"}
     assert column_of(table, "Extra x (mAU)", "user_wavelength") == {"a.asc": "254", "b.asc": "254"}
     assert column_of(table, "Cond x (uS/cm)", "user_kind") == {"a.asc": ""}
+
+
+def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
+    # The kind is shown by its name in the window; each file shows its own values, with no "As in Files".
+    table = edit_table()
+    chroma_plot_gui.copy_full_names(table)
+    files = dict(chroma_plot_gui.file_rows(table))
+    assert list(files) == ["a.asc", "b.asc"]
+    assert [table.at[index, "name"] for index, _ in files["a.asc"]] == ["Cond", "Extra", "UV"]
+    assert dict(files["b.asc"])[4] == {"user_full_name": "UV x", "user_kind": "UV", "user_wavelength": "280",
+                                       "user_unit": "mAU", "user_x_unit": "min"}
+    assert dict(files["b.asc"])[3]["user_kind"] == ""
+
+
+def file_edit_and_apply(table, changes, use_file_units=False):
+    """Open the edit window by file on the table, change the cells of changes (index of the row -> {column: value})
+    and press OK."""
+    initial = {index: cells for _, rows in chroma_plot_gui.file_rows(table) for index, cells in rows}
+    edited = {index: {**cells, **changes.get(index, {})} for index, cells in initial.items()}
+    chroma_plot_gui.apply_file_edits(table, initial, edited, use_file_units)
+
+
+def test_apply_file_edits_writes_a_changed_cell_only_in_its_file():
+    table = edit_table()
+    file_edit_and_apply(table, {4: {"user_unit": "AU", "user_full_name": "UV of b"}})
+    assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mAU", "b.asc": "AU"}
+    assert column_of(table, "UV x (mAU)", "user_full_name") == {"a.asc": "UV", "b.asc": "UV of b"}
+
+
+def test_apply_file_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_only_in_its_file():
+    table = edit_table()
+    file_edit_and_apply(table, {4: {"user_kind": "Conductivity"}})
+    assert column_of(table, "UV x (mAU)", "user_kind") == {"a.asc": "UV", "b.asc": "Cond"}
+    assert column_of(table, "UV x (mAU)", "user_wavelength") == {"a.asc": "280", "b.asc": ""}
+    assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mAU", "b.asc": "mS/cm"}
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():
