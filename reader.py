@@ -482,7 +482,8 @@ def split_column_name(column):
 
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name of the file,
 # the name and unit that the files have, the full name (all the words of the header, the one of the unit too), the
-# key (full name + unit, as read with full_names: the name of the column that the plot looks for), and the kind and
+# key (full name + unit, as read with full_names: the name of the column that the plot looks for), the column_id
+# (the letter of the column in its file, see column_letter: it will take the place of the key), and the kind and
 # the wavelength of the curve (see search_columns; "" in the table of the columns), and the unit of the x axis of the
 # curve in the file (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs). Then the
 # units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit
@@ -490,7 +491,7 @@ def split_column_name(column):
 # user_wavelength start as kind and wavelength, and user_full_name as name. Last, user_y1, user_y2 and user_y3: the
 # curve is in the custom y axis in this file (True or False, False at the start). The columns with no user_ keep what
 # came from the files and are never edited.
-ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength", "x_unit"]
+ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "column_id", "kind", "wavelength", "x_unit"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", "user_full_name",
                                "user_y1", "user_y2", "user_y3"]
 
@@ -669,20 +670,21 @@ def scan_folder(folder):
                 # The curves are the value columns (2nd, 4th...): one row of the table for each, with the kind
                 # and the wavelength that search_columns writes.
                 rows = []
-                for x_column, column, full_column in zip(columns[0::2], columns[1::2], full_columns[1::2]):
+                pairs = zip(columns[0::2], columns[1::2], full_columns[1::2])
+                for pair, (x_column, column, full_column) in enumerate(pairs):
                     curve_name, curve_unit = split_column_name(column)
-                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0], full_column, "", "",
-                                 split_column_name(x_column)[1]])
+                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0], full_column,
+                                 column_letter(2 * pair + 1), "", "", split_column_name(x_column)[1]])
                 search_columns(columns, rows)
                 curve_rows += rows
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
                 # and the plot finds it by this name.
                 all_x_columns = new_column_names(header, all_x=True)
                 all_x_full_columns = new_column_names(header, all_x=True, full_names=True)
-                for column, full_column in zip(all_x_columns, all_x_full_columns):
+                for position, (column, full_column) in enumerate(zip(all_x_columns, all_x_full_columns)):
                     column_name, column_unit = split_column_name(column)
                     column_rows.append((name, column_name, column_unit, split_column_name(full_column)[0],
-                                        full_column, "", "", ""))
+                                        full_column, column_letter(position), "", "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),

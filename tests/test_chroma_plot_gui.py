@@ -175,8 +175,8 @@ def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
 
 def two_curves_table():
     """The table of a folder with two curves: Cond (mS/cm) and UV (mAU)."""
-    rows = [("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "", "ml"),
-            ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "", "", "ml")]
+    rows = [("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "B", "Cond", "", "ml"),
+            ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "D", "", "", "ml")]
     return reader.make_table(rows, ["name", "unit"])
 
 
@@ -252,9 +252,10 @@ def test_fill_typed_units_gives_the_typed_unit_only_to_the_files_in_the_axis():
 def kinds_table():
     """The table of a folder with a curve of each kind, each one with a unit in the file that is not the fixed one,
     and a curve with no kind (pH)."""
-    rows = [("a.asc", name, unit, name, f"{name} ({unit})", kind, "", "ml")
-            for name, unit, kind in (("UV", "AU", "UV"), ("Cond", "uS/cm", "Cond"), ("Conc", "%B", "Conc"),
-                                     ("Frac", "Fraction", "Fraction"), ("pH", "pH", ""))]
+    rows = [("a.asc", name, unit, name, f"{name} ({unit})", letter, kind, "", "ml")
+            for name, unit, kind, letter in (("UV", "AU", "UV", "B"), ("Cond", "uS/cm", "Cond", "D"),
+                                             ("Conc", "%B", "Conc", "F"), ("Frac", "Fraction", "Fraction", "H"),
+                                             ("pH", "pH", "", "J"))]
     return reader.make_table(rows, ["name"])
 
 
@@ -293,8 +294,8 @@ def test_fill_typed_units_keeps_the_typed_unit_whatever_use_file_units():
 
 def x_units_table():
     """The table of a folder with a curve whose x axis is in ml and one whose x axis has no unit (NaN)."""
-    rows = [("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "ml"),
-            ("b.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "NaN")]
+    rows = [("a.asc", "UV", "mAU", "UV", "UV (mAU)", "B", "UV", "", "ml"),
+            ("b.asc", "UV", "mAU", "UV", "UV (mAU)", "B", "UV", "", "NaN")]
     return reader.make_table(rows, ["file"])
 
 
@@ -337,7 +338,7 @@ def test_fill_x_units_without_start_again_keeps_the_units_when_correct_all_x_is_
 def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_corrected():
     # The same curve, named "UV" and with the full name "UV x", in three files: in ml corrected to min (full name),
     # in min and with no unit (NaN) (name).
-    rows = [(file, "UV", "mAU", "UV x", "UV x (mAU)", "UV", "", x_unit)
+    rows = [(file, "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "", x_unit)
             for file, x_unit in (("a.asc", "ml"), ("b.asc", "min"), ("c.asc", "NaN"))]
     table = reader.make_table(rows, ["file"])
     table["user_x_unit"] = "min"
@@ -348,12 +349,16 @@ def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_
 def edit_table():
     """The table of a folder with two files: a UV 280 in both (its x axis in ml in a.asc and in min in b.asc), a Cond
     only in a.asc, and a curve that is UV_extra in a.asc and has no kind in b.asc."""
-    rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "ml"),
-            ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "min"),
-            ("a.asc", "Cond", "uS/cm", "Cond x", "Cond x (uS/cm)", "Cond", "", "ml"),
-            ("a.asc", "Extra", "mAU", "Extra x", "Extra x (mAU)", "UV_extra", "", "ml"),
-            ("b.asc", "Extra", "mAU", "Extra x", "Extra x (mAU)", "", "", "ml")]
+    rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "280", "ml"),
+            ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "280", "min"),
+            ("a.asc", "Cond", "uS/cm", "Cond x", "Cond x (uS/cm)", "D", "Cond", "", "ml"),
+            ("a.asc", "Extra", "mAU", "Extra x", "Extra x (mAU)", "F", "UV_extra", "", "ml"),
+            ("b.asc", "Extra", "mAU", "Extra x", "Extra x (mAU)", "D", "", "", "ml")]
     return reader.make_table(rows, ["file", "name"])
+
+
+# The curves of edit_table, as "Edit Curves - Manual" by curve gives them: (file, column_id) of their first row.
+UV_X, COND_X, EXTRA_X = ("a.asc", "B"), ("a.asc", "D"), ("a.asc", "F")
 
 
 def test_copy_full_names_gives_every_curve_its_full_name():
@@ -367,22 +372,28 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     table = edit_table()
     chroma_plot_gui.copy_full_names(table)
     rows = dict(chroma_plot_gui.edit_rows(table))
-    assert list(rows) == ["Cond x (uS/cm)", "Extra x (mAU)", "UV x (mAU)"]
-    assert rows["UV x (mAU)"] == {"user_full_name": "UV x", "user_kind": "UV", "user_wavelength": "280",
-                                  "user_unit": "mAU", "user_x_unit": "As in Files"}
-    assert rows["Cond x (uS/cm)"] == {"user_full_name": "Cond x", "user_kind": "Conductivity",
-                                      "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml"}
-    assert rows["Extra x (mAU)"]["user_kind"] == ""
+    assert list(rows) == [COND_X, EXTRA_X, UV_X]
+    assert rows[UV_X] == {"user_full_name": "UV x", "user_kind": "UV", "user_wavelength": "280",
+                          "user_unit": "mAU", "user_x_unit": "As in Files"}
+    assert rows[COND_X] == {"user_full_name": "Cond x", "user_kind": "Conductivity",
+                            "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml"}
+    assert rows[EXTRA_X]["user_kind"] == ""
 
 
 def same_curve_table():
     """The table of a folder with the same full name and unit in two files, with different keys ("UV x (mAU)" and
     "Other key"): the same curve; and the same full name with another unit in one of them ("UV x (AU)"): another
     curve."""
-    rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "ml"),
-            ("b.asc", "UV", "mAU", "UV x", "Other key", "UV", "280", "ml"),
-            ("b.asc", "UV", "AU", "UV x", "UV x (AU)", "UV", "280", "ml")]
+    rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "280", "ml"),
+            ("b.asc", "UV", "mAU", "UV x", "Other key", "B", "UV", "280", "ml"),
+            ("b.asc", "UV", "AU", "UV x", "UV x (AU)", "D", "UV", "280", "ml")]
     return reader.make_table(rows, ["file", "unit"])
+
+
+def test_file_column_is_the_row_of_the_column_of_the_file():
+    # The same column_id in another file is another row.
+    table = same_curve_table()
+    assert list(chroma_plot_gui.file_column(table, "b.asc", "B")) == list(table["key"] == "Other key")
 
 
 def test_edit_rows_group_the_curves_by_full_name_and_unit():
@@ -392,12 +403,12 @@ def test_edit_rows_group_the_curves_by_full_name_and_unit():
 def test_edit_rows_show_the_name_that_the_user_gave():
     table = edit_table()
     table.loc[table["key"] == "UV x (mAU)", "user_full_name"] = "My UV"
-    assert dict(chroma_plot_gui.edit_rows(table))["UV x (mAU)"]["user_full_name"] == "My UV"
+    assert dict(chroma_plot_gui.edit_rows(table))[UV_X]["user_full_name"] == "My UV"
 
 
 def edit_and_apply(table, changes, use_file_units=False, copy=True):
     """Open the edit window on the table (for the first time if copy, so the full names are copied), change the cells
-    of changes (key -> {column: value}) and press OK."""
+    of changes ((file, column_id) of the curve, as edit_rows gives it -> {column: value}) and press OK."""
     if copy:
         chroma_plot_gui.copy_full_names(table)
     initial = dict(chroma_plot_gui.edit_rows(table))
@@ -413,7 +424,7 @@ def column_of(table, key, column):
 
 def test_apply_edits_writes_a_changed_cell_in_every_file_and_leaves_the_others_as_they_were():
     table = edit_table()
-    edit_and_apply(table, {"UV x (mAU)": {"user_unit": "AU"}})
+    edit_and_apply(table, {UV_X: {"user_unit": "AU"}})
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "AU", "b.asc": "AU"}
     # Not changed, "As in Files": each file keeps its x unit.
     assert column_of(table, "UV x (mAU)", "user_x_unit") == {"a.asc": "ml", "b.asc": "min"}
@@ -422,7 +433,7 @@ def test_apply_edits_writes_a_changed_cell_in_every_file_and_leaves_the_others_a
 def test_apply_edits_gives_every_curve_the_name_shown_even_if_not_changed():
     # The window shows the full name: after OK, the plot shows it too.
     table = edit_table()
-    edit_and_apply(table, {"Cond x (uS/cm)": {"user_full_name": "My Cond"}})
+    edit_and_apply(table, {COND_X: {"user_full_name": "My Cond"}})
     assert column_of(table, "Cond x (uS/cm)", "user_full_name") == {"a.asc": "My Cond"}
     assert column_of(table, "UV x (mAU)", "user_full_name") == {"a.asc": "UV x", "b.asc": "UV x"}
 
@@ -437,14 +448,14 @@ def test_apply_edits_keeps_the_name_of_each_file_when_it_is_left_as_in_files():
 
 def test_apply_edits_writes_in_the_files_of_the_curve_by_full_name_and_unit():
     table = same_curve_table()
-    edit_and_apply(table, {"UV x (mAU)": {"user_wavelength": "254"}})
+    edit_and_apply(table, {UV_X: {"user_wavelength": "254"}})
     assert dict(zip(table["key"], table["user_wavelength"])) == {"UV x (mAU)": "254", "Other key": "254",
                                                                  "UV x (AU)": "280"}
 
 
 def test_apply_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_and_gives_the_fixed_unit():
     table = edit_table()
-    edit_and_apply(table, {"UV x (mAU)": {"user_kind": "Conductivity"}})
+    edit_and_apply(table, {UV_X: {"user_kind": "Conductivity"}})
     assert column_of(table, "UV x (mAU)", "user_kind") == {"a.asc": "Cond", "b.asc": "Cond"}
     assert column_of(table, "UV x (mAU)", "user_wavelength") == {"a.asc": "", "b.asc": ""}
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mS/cm", "b.asc": "mS/cm"}
@@ -452,20 +463,20 @@ def test_apply_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_and_gives_
 
 def test_apply_edits_with_use_file_units_keeps_the_unit_when_the_kind_changes():
     table = edit_table()
-    edit_and_apply(table, {"UV x (mAU)": {"user_kind": "Conductivity"}}, use_file_units=True)
+    edit_and_apply(table, {UV_X: {"user_kind": "Conductivity"}}, use_file_units=True)
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mAU", "b.asc": "mAU"}
 
 
 def test_apply_edits_with_a_unit_typed_with_the_kind_keeps_the_typed_unit():
     table = edit_table()
-    edit_and_apply(table, {"UV x (mAU)": {"user_kind": "Conductivity", "user_unit": "S/m"}})
+    edit_and_apply(table, {UV_X: {"user_kind": "Conductivity", "user_unit": "S/m"}})
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "S/m", "b.asc": "S/m"}
 
 
 def test_apply_edits_makes_uv_a_curve_that_was_uv_extra_and_no_kind_a_curve_with_the_dash():
     table = edit_table()
-    edit_and_apply(table, {"Extra x (mAU)": {"user_kind": "UV", "user_wavelength": " 254 "},
-                           "Cond x (uS/cm)": {"user_kind": "—"}})
+    edit_and_apply(table, {EXTRA_X: {"user_kind": "UV", "user_wavelength": " 254 "},
+                           COND_X: {"user_kind": "—"}})
     assert column_of(table, "Extra x (mAU)", "user_kind") == {"a.asc": "UV", "b.asc": "UV"}
     assert column_of(table, "Extra x (mAU)", "user_wavelength") == {"a.asc": "254", "b.asc": "254"}
     assert column_of(table, "Cond x (uS/cm)", "user_kind") == {"a.asc": ""}

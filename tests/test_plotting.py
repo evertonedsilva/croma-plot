@@ -996,8 +996,8 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     # The user_unit starts as the unit of the files; a typed unit replaces it.
-    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "", "ml"),
-                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "", "ml")], ["name"])
+    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "B", "Cond", "", "ml"),
+                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "D", "UV", "", "ml")], ["name"])
     table.loc[table["key"] == "UV (mAU)", "user_unit"] = "AU"
     assert plotting.free_name_and_unit(PlotConfig(), table, "Cond (mS/cm)") == ("Cond", "mS/cm")
     assert plotting.free_name_and_unit(PlotConfig(), table, "UV (mAU)") == ("UV", "AU")
@@ -1006,10 +1006,11 @@ def test_free_name_and_unit_reads_the_user_unit_of_the_row():
 def edited_curves_table():
     """Table of the curves of a.asc: a UV 280 that the user made Cond, a curve with no kind that the user made
     Fraction, a Cond that the user left with no kind ("") and a UV 254 whose wavelength the user erased."""
-    table = reader.make_table([("a.asc", "UV 1_280", "mAU", "UV 1_280", "UV 1_280 (mAU)", "UV", "280", "ml"),
-                               ("a.asc", "Frac", "num", "Frac", "Frac (num)", "", "", "ml"),
-                               ("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "", "ml"),
-                               ("a.asc", "UV 1_254", "mAU", "UV 1_254", "UV 1_254 (mAU)", "UV", "254", "ml")], ["name"])
+    rows = [("a.asc", "UV 1_280", "mAU", "UV 1_280", "UV 1_280 (mAU)", "B", "UV", "280", "ml"),
+            ("a.asc", "Frac", "num", "Frac", "Frac (num)", "D", "", "", "ml"),
+            ("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "F", "Cond", "", "ml"),
+            ("a.asc", "UV 1_254", "mAU", "UV 1_254", "UV 1_254 (mAU)", "H", "UV", "254", "ml")]
+    table = reader.make_table(rows, ["name"])
     edits = {"UV 1_280 (mAU)": ("Cond", ""), "Frac (num)": ("Fraction", ""), "Cond (mS/cm)": ("", ""),
              "UV 1_254 (mAU)": ("UV", "")}
     for key, (kind, wavelength) in edits.items():
@@ -1028,8 +1029,8 @@ def test_table_curves_finds_the_curves_by_the_user_kind_and_the_user_wavelength(
 
 
 def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of_the_file():
-    table = reader.make_table([("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "", "ml"),
-                               ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "", "ml")], ["file"])
+    table = reader.make_table([("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "", "ml"),
+                               ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "", "ml")], ["file"])
     table.loc[table["file"] == "a.asc", ["user_full_name", "user_unit"]] = ["My UV", "AU"]
     assert plotting.table_names(table, "a.asc") == {"UV x (mAU)": ("My UV", "AU")}
 
@@ -1571,9 +1572,9 @@ def test_extra_colors_go_on_after_the_absorbance_curves_in_the_order_of_the_kind
 
 
 def test_table_kind_curves_gives_every_curve_of_the_file_with_the_user_kind():
-    table = reader.make_table([("a.asc", "C1", "mS/cm", "C1", "C1 (mS/cm)", "Cond", "", "ml"),
-                               ("a.asc", "C2", "mS/cm", "C2", "C2 (mS/cm)", "", "", "ml"),
-                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "280", "ml")], ["name"])
+    table = reader.make_table([("a.asc", "C1", "mS/cm", "C1", "C1 (mS/cm)", "B", "Cond", "", "ml"),
+                               ("a.asc", "C2", "mS/cm", "C2", "C2 (mS/cm)", "D", "", "", "ml"),
+                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "F", "UV", "280", "ml")], ["name"])
     table.loc[table["key"] == "C2 (mS/cm)", "user_kind"] = "Cond"
     columns = ["x1", "C1 (mS/cm)", "x2", "C2 (mS/cm)", "x3", "UV (mAU)"]
     assert plotting.table_kind_curves(table, "a.asc", columns, "ml", "Cond") == {

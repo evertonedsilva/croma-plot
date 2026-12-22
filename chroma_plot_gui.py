@@ -286,18 +286,22 @@ def fill_typed_units(table, y_axes, use_file_units, start_again=True):
             table.loc[table[f"user_y{number}"], "user_unit"] = typed_unit
 
 
-def curve_rows(table, key):
-    """Which rows of the table (True or False, one for each) are the curve of the key in all its files: the ones with
-    its full_name and unit (as the files have them)."""
-    of_key = table["key"] == key
-    curve = set(zip(table.loc[of_key, "full_name"], table.loc[of_key, "unit"]))
+def file_column(table, file, column_id):
+    """Which row of the table (True or False, one for each) is the column column_id of the file."""
+    return (table["file"] == file) & (table["column_id"] == column_id)
+
+
+def curve_rows(table, rows):
+    """Which rows of the table (True or False, one for each) are the curve of the rows (True or False, one for each,
+    e.g. its row in one file) in all its files: the ones with its full_name and unit (as the files have them)."""
+    curve = set(zip(table.loc[rows, "full_name"], table.loc[rows, "unit"]))
     return [pair in curve for pair in zip(table["full_name"], table["unit"])]
 
 
 def set_curve_axis(table, key, number, in_axis):
     """Put the curve of the key in the custom y axis number (1, 2 or 3) in all its files (see curve_rows; user_y1...),
     or take it out."""
-    table.loc[curve_rows(table, key), f"user_y{number}"] = in_axis
+    table.loc[curve_rows(table, table["key"] == key), f"user_y{number}"] = in_axis
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -347,8 +351,8 @@ def file_rows(table):
 
 def edit_rows(table):
     """The rows of "Edit Curves - Manual" for the table of the curves of the folder (see scan_folder): one for each
-    curve (full_name and unit, as the files have them), in the order of the table, as (key, {column of EDIT_COLUMNS:
-    text of its cell}).
+    curve (full_name and unit, as the files have them), in the order of the table, as ((file, column_id) of its first
+    row, {column of EDIT_COLUMNS: text of its cell}).
 
     A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
     the user_full_name; the kind is as with_kind_texts gives it.
@@ -356,7 +360,7 @@ def edit_rows(table):
     shown = with_kind_texts(table)
     rows = []
     for _, curve in shown.groupby(["full_name", "unit"], sort=False):
-        rows.append((curve["key"].iloc[0],
+        rows.append(((curve["file"].iloc[0], curve["column_id"].iloc[0]),
                      {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
                       for column in EDIT_COLUMNS}))
     return rows
@@ -364,15 +368,15 @@ def edit_rows(table):
 
 def apply_edits(table, initial, edited, use_file_units):
     """Write in the table of the curves of the folder what "Edit Curves - Manual" got at OK, in every file of each
-    curve. initial and edited are key -> {column of EDIT_COLUMNS: text}, as edit_rows gives them and as they are at
-    OK.
+    curve. initial and edited are (file, column_id) -> {column of EDIT_COLUMNS: text}, as edit_rows gives them and as
+    they are at OK.
 
     A cell is written only if changed, and not left as AS_IN_FILES. A kind that is not UV erases the wavelength;
     without use_file_units ("Use File Units" unmarked) the unit follows the kind (see fill_typed_units), unless a
     unit was typed too.
     """
-    for key, cells in edited.items():
-        write_cells(table, curve_rows(table, key), initial[key], cells, use_file_units)
+    for curve, cells in edited.items():
+        write_cells(table, curve_rows(table, file_column(table, *curve)), initial[curve], cells, use_file_units)
 
 
 def apply_file_edits(table, initial, edited, use_file_units):
@@ -1254,7 +1258,8 @@ def create_interface():
         mode (user_y1...), in the order of the list."""
         table = folder_tables['columns'] if free_x.get() else folder_tables['curves']
         marked = table[f"user_y{y_axis['number']}"].astype(bool)
-        return [label for label, key in y_axis['columns'].items() if marked[curve_rows(table, key)].any()]
+        return [label for label, key in y_axis['columns'].items()
+                if marked[curve_rows(table, table["key"] == key)].any()]
 
     def show_axis(y_axis):
         """The list and the button of a y axis show the curves in it in the table (see axis_labels)."""
@@ -1366,7 +1371,8 @@ def create_interface():
         # The label itself, plus its padx on the grid (see show_rows).
         rows_frame.grid_columnconfigure(0, minsize=widest_name.winfo_reqwidth() + 4)
         widest_name.destroy()
-        # The mode of the rows shown, what they showed when made (key or index of the row -> cells) and their fields.
+        # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
+        # cells) and their fields.
         shown = {'mode': None, 'initial': {}, 'cells': {}}
         # The custom mode does not use the kinds: no Type column. A last column chooses the y axes of each curve, in
         # the copy of the table (user_y1...): by curve in all its files, by file only in that file.
@@ -1380,14 +1386,15 @@ def create_interface():
             for index, title in enumerate(titles, start=first):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
-        def add_axes_box(row, column, key, index=None):
-            """Put on the grid the list of the y axes of the curve of the key, to mark them in the copy of the table:
-            in all its files, or only in the row index if given. Its button shows the marked ones, e.g. "Y1, Y3"."""
+        def add_axes_box(row, column, curve, index=None):
+            """Put on the grid the list of the y axes of the curve ((file, column_id) of one of its rows), to mark them
+            in the copy of the table: in all its files, or only in the row index if given. Its button shows the marked
+            ones, e.g. "Y1, Y3"."""
             button = Menubutton(rows_frame, relief=RAISED, width=10)
             menu = Menu(button, tearoff=0)
             button.config(menu=menu)
             button.grid(row=row, column=column, padx=2, pady=1)
-            rows = curve_rows(draft, key) if index is None else draft.index == index
+            rows = curve_rows(draft, file_column(draft, *curve)) if index is None else draft.index == index
 
             def in_axis(number):
                 return bool(draft.loc[rows, f"user_y{number}"].any())
@@ -1408,9 +1415,9 @@ def create_interface():
                                      command=lambda number=number: mark_axis(number))
             show_axes()
 
-        def add_row(row, values, first, key=None, index=None):
+        def add_row(row, values, first, curve=None, index=None):
             """Put on the grid row, from the grid column first, the fields of one row of the window, with its values,
-            and the list of the y axes of the curve of the key if given (see add_axes_box); return their texts."""
+            and the list of the y axes of the curve if given (see add_axes_box); return their texts."""
             texts = {column: StringVar(value=values[column]) for column in EDIT_COLUMNS}
             fields = {}
             for grid_column, column in enumerate(columns, start=first):
@@ -1421,8 +1428,8 @@ def create_interface():
                     fields[column] = Entry(rows_frame, textvariable=texts[column],
                                            width=40 if column == "user_full_name" else 10)
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
-            if key is not None:
-                add_axes_box(row, first + len(columns), key, index)
+            if curve is not None:
+                add_axes_box(row, first + len(columns), curve, index)
 
             def follow_kind(*_):
                 # The nm field is on only with UV.
@@ -1442,8 +1449,8 @@ def create_interface():
             if mode.get() == 'curve':
                 add_titles(0, 1, custom)
                 initial = dict(edit_rows(draft))
-                cells = {key: add_row(row, values, 1, key if custom else None)
-                         for row, (key, values) in enumerate(initial.items(), start=1)}
+                cells = {curve: add_row(row, values, 1, curve if custom else None)
+                         for row, (curve, values) in enumerate(initial.items(), start=1)}
             else:
                 initial = {}
                 cells = {}
@@ -1454,7 +1461,8 @@ def create_interface():
                     row += 1
                     for index, values in curves:
                         initial[index] = values
-                        cells[index] = add_row(row, values, 1, draft.at[index, "key"] if custom else None, index)
+                        curve = (draft.at[index, "file"], draft.at[index, "column_id"])
+                        cells[index] = add_row(row, values, 1, curve if custom else None, index)
                         row += 1
             shown.update(mode=mode.get(), initial=initial, cells=cells)
             canvas.yview_moveto(0)
