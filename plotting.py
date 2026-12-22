@@ -16,11 +16,8 @@ LABEL_TRANSLATIONS = {
         'abs': 'Absorbância',
         'abs_short': 'Abs.',
         'not_found': '{}nm não encontrado',
-        'abs_unit': 'mUA',
         'cond': 'Condutividade',
-        'cond_unit': 'mS/cm',
         'grad': 'Gradiente',
-        'grad_unit': '%',
         'frac': 'Frações',
     },
     'en': {
@@ -28,11 +25,8 @@ LABEL_TRANSLATIONS = {
         'abs': 'Absorbance',
         'abs_short': 'Abs.',
         'not_found': 'No {}nm found',
-        'abs_unit': 'mAU',
         'cond': 'Conductivity',
-        'cond_unit': 'mS/cm',
         'grad': 'Gradient',
-        'grad_unit': '%',
         'frac': 'Fractions',
     },
 }
@@ -142,11 +136,12 @@ def y_axis_label(curves):
     return f"{names} ({units})" if units else names
 
 
-def absorbance_axis_label(labels, wavelengths, requested=()):
+def absorbance_axis_label(labels, wavelengths, units, requested=()):
     """y axis label: "Absorbance 280nm (mAU)" for one curve, "Abs. 280/260nm (mAU)" for more.
 
-    With no curve plotted, tells which requested wavelengths were not found: "No 280/260nm found". With a curve
-    with no wavelength (""), there is no number to show: "Absorbance (mAU)".
+    units are the units of the curves (user_unit), each one shown once, as in y_axis_label. With no curve plotted,
+    tells which requested wavelengths were not found: "No 280/260nm found". With a curve with no wavelength (""),
+    there is no number to show: "Absorbance (mAU)".
     """
     if not wavelengths:
         return labels['not_found'].format('/'.join(requested))
@@ -156,7 +151,14 @@ def absorbance_axis_label(labels, wavelengths, requested=()):
         name = f"{labels['abs']} {wavelengths[0]}nm"
     else:
         name = f"{labels['abs_short']} {'/'.join(wavelengths)}nm"
-    return y_axis_label([(name, labels['abs_unit'])])
+    return name_with_units(name, units)
+
+
+def name_with_units(name, units):
+    """Label of a y axis with one name for all its curves: the name, then their units, each one once
+    (dict.fromkeys keeps their order). A curve with no unit (NO_UNIT) has none to show."""
+    units_found = list(dict.fromkeys(unit for unit in units if unit != NO_UNIT))
+    return f"{name} ({'/'.join(units_found)})" if units_found else name
 
 
 def in_x_range(data_raw, volume, xmin, xmax):
@@ -223,19 +225,21 @@ def manual_y_limits(name, axis, min_auto, typed_min, max_auto, typed_max):
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 
 
-def conductivity_axis(data_raw, volume, conductivity, x_axis):
-    """Automatic y axis of the conductivity: its values inside the x range, with margins.
+def conductivity_axis(data_raw, curves, x_axis):
+    """Automatic y axis of the conductivity curves, each one (x column, y column): all their values inside the x
+    range, with margins.
 
-    With no value in the whole run (an empty column), 0 to 1, like the absorbance with no values.
+    With no value in the whole run (empty columns), 0 to 1, like the absorbance with no values.
     """
-    data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
-    cond_max = data[conductivity].max()
-    cond_min = data[conductivity].min()
+    inside = pd.concat([in_x_range(data_raw, volume, x_axis.min, x_axis.max)[column] for volume, column in curves])
+    whole = pd.concat([data_raw[column] for _, column in curves])
+    cond_max = inside.max()
+    cond_min = inside.min()
     # No conductivity inside the x range: use the limits of the whole run.
     if math.isnan(cond_max):
-        cond_max = data_raw[conductivity].max()
+        cond_max = whole.max()
     if math.isnan(cond_min):
-        cond_min = data_raw[conductivity].min()
+        cond_min = whole.min()
     if math.isnan(cond_max):
         return Axis(0, 1, axis_step(0, 1, 7))
 
@@ -258,10 +262,23 @@ class FileData:
     """What was read and found in one file: the table, the columns of each curve and the x axis."""
     data: pd.DataFrame
     curves: list  # absorbance curves found: (wavelength, volume column, absorbance column)
-    cond: tuple  # (volume column, conductivity column)
-    grad: tuple  # (volume column, gradient column)
+    cond: list  # conductivity curves found: (volume column, conductivity column)
+    grad: list  # gradient curves found: (volume column, gradient column)
     x_axis: Axis
     names: dict = field(default_factory=dict)  # y column -> (name, unit) shown with raw_col_names (see table_names)
+    extra_colors: dict = field(default_factory=dict)  # 'cond', 'grad', 'frac' -> colors of their extra curves
+
+
+def extra_colors(start, counts):
+    """The colors of the extra curves of each kind ('cond', 'grad', 'frac' -> list), all but the first one, which
+    keeps the color of its kind. They come from ABS_COLORS, going on after the start colors that the absorbance
+    curves took, in the order of counts (kind -> how many curves are plotted); they repeat if there are more."""
+    colors = {}
+    for kind, count in counts.items():
+        extra = max(count - 1, 0)
+        colors[kind] = [ABS_COLORS[(start + i) % len(ABS_COLORS)] for i in range(extra)]
+        start += extra
+    return colors
 
 
 def automatic_axis(file, curve):
@@ -276,7 +293,7 @@ def automatic_axis(file, curve):
             return None
         return absorbance_axis(abs_min, abs_max)
     if curve == 'cond':
-        return conductivity_axis(file.data, *file.cond, file.x_axis)
+        return conductivity_axis(file.data, file.cond, file.x_axis)
     if curve == 'frac':
         return FRACTION_AXIS
     return GRADIENT_AXIS
@@ -286,19 +303,20 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     """Draw one line per absorbance curve on axes. Returns the lines, for the legend.
 
     curves is a list of (wavelength, volume column, absorbance column), the wavelength "" for a UV curve with no
-    wavelength; requested are the chosen wavelengths, shown in the y label when none of them was found. With
-    cfg.raw_col_names the legend and the y label have the names and the units of names (absorbance column -> (name,
-    unit); see table_names).
+    wavelength; requested are the chosen wavelengths, shown in the y label when none of them was found. names are
+    absorbance column -> (name, unit), see table_names: the y label always has the units of names; with
+    cfg.raw_col_names ("Use Column Labels") the legend and the y label have their names too.
     """
+    names_and_units = [names[absorbance] for _, _, absorbance in curves]
     if cfg.raw_col_names:
-        names_and_units = [names[absorbance] for _, _, absorbance in curves]
         legends = [name for name, _ in names_and_units]
         y_label = y_axis_label(names_and_units)
     else:
         # One curve keeps "Elution"; more curves show their wavelength, or their name when they have none.
         legends = [labels['elu']] if len(curves) == 1 else [
             f"{wavelength} nm" if wavelength else names[absorbance][0] for wavelength, _, absorbance in curves]
-        y_label = absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves], requested)
+        y_label = absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves],
+                                        [unit for _, unit in names_and_units], requested)
     lines = []
     for i, (_, volume, absorbance) in enumerate(curves):
         data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
@@ -316,9 +334,9 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
 
 
 def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hidden_names=HIDDEN_FRACTIONS,
-                   warn=None):
-    """Draw the fraction bars and names on axes, with legend_label in the legend. Returns the bars for the
-    legend, or None. Also draws any categorical curve of the custom y axes (names in place of fractions).
+                   warn=None, color='b'):
+    """Draw the fraction bars and names on axes, in color, with legend_label in the legend. Returns the bars for
+    the legend, or None. Also draws any categorical curve of the custom y axes (names in place of fractions).
 
     The names in hidden_names (Waste / Out 1) get no bar and no name. warn, if given, is called with the message
     "Fractions not found: ..." when a fraction typed in selected_fractions (used with fraction_names_auto False)
@@ -343,7 +361,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     legend_bars = None
     if not cfg.only_selected_frac_bars:
         legend_bars = axes.bar(fraction_data[volume], delta_y * cfg.cat_bar_height,
-                               color='b',
+                               color=color,
                                label=legend_label,
                                width=fraction_data['bar_width'] * cfg.cat_bar_width,
                                bottom=y_axis.min,
@@ -364,7 +382,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
             if not merged_fractions.empty:
                 if cfg.emphasize_selected_frac_bars:
                     axes.bar(merged_fractions[volume], delta_y * cfg.selected_bar_height,
-                             color='b',
+                             color=color,
                              label=legend_label,
                              width=merged_fractions['bar_width'] * cfg.selected_bar_width,
                              bottom=y_axis.min,
@@ -390,7 +408,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
                                   fontsize=fontsize,
                                   fontname=cfg.font,
                                   weight=cfg.font_weight,
-                                  color='b')
+                                  color=color)
                         label_position = label_position_fix + (i % 2) * updown
     return legend_bars
 
@@ -403,42 +421,46 @@ def gradient_leaves_zero(data_raw, gradient):
     return data_raw[gradient].max() > 0
 
 
-def plot_gradient(cfg, data_raw, volume, gradient, labels, x_axis, y_axis, axes, names=None):
-    """Draw the gradient (% B) on axes. Returns the line, for the legend.
+def plot_kind_curves(cfg, data_raw, curves, name, colors, x_axis, y_axis, axes, names):
+    """Draw the curves of one kind (the conductivity or the gradient) on axes, each one (x column, y column) with its
+    color in colors. Returns the lines, for the legend.
 
-    With cfg.raw_col_names the legend and the y label have the name and the unit of names (gradient column ->
-    (name, unit); see table_names)."""
-    data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
-    name, unit = names[gradient] if cfg.raw_col_names else (labels['grad'], labels['grad_unit'])
-    line, = axes.plot(data[volume], data[gradient],
-                      color='y',
-                      linestyle='-',
-                      linewidth=cfg.line_width,
-                      label=name)
-    axes.set_ylabel(y_axis_label([(name, unit)]), **axis_label_style(cfg))
-    axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([y_axis.min, y_axis.max])
-    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
-    return line
-
-
-def plot_conductivity(cfg, data_raw, volume, conductivity, labels, x_axis, y_axis, axes, names=None):
-    """Draw the conductivity on axes. Returns the line, for the legend.
-
-    With cfg.raw_col_names the legend and the y label have the name and the unit of names (conductivity column ->
-    (name, unit); see table_names)."""
-    data = data_raw[(data_raw[volume] >= x_axis.min) & (data_raw[volume] <= x_axis.max)]
-    name, unit = names[conductivity] if cfg.raw_col_names else (labels['cond'], labels['cond_unit'])
-    line, = axes.plot(data[volume], data[conductivity],
-                      color='tab:brown',
-                      linestyle='-',
-                      linewidth=cfg.line_width,
-                      label=name)
-    axes.set_ylabel(y_axis_label([(name, unit)]), **axis_label_style(cfg))
+    names are y column -> (name, unit), see table_names: the y label always has their units. With
+    cfg.raw_col_names ("Use Column Labels") the legend and the y label have their names. Without it, the y label
+    has name (e.g. "Conductivity"), and so has the legend of one curve; with more curves, each one has its name in
+    names in the legend, so they can be told apart.
+    """
+    names_and_units = [names[column] for _, column in curves]
+    if cfg.raw_col_names:
+        legends = [curve_name for curve_name, _ in names_and_units]
+        y_label = y_axis_label(names_and_units)
+    else:
+        legends = [name] if len(curves) == 1 else [curve_name for curve_name, _ in names_and_units]
+        y_label = name_with_units(name, [unit for _, unit in names_and_units])
+    lines = []
+    for (volume, column), color, legend in zip(curves, colors, legends):
+        data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
+        line, = axes.plot(data[volume], data[column], color=color, linestyle='-', linewidth=cfg.line_width,
+                          label=legend)
+        lines.append(line)
+    axes.set_ylabel(y_label, **axis_label_style(cfg))
     set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
     axes.set_xlim([x_axis.min, x_axis.max])
     axes.set_ylim([y_axis.min, y_axis.max])
-    return line
+    return lines
+
+
+def plot_gradient(cfg, data_raw, curves, labels, x_axis, y_axis, axes, names, extra_colors=()):
+    """Draw the gradient curves (% B) on axes: the first one yellow, the others in extra_colors (see
+    plot_kind_curves). Returns the lines, for the legend."""
+    return plot_kind_curves(cfg, data_raw, curves, labels['grad'], ['y', *extra_colors], x_axis, y_axis, axes, names)
+
+
+def plot_conductivity(cfg, data_raw, curves, labels, x_axis, y_axis, axes, names, extra_colors=()):
+    """Draw the conductivity curves on axes: the first one brown, the others in extra_colors (see
+    plot_kind_curves). Returns the lines, for the legend."""
+    return plot_kind_curves(cfg, data_raw, curves, labels['cond'], ['tab:brown', *extra_colors], x_axis, y_axis,
+                            axes, names)
 
 
 def curves_axis(data_raw, curves, x_axis):
@@ -482,12 +504,14 @@ def draw(cfg, file, labels, curve, axes, y_axis):
     if curve == 'abs':
         return plot_absorbance(cfg, file.data, file.curves, labels, file.x_axis, y_axis, axes, names=file.names)
     if curve == 'cond':
-        return [plot_conductivity(cfg, file.data, *file.cond, labels, file.x_axis, y_axis, axes, names=file.names)]
+        return plot_conductivity(cfg, file.data, file.cond, labels, file.x_axis, y_axis, axes, file.names,
+                                 file.extra_colors.get('cond', []))
     if curve == 'frac':
         # No line: only the axis is set.
         set_fractions_axis(cfg, labels, file.x_axis, y_axis, axes)
         return []
-    return [plot_gradient(cfg, file.data, *file.grad, labels, file.x_axis, y_axis, axes, names=file.names)]
+    return plot_gradient(cfg, file.data, file.grad, labels, file.x_axis, y_axis, axes, file.names,
+                         file.extra_colors.get('grad', []))
 
 
 def add_warning(file_warnings, file_name, message):
@@ -717,8 +741,8 @@ def save_plot(cfg, legend_items, file_name, destination_dir, output_name):
 
 
 def file_curves(table, file_name, columns, source_unit):
-    """(row of the table, (x column, y column, unit of the x axis)) of each curve of a file with a kind, from the
-    table of the curves of its folder (see scan_folder), in the order of the table.
+    """(row of the table, (x column, y column, unit of the x axis)) of each curve of a file with a kind (user_kind),
+    from the table of the curves of its folder (see scan_folder), in the order of the table.
 
     file_name is the name of the file with its extension, and columns are the names of its columns, read with
     full_names: a curve is found by its key, and its x column is the one right before it. A curve not in the
@@ -727,36 +751,38 @@ def file_curves(table, file_name, columns, source_unit):
     """
     columns = list(columns)
     for row in table[table["file"] == file_name].itertuples():
-        if row.kind and row.key in columns:
+        if row.user_kind and row.key in columns:
             unit = source_unit if row.user_x_unit == NO_UNIT else row.user_x_unit
             yield row, (columns[columns.index(row.key) - 1], row.key, unit)
 
 
 def table_curves(table, file_name, columns, source_unit):
-    """(kind, wavelength) -> (x column, y column, unit of the x axis) of the curves of a file (see file_curves)."""
-    return {(row.kind, row.wavelength): curve for row, curve in file_curves(table, file_name, columns, source_unit)}
+    """(user_kind, user_wavelength) -> (x column, y column, unit of the x axis) of the curves of a file (see
+    file_curves)."""
+    return {(row.user_kind, row.user_wavelength): curve
+            for row, curve in file_curves(table, file_name, columns, source_unit)}
 
 
 def table_uv_without_wavelength(table, file_name, columns, source_unit):
     """y column -> (x column, y column, unit of the x axis) of the UV curves of a file with no wavelength (found by
-    the word "UV" or by the unit "mAU" only), in the order of the table (see file_curves). table_curves cannot keep
-    them: they would all be ("UV", "")."""
+    the word "UV" or by the unit "mAU" only, or whose wavelength the user erased), by user_kind and user_wavelength,
+    in the order of the table (see file_curves). table_curves cannot keep them: they would all be ("UV", "")."""
     return {row.key: curve for row, curve in file_curves(table, file_name, columns, source_unit)
-            if row.kind == "UV" and not row.wavelength}
+            if row.user_kind == "UV" and not row.user_wavelength}
+
+
+def table_kind_curves(table, file_name, columns, source_unit, kind):
+    """y column -> (x column, y column, unit of the x axis) of every curve of a file whose user_kind is kind (e.g.
+    "Cond"), in the order of the table (see file_curves): a file can have more than one curve of a kind."""
+    return {row.key: curve for row, curve in file_curves(table, file_name, columns, source_unit)
+            if row.user_kind == kind}
 
 
 def table_names(table, file_name):
-    """y column (key) -> (name, unit) of the curves of a file, from the table of the curves of its folder (see
-    scan_folder), to show with raw_col_names, and in the legend of a UV curve with no wavelength.
-
-    The unit is the one of the file. The name is the full name for a curve whose x axis is corrected by Correct All
-    X (its user_x_unit is not the unit of the file, and the file has one), as in the custom y axes; else the name.
-    """
-    names = {}
-    for row in table[table["file"] == file_name].itertuples():
-        corrected = row.x_unit != NO_UNIT and row.user_x_unit != row.x_unit
-        names[row.key] = (row.full_name if corrected else row.name, row.unit)
-    return names
+    """y column (key) -> (user_full_name, user_unit) of the curves of a file, from the table of the curves of its
+    folder (see scan_folder), to show with raw_col_names ("Use Column Labels"), and in the legend of a UV curve with
+    no wavelength."""
+    return {row.key: (row.user_full_name, row.user_unit) for row in table[table["file"] == file_name].itertuples()}
 
 
 def convert_curves(data, curves, source_unit, target_unit, factor):
@@ -801,8 +827,8 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
 
     table (see scan_folder): the table of the columns with the free x axis, else the table of the curves. Every mode
     reads the columns with all the words of the header (full_names), and finds them by the keys of the table: the
-    custom y axes, the curves chosen; the standard mode, the curves of the file by their kind and wavelength, with
-    the unit of each x axis (user_x_unit).
+    custom y axes, the curves chosen; the standard mode, the curves of the file by their user_kind and
+    user_wavelength, with the unit of each x axis (user_x_unit).
     The title is the name of the file without its extension. The saved files have that name too, or, with
     keep_extension, the name with the extension ("a.txt.png"), so "a.txt" and "a.asc" do not save over each other.
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
@@ -840,8 +866,11 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         return file_warnings
 
     # The curves of the file come from the table, with the unit of each x axis (user_x_unit). With the conversion,
-    # the ones in x_unit are converted to convert_to_unit.
-    table_found = table_curves(table, os.path.basename(file_path), df_data_raw.columns, cfg.x_unit or NO_UNIT)
+    # the ones in x_unit are converted to convert_to_unit. Here only the UV curves with a wavelength: the others are
+    # looked for below, and each x column has to be converted only once.
+    table_found = {curve: found for curve, found in table_curves(table, os.path.basename(file_path),
+                                                                 df_data_raw.columns, cfg.x_unit or NO_UNIT).items()
+                   if curve[0] == "UV" and curve[1]}
     if converting:
         df_data_raw, table_found = convert_curves(df_data_raw, table_found, cfg.x_unit, cfg.convert_to_unit,
                                                   cfg.conversion_factor)
@@ -868,7 +897,8 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         if converting:
             df_data_raw, uv_curves = convert_curves(df_data_raw, uv_curves, cfg.x_unit, cfg.convert_to_unit,
                                                     cfg.conversion_factor)
-        names = table_names(table, os.path.basename(file_path))
+    names = table_names(table, os.path.basename(file_path))
+    if cfg.all_wavelengths:
         for column in uv_curves:
             name = names[column][0]
             volume, absorbance = find_table_curve(uv_curves, column, name, "", elution_unit, warn)
@@ -878,27 +908,47 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                     warn(f"{name} empty")
                     empty_wavelengths.append("")
 
-    # The curves not chosen are looked for with no warning.
-    plot_frac = cfg.plot_frac
-    plot_cond = cfg.plot_cond
-    plot_grad = cfg.plot_grad
-    frac_X, frac_num = find(("Fraction", ""), "fraction", "no fraction data", warn=warn if plot_frac else None)
-    if frac_X is None and plot_frac:
-        plot_frac = False
+    # Every curve of the fractions, the conductivity and the gradient, as (x column, y column): a file can have more
+    # than one of a kind. The ones not chosen are looked for with no warning. With one curve of a kind, the warnings
+    # name it by its kind (e.g. "conductivity empty"); with more, by its name, so they can be told apart.
+    kind_curves = {}
+    for curve, kind, label, chosen in (('frac', "Fraction", "fraction", cfg.plot_frac),
+                                       ('cond', "Cond", "conductivity", cfg.plot_cond),
+                                       ('grad', "Conc", "gradient", cfg.plot_grad)):
+        found = table_kind_curves(table, os.path.basename(file_path), df_data_raw.columns, cfg.x_unit or NO_UNIT,
+                                  kind)
+        if converting:
+            df_data_raw, found = convert_curves(df_data_raw, found, cfg.x_unit, cfg.convert_to_unit,
+                                                cfg.conversion_factor)
+        kind_warn = warn if chosen else None
+        if not found and kind_warn:
+            kind_warn(f"no {label} data")
+        kind_curves[curve] = []
+        for column in found:
+            name = label if len(found) == 1 else names[column][0]
+            volume, values = find_table_curve(found, column, name, "", elution_unit, kind_warn)
+            if volume is not None:
+                kind_curves[curve].append((volume, values))
 
-    cond_X, cond_Y = find(("Cond", ""), "conductivity", "no conductivity data", warn=warn if plot_cond else None)
-    if cond_X is None and plot_cond:
-        plot_cond = False
-    elif plot_cond and df_data_raw[cond_Y].isna().all():
-        # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
-        warn("conductivity empty")
+    def curve_name(label, curves_of_kind, column):
+        return label if len(curves_of_kind) == 1 else names[column][0]
 
-    grad_X, grad_Y = find(("Conc", ""), "gradient", "no gradient data", warn=warn if plot_grad else None)
-    if grad_X is None and plot_grad:
-        plot_grad = False
-    elif plot_grad and not gradient_leaves_zero(df_data_raw, grad_Y):
-        warn("gradient never leaves 0 %")
-        plot_grad = False
+    frac_curves = kind_curves['frac']
+    cond_curves = kind_curves['cond']
+    if cfg.plot_cond:
+        for _, column in cond_curves:
+            # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
+            if df_data_raw[column].isna().all():
+                warn(f"{curve_name('conductivity', cond_curves, column)} empty")
+    # A flat gradient is not plotted.
+    flat = [(volume, column) for volume, column in kind_curves['grad'] if not gradient_leaves_zero(df_data_raw, column)]
+    grad_curves = [grad for grad in kind_curves['grad'] if grad not in flat]
+    if cfg.plot_grad:
+        for _, column in flat:
+            warn(f"{curve_name('gradient', kind_curves['grad'], column)} never leaves 0 %")
+    plot_frac = cfg.plot_frac and bool(frac_curves)
+    plot_cond = cfg.plot_cond and bool(cond_curves)
+    plot_grad = cfg.plot_grad and bool(grad_curves)
 
     # Curve of each y axis: Y1 (left), then Y2 and Y3 (right). None of the chosen curves
     # is in the file: nothing to plot.
@@ -910,14 +960,17 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         raise ValueError(no_curve_message(file_warnings))
 
     # x axis: whole run of the curve(s) on Y1, unless the user set the limits.
-    volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [cond_X], 'grad': [grad_X],
-               'frac': [frac_X]}[order[0]]
+    volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [volume for volume, _ in cond_curves],
+               'grad': [volume for volume, _ in grad_curves], 'frac': [volume for volume, _ in frac_curves]}[order[0]]
     xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto else cfg.xmax
     xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto else cfg.xmin
     check_limits_order("X", xmin, cfg.x_min_auto, xmax, cfg.x_max_auto)
     x_axis = Axis(xmin, xmax, axis_step(xmin, xmax, 12))
-    file = FileData(df_data_raw, curves, (cond_X, cond_Y), (grad_X, grad_Y), x_axis,
-                    table_names(table, os.path.basename(file_path)))
+    # The extra curves of each kind take the colors after the ones of the absorbance curves.
+    colors = extra_colors(len(curves), {'cond': len(cond_curves) if plot_cond else 0,
+                                        'grad': len(grad_curves) if plot_grad else 0,
+                                        'frac': len(frac_curves) if plot_frac else 0})
+    file = FileData(df_data_raw, curves, cond_curves, grad_curves, x_axis, names, colors)
 
     # Y1: the limits typed by the user apply to the curve on it; not to the fractions, which
     # have no y value.
@@ -944,10 +997,13 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         # "Selected:": they are not used, and the bars are drawn as with their defaults (both marked).
         fraction_cfg = cfg if not cfg.fraction_names_auto else replace(
             cfg, only_selected_frac_bars=True, emphasize_selected_frac_bars=True)
-        bars = plot_fractions(fraction_cfg, df_data_raw, frac_X, frac_num, labels['frac'], x_axis, y1_axis,
-                              main_axes, warn=warn)
-        if bars is not None:
-            legend_items.append(bars)
+        # More than one fraction curve: the bars overlap, each one with its color and its name in the legend.
+        for (volume, fraction_names), color in zip(frac_curves, ['b', *colors['frac']]):
+            legend_label = labels['frac'] if len(frac_curves) == 1 else names[fraction_names][0]
+            bars = plot_fractions(fraction_cfg, df_data_raw, volume, fraction_names, legend_label, x_axis, y1_axis,
+                                  main_axes, warn=warn, color=color)
+            if bars is not None:
+                legend_items.append(bars)
 
     for position, curve in enumerate(order[1:], start=2):
         axes = main_axes.twinx()

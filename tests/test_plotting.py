@@ -3,6 +3,7 @@ import re
 import shutil
 from pathlib import Path
 
+import matplotlib.colors
 import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
@@ -273,11 +274,19 @@ def test_without_plot_all_uv_found_the_uv_curves_with_no_wavelength_are_not_plot
 
 def test_absorbance_axis_label_with_one_or_more_wavelengths():
     # One curve keeps the old label; more curves use the short "Abs." with every wavelength.
+    # The units are the ones of the curves (user_unit), each one once.
     labels = LABEL_TRANSLATIONS['en']
-    assert absorbance_axis_label(labels, ['280']) == "Absorbance 280nm (mAU)"
-    assert absorbance_axis_label(labels, ['280', '260']) == "Abs. 280/260nm (mAU)"
+    assert absorbance_axis_label(labels, ['280'], ['mAU']) == "Absorbance 280nm (mAU)"
+    assert absorbance_axis_label(labels, ['280', '260'], ['mAU', 'mAU']) == "Abs. 280/260nm (mAU)"
+    assert absorbance_axis_label(labels, ['280', '260'], ['mAU', 'AU']) == "Abs. 280/260nm (mAU/AU)"
     # A curve with no wavelength ("") has no number to show.
-    assert absorbance_axis_label(labels, ['280', '']) == "Absorbance (mAU)"
+    assert absorbance_axis_label(labels, ['280', ''], ['mAU', 'mAU']) == "Absorbance (mAU)"
+    # A curve with no unit (NO_UNIT) has none to show.
+    assert absorbance_axis_label(labels, ['280'], [reader.NO_UNIT]) == "Absorbance 280nm"
+
+
+# The names of the absorbance curves a and b, as table_names gives them.
+AB_NAMES = {"a (mAU)": ("a", "mAU"), "b (mAU)": ("b", "mAU")}
 
 
 def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
@@ -285,7 +294,8 @@ def test_plot_absorbance_draws_one_line_per_curve_with_palette_colors():
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3], "b (ml)": [0, 1, 2], "b (mAU)": [3, 2, 1]})
     curves = [('280', "a (ml)", "a (mAU)"), ('260', "b (ml)", "b (mAU)")]
     plt.figure()
-    lines = plot_absorbance(PlotConfig(), data, curves, LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), plt.gca())
+    lines = plot_absorbance(PlotConfig(), data, curves, LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), plt.gca(),
+                            names=AB_NAMES)
     plt.close()
     assert [line.get_color() for line in lines] == ABS_COLORS[:2]
     assert [line.get_label() for line in lines] == ["280 nm", "260 nm"]
@@ -295,9 +305,38 @@ def test_plot_absorbance_with_one_curve_keeps_elution_legend():
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
     plt.figure()
     lines = plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1),
-                            plt.gca())
+                            plt.gca(), names=AB_NAMES)
     plt.close()
     assert [line.get_label() for line in lines] == ["Elution"]
+
+
+@pytest.mark.parametrize("raw_col_names, label", [(False, "Absorbance 280nm (AU)"), (True, "a (AU)")])
+def test_plot_absorbance_takes_the_unit_of_the_table_with_or_without_use_column_labels(raw_col_names, label):
+    # "Use Column Labels" changes only the name: the unit is always the user_unit of the table.
+    data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
+    plt.figure()
+    plot_absorbance(PlotConfig(raw_col_names=raw_col_names), data, [('280', "a (ml)", "a (mAU)")],
+                    LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), plt.gca(), names={"a (mAU)": ("a", "AU")})
+    label_shown = plt.gca().get_ylabel()
+    plt.close()
+    assert label_shown == label
+
+
+@pytest.mark.parametrize("plot, column, raw_col_names, label", [
+    (plot_conductivity, "c (uS/cm)", False, "Conductivity (uS/cm)"),
+    (plot_conductivity, "c (uS/cm)", True, "c (uS/cm)"),
+    (plot_gradient, "c (uS/cm)", False, "Gradient (uS/cm)"),
+    (plot_gradient, "c (uS/cm)", True, "c (uS/cm)"),
+])
+def test_conductivity_and_gradient_take_the_unit_of_the_table_with_or_without_use_column_labels(
+        plot, column, raw_col_names, label):
+    data = pd.DataFrame({"c (ml)": [0.0, 1.0, 2.0], column: [10.0, 20.0, 30.0]})
+    plt.figure()
+    plot(PlotConfig(raw_col_names=raw_col_names), data, [("c (ml)", column)], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1),
+         Axis(0, 40, 10), plt.gca(), {column: ("c", "uS/cm")})
+    label_shown = plt.gca().get_ylabel()
+    plt.close()
+    assert label_shown == label
 
 
 def test_values_range_covers_every_curve_inside_the_x_range():
@@ -391,8 +430,8 @@ def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path
 
 def test_absorbance_axis_label_shows_wavelengths_not_found():
     # No chosen wavelength was plotted: the label tells which ones were not found.
-    assert absorbance_axis_label(LABEL_TRANSLATIONS['en'], [], ['280', '260']) == "No 280/260nm found"
-    assert absorbance_axis_label(LABEL_TRANSLATIONS['pt'], [], ['280', '260']) == "280/260nm não encontrado"
+    assert absorbance_axis_label(LABEL_TRANSLATIONS['en'], [], [], ['280', '260']) == "No 280/260nm found"
+    assert absorbance_axis_label(LABEL_TRANSLATIONS['pt'], [], [], ['280', '260']) == "280/260nm não encontrado"
 
 
 def write_254_and_cond_file(folder):
@@ -409,11 +448,16 @@ def write_254_and_cond_file(folder):
 
 def window_table(cfg, folder, correct_all=False):
     """The table that the window gives to the plot for the folder: the columns with the free x axis, else the curves,
-    with the user_x_unit of the x unit chosen (see fill_x_units). correct_all: "Correct All X Units To" is marked."""
+    with the user_x_unit of the x unit chosen and the names that go with it, as the window writes them (see
+    write_x_units), and the units of "Use File Units" unmarked, as when the folder is chosen (see
+    write_typed_units). correct_all: "Correct All X Units To" is marked."""
     curves, columns = reader.scan_folder(folder)[3:]
+    for table in (curves, columns):
+        chroma_plot_gui.fill_typed_units(table, [], use_file_units=False)
     if cfg.free_x:
         return columns
     chroma_plot_gui.fill_x_units(curves, cfg.x_unit, correct_all)
+    chroma_plot_gui.fill_full_names(curves)
     return curves
 
 
@@ -713,9 +757,9 @@ def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, mo
     assert figure.axes[0].get_ylim() == pytest.approx((-0.99, 50))
 
 
-def file_data(data, curves=(), cond=(None, None), grad=(None, None), x_axis=Axis(0, 2, 1)):
+def file_data(data, curves=(), cond=(), grad=(), x_axis=Axis(0, 2, 1)):
     """FileData of a small test table."""
-    return FileData(data=data, curves=list(curves), cond=cond, grad=grad, x_axis=x_axis)
+    return FileData(data=data, curves=list(curves), cond=list(cond), grad=list(grad), x_axis=x_axis)
 
 
 def test_automatic_axis_of_the_absorbance_fits_its_values():
@@ -739,14 +783,14 @@ def test_automatic_axis_of_the_gradient_is_0_to_100_percent():
 def test_automatic_axis_of_an_empty_conductivity_is_0_to_1():
     # Like the absorbance with no values: the axis is shown, empty.
     data = pd.DataFrame({"c (ml)": [0.0, 1.0, 2.0], "c (mS/cm)": [float('nan')] * 3})
-    axis = automatic_axis(file_data(data, cond=("c (ml)", "c (mS/cm)")), 'cond')
+    axis = automatic_axis(file_data(data, cond=[("c (ml)", "c (mS/cm)")]), 'cond')
     assert (axis.min, axis.max) == (0, 1)
 
 
 def test_automatic_axis_of_a_flat_conductivity_takes_1_as_its_range():
     # Like the absorbance: a flat curve would give an axis from 5 to 5, with no ticks.
     data = pd.DataFrame({"c (ml)": [0.0, 1.0, 2.0], "c (mS/cm)": [5.0] * 3})
-    axis = automatic_axis(file_data(data, cond=("c (ml)", "c (mS/cm)")), 'cond')
+    axis = automatic_axis(file_data(data, cond=[("c (ml)", "c (mS/cm)")]), 'cond')
     assert axis.min == 5
     assert axis.max == pytest.approx(5.4)
 
@@ -784,7 +828,8 @@ def test_draw_fractions_sets_the_y_label_and_draws_no_line():
 
 def test_draw_puts_the_chosen_curve_on_the_given_axes():
     data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
-    file = file_data(data, cond=("Cond (ml)", "Cond (mS/cm)"))
+    file = file_data(data, cond=[("Cond (ml)", "Cond (mS/cm)")])
+    file.names = {"Cond (mS/cm)": ("Cond", "mS/cm")}
     figure, current, given = two_axes()
     draw(PlotConfig(), file, LABEL_TRANSLATIONS['en'], 'cond', given, Axis(0, 40, 10))
     plt.close(figure)
@@ -939,6 +984,42 @@ def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     table.loc[table["key"] == "UV (mAU)", "user_unit"] = "AU"
     assert plotting.free_name_and_unit(PlotConfig(), table, "Cond (mS/cm)") == ("Cond", "mS/cm")
     assert plotting.free_name_and_unit(PlotConfig(), table, "UV (mAU)") == ("UV", "AU")
+
+
+def edited_curves_table():
+    """Table of the curves of a.asc: a UV 280 that the user made Cond, a curve with no kind that the user made
+    Fraction, a Cond that the user left with no kind ("") and a UV 254 whose wavelength the user erased."""
+    table = reader.make_table([("a.asc", "UV 1_280", "mAU", "UV 1_280", "UV 1_280 (mAU)", "UV", "280", "ml"),
+                               ("a.asc", "Frac", "num", "Frac", "Frac (num)", "", "", "ml"),
+                               ("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "Cond", "", "ml"),
+                               ("a.asc", "UV 1_254", "mAU", "UV 1_254", "UV 1_254 (mAU)", "UV", "254", "ml")], ["name"])
+    edits = {"UV 1_280 (mAU)": ("Cond", ""), "Frac (num)": ("Fraction", ""), "Cond (mS/cm)": ("", ""),
+             "UV 1_254 (mAU)": ("UV", "")}
+    for key, (kind, wavelength) in edits.items():
+        table.loc[table["key"] == key, ["user_kind", "user_wavelength"]] = [kind, wavelength]
+    return table
+
+
+EDITED_COLUMNS = ["x", "UV 1_280 (mAU)", "x", "Frac (num)", "x", "Cond (mS/cm)", "x", "UV 1_254 (mAU)"]
+
+
+def test_table_curves_finds_the_curves_by_the_user_kind_and_the_user_wavelength():
+    # The kind and the wavelength of the files do not count: a curve with no user_kind is left out.
+    curves = plotting.table_curves(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
+    assert curves == {("Fraction", ""): ("x", "Frac (num)", "ml"), ("Cond", ""): ("x", "UV 1_280 (mAU)", "ml"),
+                      ("UV", ""): ("x", "UV 1_254 (mAU)", "ml")}
+
+
+def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of_the_file():
+    table = reader.make_table([("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "", "ml"),
+                               ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "", "ml")], ["file"])
+    table.loc[table["file"] == "a.asc", ["user_full_name", "user_unit"]] = ["My UV", "AU"]
+    assert plotting.table_names(table, "a.asc") == {"UV x (mAU)": ("My UV", "AU")}
+
+
+def test_table_uv_without_wavelength_reads_the_user_kind_and_the_user_wavelength():
+    curves = plotting.table_uv_without_wavelength(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
+    assert curves == {"UV 1_254 (mAU)": ("x", "UV 1_254 (mAU)", "ml")}
 
 
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
@@ -1280,7 +1361,8 @@ def test_plot_absorbance_draws_on_the_given_axes():
     # The curve goes to the axes received, not to the current one: needed to put it on any y axis.
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
     figure, current, given = two_axes()
-    plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), given)
+    plot_absorbance(PlotConfig(), data, [('280', "a (ml)", "a (mAU)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 4, 1), given,
+                    names=AB_NAMES)
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -1401,7 +1483,8 @@ def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
 def test_plot_gradient_draws_on_the_given_axes():
     data = pd.DataFrame({"Conc B (ml)": [0.0, 1.0, 2.0], "Conc B (%)": [0.0, 50.0, 100.0]})
     figure, current, given = two_axes()
-    plot_gradient(PlotConfig(), data, "Conc B (ml)", "Conc B (%)", LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(-1, 101, 10), given)
+    plot_gradient(PlotConfig(), data, [("Conc B (ml)", "Conc B (%)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(-1, 101, 10),
+                  given, {"Conc B (%)": ("Conc B", "%")})
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -1411,7 +1494,8 @@ def test_plot_gradient_draws_on_the_given_axes():
 def test_plot_conductivity_draws_on_the_given_axes():
     data = pd.DataFrame({"Cond (ml)": [0.0, 1.0, 2.0], "Cond (mS/cm)": [10.0, 20.0, 30.0]})
     figure, current, given = two_axes()
-    plot_conductivity(PlotConfig(), data, "Cond (ml)", "Cond (mS/cm)", LABEL_TRANSLATIONS['en'], Axis(0, 2, 1), Axis(0, 40, 10), given)
+    plot_conductivity(PlotConfig(), data, [("Cond (ml)", "Cond (mS/cm)")], LABEL_TRANSLATIONS['en'], Axis(0, 2, 1),
+                      Axis(0, 40, 10), given, {"Cond (mS/cm)": ("Cond", "mS/cm")})
     plt.close(figure)
     assert current.get_lines() == []
     assert len(given.get_lines()) == 1
@@ -1437,7 +1521,8 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
 
 
 def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_path, monkeypatch):
-    # The legends and the y axes show the name and the unit of the header, not the translated text and the fixed unit.
+    # The legends and the y axes show the name of the header, not the translated text. Only the name: with "Use File
+    # Units" unmarked, the units are the fixed ones, not the ones of the header.
     path = write_asc(tmp_path, "raw.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_260nm", "ml", "mAU"),
                                            ("Cond", "ml", "uS/cm"), ("Conc", "ml", "%B")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, lang="pt", wavelengths=('280', '260'),
@@ -1448,7 +1533,7 @@ def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_pat
 
     # Y1 has the absorbance, Y2 the gradient and Y3 the conductivity.
     assert [axes.get_ylabel() for axes in figure.axes] == [
-        "Run:10_UV1_280nm / Run:10_UV2_260nm (mAU)", "Run:10_Conc (%B)", "Run:10_Cond (uS/cm)"]
+        "Run:10_UV1_280nm / Run:10_UV2_260nm (mAU)", "Run:10_Conc (%)", "Run:10_Cond (mS/cm)"]
     assert [line.get_label() for axes in figure.axes for line in axes.get_lines()] == [
         "Run:10_UV1_280nm", "Run:10_UV2_260nm", "Run:10_Conc", "Run:10_Cond"]
 
@@ -1464,6 +1549,85 @@ def test_raw_col_names_name_a_curve_corrected_by_correct_all_x_by_its_full_name(
     plt.close(figure)
 
     assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm ml (mAU)"
+
+
+def test_extra_colors_go_on_after_the_absorbance_curves_in_the_order_of_the_kinds():
+    # The first curve of each kind keeps its own color: only the others take colors of ABS_COLORS.
+    assert plotting.extra_colors(2, {'cond': 2, 'grad': 1, 'frac': 3}) == {
+        'cond': [ABS_COLORS[2]], 'grad': [], 'frac': [ABS_COLORS[3], ABS_COLORS[4]]}
+    # They repeat if there are more curves than colors.
+    assert plotting.extra_colors(len(ABS_COLORS), {'cond': 2}) == {'cond': [ABS_COLORS[0]]}
+
+
+def test_table_kind_curves_gives_every_curve_of_the_file_with_the_user_kind():
+    table = reader.make_table([("a.asc", "C1", "mS/cm", "C1", "C1 (mS/cm)", "Cond", "", "ml"),
+                               ("a.asc", "C2", "mS/cm", "C2", "C2 (mS/cm)", "", "", "ml"),
+                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "UV", "280", "ml")], ["name"])
+    table.loc[table["key"] == "C2 (mS/cm)", "user_kind"] = "Cond"
+    columns = ["x1", "C1 (mS/cm)", "x2", "C2 (mS/cm)", "x3", "UV (mAU)"]
+    assert plotting.table_kind_curves(table, "a.asc", columns, "ml", "Cond") == {
+        "C1 (mS/cm)": ("x1", "C1 (mS/cm)", "ml"), "C2 (mS/cm)": ("x2", "C2 (mS/cm)", "ml")}
+
+
+def two_of_a_kind_file(folder, unit, second_values):
+    """File with 280 nm, Cond and a second curve (Other) in unit, all in ml: Cond goes up to 90, Other has
+    second_values. Only the user can make Other of a kind."""
+    lines = ["10\t\t10\t\t10\t", "Run:10_UV1_280nm\t\tRun:10_Cond\t\tRun:10_Other\t",
+             f"ml\t mAU\tml\t mS/cm\tml\t {unit}"]
+    lines += [f"{i},0\t{i * 10},0\t{i},0\t{i * 10},0\t{i},0\t{value},0" for i, value in enumerate(second_values)]
+    path = folder / "two.asc"
+    path.write_text("\n".join(lines), encoding="latin-1")
+    return path
+
+
+def table_with_kind(cfg, path, key, kind):
+    """The table that the window gives for the folder of the file, with the curve of the key made of kind by the user."""
+    table = window_table(cfg, path.parent)
+    table.loc[table["key"] == key, "user_kind"] = kind
+    return table
+
+
+def test_two_conductivities_share_the_axis_with_their_names_and_the_next_color(tmp_path, monkeypatch):
+    path = two_of_a_kind_file(tmp_path, "mS/cm", [i * 20 for i in range(10)])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_grad=False, wavelengths=('280',),
+                     all_wavelengths=False)
+    table = table_with_kind(cfg, path, "Run:10_Other ml (mS/cm)", "Cond")
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    conductivity = figure.axes[1]
+    # The first one keeps the brown; the second one takes the color after the one of the absorbance curve.
+    assert [line.get_color() for line in conductivity.get_lines()] == ['tab:brown', ABS_COLORS[1]]
+    assert [line.get_label() for line in conductivity.get_lines()] == ["Run:10_Cond", "Run:10_Other"]
+    assert conductivity.get_ylabel() == "Conductivity (mS/cm)"
+    # The scale covers both: Other goes up to 180.
+    assert conductivity.get_ylim()[1] > 180
+
+
+def test_one_of_two_gradients_that_never_leaves_zero_is_warned_by_its_name(tmp_path):
+    path = two_of_a_kind_file(tmp_path, "%", [0] * 10)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, wavelengths=('280',),
+                     all_wavelengths=False)
+    table = table_with_kind(cfg, path, "Run:10_Cond ml (mS/cm)", "Conc")
+    table.loc[table["key"] == "Run:10_Other ml (%)", "user_kind"] = "Conc"
+
+    assert plot_file(cfg, path, tmp_path, table) == ["Run:10_Other never leaves 0 %"]
+
+
+def test_two_fractions_are_drawn_on_y1_the_second_one_with_the_next_color(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "fractions.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction"),
+                                                 ("Other", "ml", "Fraction")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_cond=False, plot_grad=False, wavelengths=('280',),
+                     all_wavelengths=False)
+    # The reading gives one of the two, Other, as the fraction: the user makes the other one a fraction too.
+    table = table_with_kind(cfg, path, "Run:10_Fraction ml (Fraction)", "Fraction")
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    colors = {matplotlib.colors.to_hex(bar.get_facecolor()[:3]) for bar in figure.axes[0].patches}
+    assert colors == {matplotlib.colors.to_hex('b'), matplotlib.colors.to_hex(ABS_COLORS[1])}
 
 
 # Custom y axes: the curves chosen for Y1, Y2 and Y3 (keys of the table of the curves), each one on its axis.
@@ -1685,7 +1849,8 @@ def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_pa
     assert len(y1.get_lines()) == 1 and len(y1.patches) == 0
     assert len(y2.get_lines()) == 0 and len(y2.patches) > 0 and len(y2.texts) > 0
     assert y2.get_ylim() == (0, 1)
-    assert y2.get_ylabel() == "Run:10_Fraction (Fraction)"
+    # With "Use File Units" unmarked, the fraction has the fixed unit, as in the standard mode.
+    assert y2.get_ylabel() == "Run:10_Fraction (num)"
 
 
 def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(tmp_path, monkeypatch):

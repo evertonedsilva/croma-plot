@@ -486,9 +486,11 @@ def split_column_name(column):
 # the wavelength of the curve (see search_columns; "" in the table of the columns), and the unit of the x axis of the
 # curve in the file (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs). Then the
 # units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit
-# and which the window changes.
+# and which the window changes. Then the kind, the wavelength and the name that the user can edit: user_kind and
+# user_wavelength start as kind and wavelength, and user_full_name as name. The columns with no user_ keep what came
+# from the files and are never edited.
 ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength", "x_unit"]
-TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit"]
+TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", "user_full_name"]
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
 # next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.
@@ -600,9 +602,11 @@ def empty_table():
 def make_table(rows, sort_by):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in alphabetical order of the
     columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit and the user_x_unit of every
-    row are the units of the files (unit and x_unit)."""
+    row are the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the
+    wavelength, and the user_full_name is the name (the x unit is not corrected yet)."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
-    table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"])
+    table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
+                         user_wavelength=table["wavelength"], user_full_name=table["name"])
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
 
@@ -615,9 +619,9 @@ def sort_units(units):
 
 def table_wavelengths(table):
     """The UV wavelengths of the curves of a table (see scan_folder), each one once, sorted by number,
-    e.g. ["254", "280"]. A UV with no wavelength ("") is left out."""
-    uv_with_wavelength = (table["kind"] == "UV") & (table["wavelength"] != "")
-    return sorted(set(table.loc[uv_with_wavelength, "wavelength"]), key=int)
+    e.g. ["254", "280"], by user_kind and user_wavelength. A UV with no wavelength ("") is left out."""
+    uv_with_wavelength = (table["user_kind"] == "UV") & (table["user_wavelength"] != "")
+    return sorted(set(table.loc[uv_with_wavelength, "user_wavelength"]), key=int)
 
 
 def scan_folder(folder):

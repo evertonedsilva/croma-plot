@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 from plotting import chroma_plotting  # noqa: E402
 from reader import read_unicorn_file, find_elution_unit, scan_folder, NO_UNIT  # noqa: E402
 from config import PlotConfig  # noqa: E402
+from chroma_plot_gui import fill_typed_units  # noqa: E402
 
 REFERENCE_DIR = os.path.join(ROOT, "tests", "reference")
 
@@ -31,10 +32,11 @@ def plot_example(path, destination):
     """Plot one example file (PNG only) in its own x unit: the unit of its first x axis.
 
     The examples are in ml or in min, and the plot needs a unit, as the window always sends one. The plot also gets
-    the table of the curves of the folder, as the window sends it.
+    the table of the curves of the folder, as the window sends it: with the units of "Use File Units" unmarked.
     """
     unit = find_elution_unit(read_unicorn_file(path, nrows=0).columns) or NO_UNIT
     curves = scan_folder(Path(path).parent)[3]
+    fill_typed_units(curves, [], use_file_units=False)
     chroma_plotting(PlotConfig(plot_pdf=False, x_unit=unit), path, destination, curves)
 
 

@@ -53,7 +53,7 @@ def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
 
 
 def test_plot_config_raw_col_names_starts_off():
-    # "Use Raw Column Labels" starts off: the standard plot keeps its translated texts and fixed units.
+    # "Use Column Labels" starts off: the standard plot keeps its translated texts and fixed units.
     assert PlotConfig().raw_col_names is False
 
 

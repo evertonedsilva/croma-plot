@@ -52,6 +52,12 @@ def test_default_wavelengths_marks_only_the_preferred_wavelength():
     assert default_wavelengths([]) == []
 
 
+def test_kept_wavelengths_keeps_marked_the_ones_still_in_the_list_in_their_order():
+    # After "Edit Curves - Manual": 254 is gone, 280 and 220 stay marked; 300, new, is not marked.
+    assert chroma_plot_gui.kept_wavelengths(['280', '254', '220'], ['220', '280', '300']) == ['280', '220']
+    assert chroma_plot_gui.kept_wavelengths(['254'], ['280']) == []
+
+
 def test_toggle_choice_marks_at_the_end_and_unmarks():
     # The order of the clicks is the order of the curves in the plot.
     toggle_choice = chroma_plot_gui.toggle_choice
@@ -183,21 +189,21 @@ def typed_units(table):
 def test_fill_typed_units_gives_the_typed_unit_to_the_curves_of_an_axis_with_correct_all_on():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  AU "), y_axis(), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes)
+    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": "mAU"}
 
 
 def test_fill_typed_units_ignores_the_typed_unit_while_the_correct_all_button_is_off():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=False, unit="AU"), y_axis(), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes)
+    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
 def test_fill_typed_units_ignores_an_empty_typed_unit():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  "), y_axis(), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes)
+    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
@@ -205,7 +211,7 @@ def test_fill_typed_units_gives_each_axis_its_unit():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="A"),
               y_axis(chosen=["UV (mAU)"], correct_all_checked=True, unit="B"), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes)
+    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "A", "UV (mAU)": "B"}
 
 
@@ -213,9 +219,51 @@ def test_fill_typed_units_starts_from_the_units_of_the_files_so_unmarking_correc
     # The same table, plotted with Correct All Y1 and then without it: the unit has the units of the files.
     table = two_curves_table()
     chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
-                                             y_axis(), y_axis()])
-    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()])
+                                             y_axis(), y_axis()], use_file_units=True)
+    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
+
+
+def kinds_table():
+    """The table of a folder with a curve of each kind, each one with a unit in the file that is not the fixed one,
+    and a curve with no kind (pH)."""
+    rows = [("a.asc", name, unit, name, f"{name} ({unit})", kind, "", "ml")
+            for name, unit, kind in (("UV", "AU", "UV"), ("Cond", "uS/cm", "Cond"), ("Conc", "%B", "Conc"),
+                                     ("Frac", "Fraction", "Fraction"), ("pH", "pH", ""))]
+    return reader.make_table(rows, ["name"])
+
+
+def test_fill_typed_units_without_use_file_units_gives_the_fixed_unit_of_the_user_kind():
+    # The curve with no kind keeps the unit of its file.
+    table = kinds_table()
+    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=False)
+    assert typed_units(table) == {"UV (AU)": "mAU", "Cond (uS/cm)": "mS/cm", "Conc (%B)": "%",
+                                  "Frac (Fraction)": "num", "pH (pH)": "pH"}
+
+
+def test_fill_typed_units_with_use_file_units_gives_the_unit_of_the_file():
+    table = kinds_table()
+    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True)
+    assert typed_units(table) == {"UV (AU)": "AU", "Cond (uS/cm)": "uS/cm", "Conc (%B)": "%B",
+                                  "Frac (Fraction)": "Fraction", "pH (pH)": "pH"}
+
+
+def test_fill_typed_units_follows_the_kind_that_the_user_gave():
+    # The pH made Cond by the user takes mS/cm; the UV left with no kind keeps the unit of its file.
+    table = kinds_table()
+    table.loc[table["key"] == "pH (pH)", "user_kind"] = "Cond"
+    table.loc[table["key"] == "UV (AU)", "user_kind"] = ""
+    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=False)
+    assert typed_units(table)["pH (pH)"] == "mS/cm"
+    assert typed_units(table)["UV (AU)"] == "AU"
+
+
+def test_fill_typed_units_keeps_the_typed_unit_whatever_use_file_units():
+    for use_file_units in (False, True):
+        table = kinds_table()
+        chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (uS/cm)"], correct_all_checked=True, unit="S/m"),
+                                                 y_axis(), y_axis()], use_file_units=use_file_units)
+        assert typed_units(table)["Cond (uS/cm)"] == "S/m"
 
 
 def x_units_table():
@@ -251,6 +299,97 @@ def test_fill_x_units_starts_from_the_units_of_the_files_so_unmarking_correct_al
     chroma_plot_gui.fill_x_units(table, "min", correct_all=True)
     chroma_plot_gui.fill_x_units(table, "", correct_all=False)
     assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
+
+
+def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_corrected():
+    # The same curve, named "UV" and with the full name "UV x", in three files: in ml corrected to min (full name),
+    # in min and with no unit (NaN) (name).
+    rows = [(file, "UV", "mAU", "UV x", "UV x (mAU)", "UV", "", x_unit)
+            for file, x_unit in (("a.asc", "ml"), ("b.asc", "min"), ("c.asc", "NaN"))]
+    table = reader.make_table(rows, ["file"])
+    table["user_x_unit"] = "min"
+    chroma_plot_gui.fill_full_names(table)
+    assert dict(zip(table["file"], table["user_full_name"])) == {"a.asc": "UV x", "b.asc": "UV", "c.asc": "UV"}
+
+
+def edit_table():
+    """The table of a folder with two files: a UV 280 in both (its x axis in ml in a.asc and in min in b.asc), a Cond
+    only in a.asc, and a curve that is UV_extra in a.asc and has no kind in b.asc."""
+    rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "ml"),
+            ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "min"),
+            ("a.asc", "Cond", "uS/cm", "Cond x", "Cond x (uS/cm)", "Cond", "", "ml"),
+            ("a.asc", "Extra", "mAU", "Extra x", "Extra x (mAU)", "UV_extra", "", "ml"),
+            ("b.asc", "Extra", "mAU", "Extra x", "Extra x (mAU)", "", "", "ml")]
+    return reader.make_table(rows, ["file", "name"])
+
+
+def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_differ():
+    # The name is the full name; the kind is shown by its name in the window, and UV_extra or no kind is empty.
+    rows = dict(chroma_plot_gui.edit_rows(edit_table()))
+    assert list(rows) == ["Cond x (uS/cm)", "Extra x (mAU)", "UV x (mAU)"]
+    assert rows["UV x (mAU)"] == {"user_full_name": "UV x", "user_kind": "UV", "user_wavelength": "280",
+                                  "user_unit": "mAU", "user_x_unit": "As in Files"}
+    assert rows["Cond x (uS/cm)"] == {"user_full_name": "Cond x", "user_kind": "Conductivity",
+                                      "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml"}
+    assert rows["Extra x (mAU)"]["user_kind"] == ""
+
+
+def edit_and_apply(table, changes, use_file_units=False):
+    """Open the edit window on the table, change the cells of changes (key -> {column: value}) and press OK."""
+    initial = dict(chroma_plot_gui.edit_rows(table))
+    edited = {key: {**values, **changes.get(key, {})} for key, values in initial.items()}
+    chroma_plot_gui.apply_edits(table, initial, edited, use_file_units)
+
+
+def column_of(table, key, column):
+    """The values of a column for the rows of a key, by file."""
+    rows = table[table["key"] == key]
+    return dict(zip(rows["file"], rows[column]))
+
+
+def test_apply_edits_writes_a_changed_cell_in_every_file_and_leaves_the_others_as_they_were():
+    table = edit_table()
+    edit_and_apply(table, {"UV x (mAU)": {"user_unit": "AU"}})
+    assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "AU", "b.asc": "AU"}
+    # Not changed, "As in Files": each file keeps its x unit.
+    assert column_of(table, "UV x (mAU)", "user_x_unit") == {"a.asc": "ml", "b.asc": "min"}
+
+
+def test_apply_edits_gives_every_curve_the_name_shown_even_if_not_changed():
+    # The window shows the full name: after OK, the plot shows it too.
+    table = edit_table()
+    edit_and_apply(table, {"Cond x (uS/cm)": {"user_full_name": "My Cond"}})
+    assert column_of(table, "Cond x (uS/cm)", "user_full_name") == {"a.asc": "My Cond"}
+    assert column_of(table, "UV x (mAU)", "user_full_name") == {"a.asc": "UV x", "b.asc": "UV x"}
+
+
+def test_apply_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_and_gives_the_fixed_unit():
+    table = edit_table()
+    edit_and_apply(table, {"UV x (mAU)": {"user_kind": "Conductivity"}})
+    assert column_of(table, "UV x (mAU)", "user_kind") == {"a.asc": "Cond", "b.asc": "Cond"}
+    assert column_of(table, "UV x (mAU)", "user_wavelength") == {"a.asc": "", "b.asc": ""}
+    assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mS/cm", "b.asc": "mS/cm"}
+
+
+def test_apply_edits_with_use_file_units_keeps_the_unit_when_the_kind_changes():
+    table = edit_table()
+    edit_and_apply(table, {"UV x (mAU)": {"user_kind": "Conductivity"}}, use_file_units=True)
+    assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mAU", "b.asc": "mAU"}
+
+
+def test_apply_edits_with_a_unit_typed_with_the_kind_keeps_the_typed_unit():
+    table = edit_table()
+    edit_and_apply(table, {"UV x (mAU)": {"user_kind": "Conductivity", "user_unit": "S/m"}})
+    assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "S/m", "b.asc": "S/m"}
+
+
+def test_apply_edits_makes_uv_a_curve_that_was_uv_extra_and_no_kind_a_curve_with_the_dash():
+    table = edit_table()
+    edit_and_apply(table, {"Extra x (mAU)": {"user_kind": "UV", "user_wavelength": " 254 "},
+                           "Cond x (uS/cm)": {"user_kind": "—"}})
+    assert column_of(table, "Extra x (mAU)", "user_kind") == {"a.asc": "UV", "b.asc": "UV"}
+    assert column_of(table, "Extra x (mAU)", "user_wavelength") == {"a.asc": "254", "b.asc": "254"}
+    assert column_of(table, "Cond x (uS/cm)", "user_kind") == {"a.asc": ""}
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():
