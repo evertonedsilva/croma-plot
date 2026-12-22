@@ -339,17 +339,18 @@ def file_rows(table):
 
 def edit_rows(table):
     """The rows of "Edit Curves - Manual" for the table of the curves of the folder (see scan_folder): one for each
-    curve (key), in the order of the table, as (key, {column of EDIT_COLUMNS: text of its cell}).
+    curve (full_name and unit, as the files have them), in the order of the table, as (key, {column of EDIT_COLUMNS:
+    text of its cell}).
 
     A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
     the user_full_name; the kind is as with_kind_texts gives it.
     """
     shown = with_kind_texts(table)
     rows = []
-    for key in dict.fromkeys(shown["key"]):
-        curve = shown[shown["key"] == key]
-        rows.append((key, {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
-                           for column in EDIT_COLUMNS}))
+    for _, curve in shown.groupby(["full_name", "unit"], sort=False):
+        rows.append((curve["key"].iloc[0],
+                     {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
+                      for column in EDIT_COLUMNS}))
     return rows
 
 

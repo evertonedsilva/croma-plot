@@ -375,6 +375,15 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     assert rows["Extra x (mAU)"]["user_kind"] == ""
 
 
+def test_edit_rows_group_the_curves_by_full_name_and_unit():
+    # The same full name and unit in two files is one row, whatever the key; another unit is another row.
+    rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "ml"),
+            ("b.asc", "UV", "mAU", "UV x", "Other key", "UV", "280", "ml"),
+            ("b.asc", "UV", "AU", "UV x", "UV x (AU)", "UV", "280", "ml")]
+    table = reader.make_table(rows, ["file", "unit"])
+    assert len(chroma_plot_gui.edit_rows(table)) == 2
+
+
 def test_edit_rows_show_the_name_that_the_user_gave():
     table = edit_table()
     table.loc[table["key"] == "UV x (mAU)", "user_full_name"] = "My UV"
