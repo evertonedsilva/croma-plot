@@ -375,13 +375,18 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     assert rows["Extra x (mAU)"]["user_kind"] == ""
 
 
-def test_edit_rows_group_the_curves_by_full_name_and_unit():
-    # The same full name and unit in two files is one row, whatever the key; another unit is another row.
+def same_curve_table():
+    """The table of a folder with the same full name and unit in two files, with different keys ("UV x (mAU)" and
+    "Other key"): the same curve; and the same full name with another unit in one of them ("UV x (AU)"): another
+    curve."""
     rows = [("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "UV", "280", "ml"),
             ("b.asc", "UV", "mAU", "UV x", "Other key", "UV", "280", "ml"),
             ("b.asc", "UV", "AU", "UV x", "UV x (AU)", "UV", "280", "ml")]
-    table = reader.make_table(rows, ["file", "unit"])
-    assert len(chroma_plot_gui.edit_rows(table)) == 2
+    return reader.make_table(rows, ["file", "unit"])
+
+
+def test_edit_rows_group_the_curves_by_full_name_and_unit():
+    assert len(chroma_plot_gui.edit_rows(same_curve_table())) == 2
 
 
 def test_edit_rows_show_the_name_that_the_user_gave():
@@ -428,6 +433,13 @@ def test_apply_edits_keeps_the_name_of_each_file_when_it_is_left_as_in_files():
     file_edit_and_apply(table, {4: {"user_full_name": "UV of b"}})
     edit_and_apply(table, {}, copy=False)
     assert column_of(table, "UV x (mAU)", "user_full_name") == {"a.asc": "UV", "b.asc": "UV of b"}
+
+
+def test_apply_edits_writes_in_the_files_of_the_curve_by_full_name_and_unit():
+    table = same_curve_table()
+    edit_and_apply(table, {"UV x (mAU)": {"user_wavelength": "254"}})
+    assert dict(zip(table["key"], table["user_wavelength"])) == {"UV x (mAU)": "254", "Other key": "254",
+                                                                 "UV x (AU)": "280"}
 
 
 def test_apply_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_and_gives_the_fixed_unit():
@@ -499,6 +511,12 @@ def test_set_curve_axis_puts_the_curve_in_the_axis_in_all_its_files():
     chroma_plot_gui.set_curve_axis(table, "UV x (mAU)", 2, True)
     assert column_of(table, "UV x (mAU)", "user_y2") == {"a.asc": True, "b.asc": True}
     assert not table.loc[table["key"] != "UV x (mAU)", "user_y2"].any()
+
+
+def test_set_curve_axis_finds_the_files_of_the_curve_by_full_name_and_unit():
+    table = same_curve_table()
+    chroma_plot_gui.set_curve_axis(table, "UV x (mAU)", 1, True)
+    assert dict(zip(table["key"], table["user_y1"])) == {"UV x (mAU)": True, "Other key": True, "UV x (AU)": False}
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():

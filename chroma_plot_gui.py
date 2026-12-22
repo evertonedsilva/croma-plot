@@ -286,10 +286,18 @@ def fill_typed_units(table, y_axes, use_file_units, start_again=True):
             table.loc[table[f"user_y{number}"], "user_unit"] = typed_unit
 
 
+def curve_rows(table, key):
+    """Which rows of the table (True or False, one for each) are the curve of the key in all its files: the ones with
+    its full_name and unit (as the files have them)."""
+    of_key = table["key"] == key
+    curve = set(zip(table.loc[of_key, "full_name"], table.loc[of_key, "unit"]))
+    return [pair in curve for pair in zip(table["full_name"], table["unit"])]
+
+
 def set_curve_axis(table, key, number, in_axis):
-    """Put the curve of the key in the custom y axis number (1, 2 or 3) in all its files (user_y1...), or take it
-    out."""
-    table.loc[table["key"] == key, f"user_y{number}"] = in_axis
+    """Put the curve of the key in the custom y axis number (1, 2 or 3) in all its files (see curve_rows; user_y1...),
+    or take it out."""
+    table.loc[curve_rows(table, key), f"user_y{number}"] = in_axis
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -364,7 +372,7 @@ def apply_edits(table, initial, edited, use_file_units):
     unit was typed too.
     """
     for key, cells in edited.items():
-        write_cells(table, table["key"] == key, initial[key], cells, use_file_units)
+        write_cells(table, curve_rows(table, key), initial[key], cells, use_file_units)
 
 
 def apply_file_edits(table, initial, edited, use_file_units):
@@ -1245,8 +1253,8 @@ def create_interface():
         """The curves (labels of the list) of a y axis: the ones in it in at least one file of the table of the
         mode (user_y1...), in the order of the list."""
         table = folder_tables['columns'] if free_x.get() else folder_tables['curves']
-        keys = set(table.loc[table[f"user_y{y_axis['number']}"].astype(bool), "key"])
-        return [label for label, key in y_axis['columns'].items() if key in keys]
+        marked = table[f"user_y{y_axis['number']}"].astype(bool)
+        return [label for label, key in y_axis['columns'].items() if marked[curve_rows(table, key)].any()]
 
     def show_axis(y_axis):
         """The list and the button of a y axis show the curves in it in the table (see axis_labels)."""
@@ -1379,7 +1387,7 @@ def create_interface():
             menu = Menu(button, tearoff=0)
             button.config(menu=menu)
             button.grid(row=row, column=column, padx=2, pady=1)
-            rows = draft["key"] == key if index is None else draft.index == index
+            rows = curve_rows(draft, key) if index is None else draft.index == index
 
             def in_axis(number):
                 return bool(draft.loc[rows, f"user_y{number}"].any())
@@ -1491,9 +1499,10 @@ def create_interface():
     def list_items(table):
         """(text, key) of each row of a table of the folder (see scan_folder), for a list: the plot looks for the key.
 
-        The same key can have more than one row (e.g. several files): once in the list. Two keys with the same text
-        (e.g. files with the x axis in ml and in min) show the key itself, so they can be told apart."""
-        table = table.drop_duplicates('key')
+        The same full_name and unit (as the files have them) can have more than one row (e.g. several files): once in
+        the list. Two keys with the same text (e.g. files with the x axis in ml and in min) show the key itself, so they
+        can be told apart."""
+        table = table.drop_duplicates(['full_name', 'unit'])
         items = [(curve_label(name, unit), key) for key, name, unit in zip(table['key'], table['name'], table['unit'])]
         shown = [text for text, _ in items]
         return [(text if shown.count(text) == 1 else key, key) for text, key in items]
