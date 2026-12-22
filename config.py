@@ -42,11 +42,7 @@ class PlotConfig:
     x1_column: str = ""
     x2_column: str = ""
     x3_column: str = ""
-    # Curves chosen by the user for each y axis (keys of the table of the folder, e.g. "pH ml (pH)").
-    # Used only with custom_y_axes.
-    y1_columns: tuple = ()
-    y2_columns: tuple = ()
-    y3_columns: tuple = ()
+    # The curves of each custom y axis are not here: they are in the table of the folder (user_y1, user_y2, user_y3).
     # Type of each custom y axis: "num" = lines (like the wavelengths); "cat" = bars with names (like the
     # fractions). Used only with custom_y_axes.
     y1_type: str = "num"

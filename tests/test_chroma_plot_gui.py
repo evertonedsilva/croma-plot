@@ -116,8 +116,8 @@ def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off
     assert problem is None
 
 
-def test_custom_axes_settings_send_the_curves_type_and_limits_of_each_axis():
-    # The typed unit is not sent here: it goes in the table of the folder (see fill_typed_units).
+def test_custom_axes_settings_send_the_type_and_limits_of_each_axis():
+    # The curves and the typed unit are not sent here: they are in the table of the folder.
     y_axes = [
         y_axis(chosen=["Cond (mS/cm)", "pH (pH)"]),
         y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": (False, 2.0), "max": (True, 100.0)}),
@@ -128,11 +128,11 @@ def test_custom_axes_settings_send_the_curves_type_and_limits_of_each_axis():
     assert problem is None
     assert parameters == {
         "custom_y_axes": True,
-        "y1_columns": ("Cond (mS/cm)", "pH (pH)"), "y1_type": "num",
+        "y1_type": "num",
         "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
-        "y2_columns": ("Fraction (Fraction)",), "y2_type": "cat",
+        "y2_type": "cat",
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
-        "y3_columns": ("UV 1_280 (mAU)",), "y3_type": "num",
+        "y3_type": "num",
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
         # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axes are off and empty.
         "free_x": False, "x1_column": "", "x2_column": "", "x3_column": "",
@@ -148,7 +148,6 @@ def test_custom_axes_settings_with_free_x_send_the_column_of_each_x_axis():
     assert problem is None
     assert (parameters["free_x"], parameters["x1_column"], parameters["x2_column"], parameters["x3_column"]) == (
         True, "Time (min)", "", "Volume (ml)")
-    assert parameters["y3_columns"] == ("Cond (mS/cm)", "pH (pH)")
     assert chroma_plot_gui.PlotConfig(**parameters).x3_column == "Volume (ml)"
 
 
@@ -186,24 +185,32 @@ def typed_units(table):
     return dict(zip(table["key"], table["user_unit"]))
 
 
+def fill_units_of_axes(table, y_axes, **options):
+    """Put the curves chosen in each axis in it (see set_curve_axis), then run fill_typed_units."""
+    for number, axis in enumerate(y_axes, start=1):
+        for key in axis["chosen"]:
+            chroma_plot_gui.set_curve_axis(table, key, number, True)
+    chroma_plot_gui.fill_typed_units(table, y_axes, **options)
+
+
 def test_fill_typed_units_gives_the_typed_unit_to_the_curves_of_an_axis_with_correct_all_on():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  AU "), y_axis(), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
+    fill_units_of_axes(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": "mAU"}
 
 
 def test_fill_typed_units_ignores_the_typed_unit_while_the_correct_all_button_is_off():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=False, unit="AU"), y_axis(), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
+    fill_units_of_axes(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
 def test_fill_typed_units_ignores_an_empty_typed_unit():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="  "), y_axis(), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
+    fill_units_of_axes(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
@@ -211,16 +218,16 @@ def test_fill_typed_units_gives_each_axis_its_unit():
     y_axes = [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="A"),
               y_axis(chosen=["UV (mAU)"], correct_all_checked=True, unit="B"), y_axis()]
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, y_axes, use_file_units=True)
+    fill_units_of_axes(table, y_axes, use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "A", "UV (mAU)": "B"}
 
 
 def test_fill_typed_units_starts_from_the_units_of_the_files_so_unmarking_correct_all_brings_them_back():
     # The same table, plotted with Correct All Y1 and then without it: the unit has the units of the files.
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
-                                             y_axis(), y_axis()], use_file_units=True)
-    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True)
+    fill_units_of_axes(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
+                               y_axis(), y_axis()], use_file_units=True)
+    fill_units_of_axes(table, [y_axis(), y_axis(), y_axis()], use_file_units=True)
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
@@ -228,10 +235,18 @@ def test_fill_typed_units_without_start_again_keeps_the_units_and_only_gives_the
     # After "Edit Curves - Manual" was opened: the unit typed in it stays, and unmarking Correct All Y1 keeps "AU".
     table = two_curves_table()
     table.loc[table["key"] == "UV (mAU)", "user_unit"] = "mV"
-    chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
-                                             y_axis(), y_axis()], use_file_units=True, start_again=False)
-    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True, start_again=False)
+    fill_units_of_axes(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
+                               y_axis(), y_axis()], use_file_units=True, start_again=False)
+    fill_units_of_axes(table, [y_axis(), y_axis(), y_axis()], use_file_units=True, start_again=False)
     assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": "mV"}
+
+
+def test_fill_typed_units_gives_the_typed_unit_only_to_the_files_in_the_axis():
+    # Cond is in Y1, but not in this file (user_y1 False): Correct All Y1 does not give it "AU".
+    table = two_curves_table()
+    chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
+                                             y_axis(), y_axis()], use_file_units=True)
+    assert typed_units(table)["Cond (mS/cm)"] == "mS/cm"
 
 
 def kinds_table():
@@ -271,8 +286,8 @@ def test_fill_typed_units_follows_the_kind_that_the_user_gave():
 def test_fill_typed_units_keeps_the_typed_unit_whatever_use_file_units():
     for use_file_units in (False, True):
         table = kinds_table()
-        chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (uS/cm)"], correct_all_checked=True, unit="S/m"),
-                                                 y_axis(), y_axis()], use_file_units=use_file_units)
+        fill_units_of_axes(table, [y_axis(chosen=["Cond (uS/cm)"], correct_all_checked=True, unit="S/m"),
+                                   y_axis(), y_axis()], use_file_units=use_file_units)
         assert typed_units(table)["Cond (uS/cm)"] == "S/m"
 
 
@@ -468,6 +483,13 @@ def test_apply_file_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_only_
     assert column_of(table, "UV x (mAU)", "user_kind") == {"a.asc": "UV", "b.asc": "Cond"}
     assert column_of(table, "UV x (mAU)", "user_wavelength") == {"a.asc": "280", "b.asc": ""}
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mAU", "b.asc": "mS/cm"}
+
+
+def test_set_curve_axis_puts_the_curve_in_the_axis_in_all_its_files():
+    table = edit_table()
+    chroma_plot_gui.set_curve_axis(table, "UV x (mAU)", 2, True)
+    assert column_of(table, "UV x (mAU)", "user_y2") == {"a.asc": True, "b.asc": True}
+    assert not table.loc[table["key"] != "UV x (mAU)", "user_y2"].any()
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():

@@ -487,10 +487,12 @@ def split_column_name(column):
 # curve in the file (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs). Then the
 # units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit
 # and which the window changes. Then the kind, the wavelength and the name that the user can edit: user_kind and
-# user_wavelength start as kind and wavelength, and user_full_name as name. The columns with no user_ keep what came
-# from the files and are never edited.
+# user_wavelength start as kind and wavelength, and user_full_name as name. Last, user_y1, user_y2 and user_y3: the
+# curve is in the custom y axis in this file (True or False, False at the start). The columns with no user_ keep what
+# came from the files and are never edited.
 ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "kind", "wavelength", "x_unit"]
-TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", "user_full_name"]
+TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", "user_full_name",
+                               "user_y1", "user_y2", "user_y3"]
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
 # next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.
@@ -603,10 +605,12 @@ def make_table(rows, sort_by):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in alphabetical order of the
     columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit and the user_x_unit of every
     row are the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the
-    wavelength, and the user_full_name is the name (the x unit is not corrected yet)."""
+    wavelength, the user_full_name is the name (the x unit is not corrected yet), and the user_y1, user_y2 and user_y3
+    are False."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
-                         user_wavelength=table["wavelength"], user_full_name=table["name"])
+                         user_wavelength=table["wavelength"], user_full_name=table["name"],
+                         user_y1=False, user_y2=False, user_y3=False)
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
 
