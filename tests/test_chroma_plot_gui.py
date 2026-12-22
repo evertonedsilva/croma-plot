@@ -224,6 +224,16 @@ def test_fill_typed_units_starts_from_the_units_of_the_files_so_unmarking_correc
     assert typed_units(table) == {"Cond (mS/cm)": "mS/cm", "UV (mAU)": "mAU"}
 
 
+def test_fill_typed_units_without_start_again_keeps_the_units_and_only_gives_the_typed_ones():
+    # After "Edit Curves - Manual" was opened: the unit typed in it stays, and unmarking Correct All Y1 keeps "AU".
+    table = two_curves_table()
+    table.loc[table["key"] == "UV (mAU)", "user_unit"] = "mV"
+    chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
+                                             y_axis(), y_axis()], use_file_units=True, start_again=False)
+    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True, start_again=False)
+    assert typed_units(table) == {"Cond (mS/cm)": "AU", "UV (mAU)": "mV"}
+
+
 def kinds_table():
     """The table of a folder with a curve of each kind, each one with a unit in the file that is not the fixed one,
     and a curve with no kind (pH)."""
@@ -299,6 +309,14 @@ def test_fill_x_units_starts_from_the_units_of_the_files_so_unmarking_correct_al
     chroma_plot_gui.fill_x_units(table, "min", correct_all=True)
     chroma_plot_gui.fill_x_units(table, "", correct_all=False)
     assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
+
+
+def test_fill_x_units_without_start_again_keeps_the_units_when_correct_all_x_is_unmarked():
+    # After "Edit Curves - Manual" was opened: unmarking Correct All X keeps "min".
+    table = x_units_table()
+    chroma_plot_gui.fill_x_units(table, "min", correct_all=True, start_again=False)
+    chroma_plot_gui.fill_x_units(table, "", correct_all=False, start_again=False)
+    assert x_units(table) == {"a.asc": "min", "b.asc": "min"}
 
 
 def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_corrected():

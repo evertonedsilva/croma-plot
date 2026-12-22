@@ -268,32 +268,38 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
     return parameters, None
 
 
-def fill_typed_units(table, y_axes, use_file_units):
+def fill_typed_units(table, y_axes, use_file_units, start_again=True):
     """Write in the table of the folder (see scan_folder) the user_unit that the plot uses.
 
-    It starts again, so what was written before does not count: with use_file_units ("Use File Units" marked)
+    With start_again, what was written before does not count: with use_file_units ("Use File Units" marked)
     every row takes the unit of its file (unit of the table); without it, a row with a kind (user_kind) takes the
-    fixed unit of its kind (FIXED_UNITS), and the others the unit of the file. Then the curves chosen in each y
-    axis that has "Correct All Yn Units To" on take the unit typed for that axis, whatever use_file_units. y_axes
-    are as in custom_axes_settings, with correct_all_checked and unit (the typed one); a curve chosen in more than
-    one of these axes takes the unit of the last one."""
-    fixed = table["user_kind"].map(FIXED_UNITS)
-    table["user_unit"] = table["unit"] if use_file_units else fixed.fillna(table["unit"])
+    fixed unit of its kind (FIXED_UNITS), and the others the unit of the file. Without start_again (after "Edit
+    Curves - Manual" was opened) every row keeps its unit. Then the curves chosen in each y axis that has "Correct
+    All Yn Units To" on take the unit typed for that axis, whatever use_file_units. y_axes are as in
+    custom_axes_settings, with correct_all_checked and unit (the typed one); a curve chosen in more than one of
+    these axes takes the unit of the last one."""
+    if start_again:
+        fixed = table["user_kind"].map(FIXED_UNITS)
+        table["user_unit"] = table["unit"] if use_file_units else fixed.fillna(table["unit"])
     for axis in y_axes:
         typed_unit = axis["unit"].strip() if axis["correct_all_checked"] else ""
         if typed_unit:
             table.loc[table["key"].isin(axis["chosen"]), "user_unit"] = typed_unit
 
 
-def fill_x_units(table, x_unit, correct_all):
+def fill_x_units(table, x_unit, correct_all, start_again=True):
     """Write in the table of the curves of the folder (see scan_folder) the user_x_unit: the right unit of the x axis
     of each curve, which the conversion starts from.
 
     x_unit is as x_unit_settings gives it. correct_all: the "Correct All X Units To" button is marked, with the
     conversion on or off; every curve then takes x_unit (the typed unit), whatever the unit of its file. Without it,
-    every curve has the unit of its file (x_unit of the table), so what was written before does not count.
+    with start_again every curve has the unit of its file (x_unit of the table), so what was written before does not
+    count; without start_again (after "Edit Curves - Manual" was opened) every curve keeps its unit.
     """
-    table["user_x_unit"] = x_unit if correct_all else table["x_unit"]
+    if correct_all:
+        table["user_x_unit"] = x_unit
+    elif start_again:
+        table["user_x_unit"] = table["x_unit"]
 
 
 def fill_full_names(table):
@@ -875,7 +881,7 @@ def create_interface():
     # tables of the folder when it is changed (write_typed_units), and again when a folder is chosen.
     use_file_units = BooleanVar(value=False)
     Checkbutton(wavelength_row, text="Use File Units", variable=use_file_units,
-                command=lambda: write_typed_units()).pack(side=LEFT, padx=(20, 0))
+                command=lambda: write_typed_units(start_again=True)).pack(side=LEFT, padx=(20, 0))
 
     def clear_choices(chosen, marks, button):
         # Called by "—" in a list (the wavelengths, the curves of a y axis): unmarks everything.
@@ -945,11 +951,12 @@ def create_interface():
     # Plot the names of the fractions (a categorical custom axis always shows its names).
     plot_frac_names = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
-    # Row with the button of the window to edit the curves by hand (only in the standard mode).
+    # Row with the button of the window to edit the curves by hand (in the custom mode, off with the free x and y
+    # columns: see update_edit_curves_button).
     edit_curves_row = Frame(first_rows)
     edit_curves_row.pack(anchor='w')
-    Button(edit_curves_row, text="Edit Curves - Manual", command=lambda: open_edit_curves()).pack(side=LEFT,
-                                                                                                 pady=(2, 0))
+    edit_curves_button = Button(edit_curves_row, text="Edit Curves - Manual", command=lambda: open_edit_curves())
+    edit_curves_button.pack(side=LEFT, pady=(2, 0))
 
     # Row with the choice of the fraction names to show, in one frame. The distance of the right axes,
     # which was at its left, is under the unit of the x axis.
@@ -1043,7 +1050,8 @@ def create_interface():
         # PLOT: the unit of the x axis of each curve, and then its name, so the table shows what will be plotted.
         x_unit = x_unit_settings(detected_x_units_box.get(), correct_all_x_units.get(),
                                  correct_all_x_units_text.get(), False, '', '')[0]['x_unit']
-        fill_x_units(folder_tables['curves'], x_unit, correct_all_x_units.get())
+        fill_x_units(folder_tables['curves'], x_unit, correct_all_x_units.get(),
+                     not edit_state['edit_window_opened'])
         if not edit_state['edit_window_opened']:
             fill_full_names(folder_tables['curves'])
 
@@ -1239,16 +1247,19 @@ def create_interface():
         clear_choices(y_axis['chosen'], y_axis['marks'], y_axis['button'])
         write_typed_units()
 
-    def write_typed_units(*_):
+    def write_typed_units(*_, start_again=False):
         # "Correct All Yn Units To" writes in the tables of the folder as soon as it is marked, its unit typed or a
         # curve of its axis marked, not at PLOT; "Use File Units" too, when it is marked or unmarked. Only what
         # fill_typed_units reads, so a field being typed in (e.g. a limit) does not matter. The keys of one table are
-        # not in the other: there they take only the unit that "Use File Units" gives.
+        # not in the other: there they take only the unit that "Use File Units" gives. The custom mode does not use
+        # the kinds: it always takes the units of the files, as with "Use File Units" marked. After "Edit Curves -
+        # Manual" was opened the units stay (see fill_typed_units), unless start_again ("Use File Units" clicked).
         y_axes = [{"chosen": [y_axis['columns'][label] for label in y_axis['chosen']],
                    "correct_all_checked": y_axis['correct_all_unit'].get(), "unit": y_axis['unit'].get()}
                   for y_axis in y_axes_columns]
+        take_file_units = use_file_units.get() or plot_mode.get() == 'custom'
         for table in folder_tables.values():
-            fill_typed_units(table, y_axes, use_file_units.get())
+            fill_typed_units(table, y_axes, take_file_units, start_again or not edit_state['edit_window_opened'])
 
     def y_axis_values(y_axis):
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
@@ -1287,8 +1298,9 @@ def create_interface():
         edit_rows), "By File" each file with a row for each of its curves (see file_rows). The window edits a copy of
         the table of the curves: changing the mode writes in it what was changed (see apply_edits and
         apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from their x units
-        (see fill_full_names). OK writes what was changed and makes the copy the table of the curves; Cancel closes
-        it with no change."""
+        (see fill_full_names). In the custom mode there is no Type column and, by curve, the y axes of each curve
+        are chosen too. OK writes what was changed and makes the copy the table of the curves; Cancel closes it with
+        no change."""
         table = folder_tables['curves']
         if table.empty:
             messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
@@ -1329,18 +1341,48 @@ def create_interface():
         widest_name.destroy()
         # The mode of the rows shown, what they showed when made (key or index of the row -> cells) and their fields.
         shown = {'mode': None, 'initial': {}, 'cells': {}}
+        # The custom mode does not use the kinds: no Type column. By curve, a last column chooses the y axes of each
+        # curve, in a copy of their lists (labels, in the order of the clicks) that OK gives to the y axes.
+        custom = plot_mode.get() == 'custom'
+        columns = [column for column in EDIT_COLUMNS if not (custom and column == "user_kind")]
+        axis_names = ("Y1", "Y2", "Y3")
+        draft_axes = {name: list(y_axis['chosen']) for name, y_axis in zip(axis_names, y_axes_columns)}
+        curve_labels = {key: label for label, key in y_axes_columns[0]['columns'].items()}
 
-        def add_titles(row, first):
-            """Put on the grid row the titles of the columns, from the grid column first."""
-            for index, title in enumerate(EDIT_COLUMNS.values(), start=first):
+        def add_titles(row, first, axes):
+            """Put on the grid row the titles of the columns, from the grid column first; with axes, "Y Axes" too."""
+            titles = [EDIT_COLUMNS[column] for column in columns] + (["Y Axes"] if axes else [])
+            for index, title in enumerate(titles, start=first):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
-        def add_row(row, values, first):
-            """Put on the grid row, from the grid column first, the fields of one row of the window, with its values;
-            return their texts."""
+        def add_axes_box(row, column, key):
+            """Put on the grid the list of the y axes of the curve of the key, to mark them; its button shows the
+            marked ones, e.g. "Y1, Y3"."""
+            label = curve_labels[key]
+            button = Menubutton(rows_frame, relief=RAISED, width=10)
+            menu = Menu(button, tearoff=0)
+            button.config(menu=menu)
+            button.grid(row=row, column=column, padx=2, pady=1)
+
+            def show_axes():
+                button.config(text=", ".join(name for name in axis_names if label in draft_axes[name]) or NO_CHOICE)
+
+            def mark_axis(name):
+                draft_axes[name] = toggle_choice(draft_axes[name], label)
+                show_axes()
+
+            # Kept with the button: a mark that Python lets go loses its check.
+            button.marks = {name: BooleanVar(button, value=label in draft_axes[name]) for name in axis_names}
+            for name in axis_names:
+                menu.add_checkbutton(label=name, variable=button.marks[name], command=lambda name=name: mark_axis(name))
+            show_axes()
+
+        def add_row(row, values, first, key=None):
+            """Put on the grid row, from the grid column first, the fields of one row of the window, with its values,
+            and the list of the y axes of the curve of the key if there is one; return their texts."""
             texts = {column: StringVar(value=values[column]) for column in EDIT_COLUMNS}
             fields = {}
-            for index, column in enumerate(EDIT_COLUMNS, start=first):
+            for index, column in enumerate(columns, start=first):
                 if column == "user_kind":
                     fields[column] = ttk.Combobox(rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
                                                   state='readonly', width=12)
@@ -1348,6 +1390,8 @@ def create_interface():
                     fields[column] = Entry(rows_frame, textvariable=texts[column],
                                            width=40 if column == "user_full_name" else 10)
                 fields[column].grid(row=row, column=index, padx=2, pady=1)
+            if key is not None:
+                add_axes_box(row, first + len(columns), key)
 
             def follow_kind(*_):
                 # The nm field is on only with UV.
@@ -1365,16 +1409,17 @@ def create_interface():
             for child in rows_frame.winfo_children():
                 child.destroy()
             if mode.get() == 'curve':
-                add_titles(0, 1)
+                add_titles(0, 1, custom)
                 initial = dict(edit_rows(draft))
-                cells = {key: add_row(row, values, 1) for row, (key, values) in enumerate(initial.items(), start=1)}
+                cells = {key: add_row(row, values, 1, key if custom else None)
+                         for row, (key, values) in enumerate(initial.items(), start=1)}
             else:
                 initial = {}
                 cells = {}
                 row = 0
                 for file, curves in file_rows(draft):
                     Label(rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
-                    add_titles(row, 1)
+                    add_titles(row, 1, False)
                     row += 1
                     for index, values in curves:
                         initial[index] = values
@@ -1410,6 +1455,14 @@ def create_interface():
             # wavelengths still in it.
             wavelengths = table_wavelengths(draft)
             fill_wavelength_list(wavelengths, kept_wavelengths(chosen_wavelengths, wavelengths))
+            if custom:
+                # The y axes take the curves marked in the window, as if marked in their lists.
+                for name, y_axis in zip(axis_names, y_axes_columns):
+                    y_axis['chosen'][:] = draft_axes[name]
+                    for label, mark in y_axis['marks'].items():
+                        mark.set(label in draft_axes[name])
+                    y_axis['button'].config(text=choice_button_text(y_axis['chosen']))
+                write_typed_units()
             window.destroy()
 
         Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
@@ -1446,6 +1499,13 @@ def create_interface():
             else:
                 x_axis['frame'].pack_forget()
         fill_axes_lists()
+        update_edit_curves_button()
+
+    def update_edit_curves_button():
+        """The button "Edit Curves - Manual" is off in the custom mode with "FREE CHOOSE ANY COLUMN AS X or Y": it
+        edits the curves, not the columns."""
+        free_columns = plot_mode.get() == 'custom' and free_x.get()
+        edit_curves_button.config(state=DISABLED if free_columns else NORMAL)
 
     # Block of the custom axes, under the unit of the x axis: the button of the free x and y columns, then one
     # column for each pair of axes (X1 above Y1...). It is shown only in the custom mode (apply_plot_mode).
@@ -1506,11 +1566,14 @@ def create_interface():
         else:
             wavelength_row.pack_forget()
             curves_row.pack_forget()
-            edit_curves_row.pack_forget()
+            edit_curves_row.pack(anchor='w', after=size_row)
             # The whole frame: a frame whose rows are all taken out keeps its last size.
             plot_options.grid_remove()
             y_limits.pack_forget()
             axes_block(True)
+        update_edit_curves_button()
+        # The units follow the mode, unless "Edit Curves - Manual" was opened: its units stay (see write_typed_units).
+        write_typed_units()
 
     
     row_interface +=1
