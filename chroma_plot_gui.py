@@ -1286,8 +1286,9 @@ def create_interface():
         """Window "Edit Curves - Manual", with a scroll bar: "By Curve" shows a row for each curve of the folder (see
         edit_rows), "By File" each file with a row for each of its curves (see file_rows). The window edits a copy of
         the table of the curves: changing the mode writes in it what was changed (see apply_edits and
-        apply_file_edits) and shows its rows in the other mode. OK writes what was changed and makes the copy the
-        table of the curves; Cancel closes it with no change."""
+        apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from their x units
+        (see fill_full_names). OK writes what was changed and makes the copy the table of the curves; Cancel closes
+        it with no change."""
         table = folder_tables['curves']
         if table.empty:
             messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
@@ -1309,6 +1310,7 @@ def create_interface():
         for text, value in (("By Curve", 'curve'), ("By File", 'file')):
             Radiobutton(mode_row, text=text, variable=mode, value=value,
                         command=lambda: change_mode()).pack(side=LEFT, padx=5)
+        Button(mode_row, text="Suggest Names", command=lambda: suggest_names()).pack(side=LEFT, padx=(20, 5))
         canvas = Canvas(window, height=400, highlightthickness=0)
         scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
         canvas.configure(yscrollcommand=scroll_bar.set)
@@ -1392,6 +1394,12 @@ def create_interface():
             if mode.get() != shown['mode']:
                 write_fields()
                 show_rows()
+
+        def suggest_names():
+            """Give every curve the name of fill_full_names, from the x units of the window."""
+            write_fields()
+            fill_full_names(draft)
+            show_rows()
 
         show_rows()
 
