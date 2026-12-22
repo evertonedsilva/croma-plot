@@ -399,7 +399,7 @@ def read_header_columns(file_path):
 
 
 def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num=False, all_x=False,
-                      full_names=False):
+                      full_names=False, column_ids=False):
     """Read a Unicorn file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
@@ -407,6 +407,8 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num
     fractions_num: a curve in a fraction unit ("Frac", "Fraction"...) ends in "num" (see new_column_names).
     all_x: every column is named by the rule of the x axis, with no pairs (see new_column_names).
     full_names: the names keep all the words of the header (see new_column_names).
+    column_ids: the columns are named by their letters ("A", "B"...: see column_letter), as the column_id of the
+    tables of scan_folder; default_unit, fractions_num, all_x and full_names are then not used.
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -429,7 +431,10 @@ def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, fractions_num
     df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
                        skipinitialspace=True, nrows=nrows)
     df, columns = drop_empty_columns(df, columns)
-    df.columns = new_column_names(columns, default_unit, fractions_num, all_x, full_names)
+    if column_ids:
+        df.columns = [column_letter(position) for position in range(len(columns))]
+    else:
+        df.columns = new_column_names(columns, default_unit, fractions_num, all_x, full_names)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.
@@ -482,16 +487,16 @@ def split_column_name(column):
 
 # Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name of the file,
 # the name and unit that the files have, the full name (all the words of the header, the one of the unit too), the
-# key (full name + unit, as read with full_names: the name of the column that the plot looks for), the column_id
-# (the letter of the column in its file, see column_letter: it will take the place of the key), and the kind and
-# the wavelength of the curve (see search_columns; "" in the table of the columns), and the unit of the x axis of the
-# curve in the file (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs). Then the
+# column_id (the letter of the column in its file, see column_letter: the plot finds the column in the data by it,
+# see read_unicorn_file), and the kind and the wavelength of the curve (see search_columns; "" in the table of the
+# columns), and the unit of the x axis of the curve in the file (x_unit: NO_UNIT if it has none; "" in the table of
+# the columns, which has no pairs). Then the
 # units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit
 # and which the window changes. Then the kind, the wavelength and the name that the user can edit: user_kind and
 # user_wavelength start as kind and wavelength, and user_full_name as name. Last, user_y1, user_y2 and user_y3: the
 # curve is in the custom y axis in this file (True or False, False at the start). The columns with no user_ keep what
 # came from the files and are never edited.
-ROW_COLUMNS = ["file", "name", "unit", "full_name", "key", "column_id", "kind", "wavelength", "x_unit"]
+ROW_COLUMNS = ["file", "name", "unit", "full_name", "column_id", "kind", "wavelength", "x_unit"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", "user_full_name",
                                "user_y1", "user_y2", "user_y3"]
 
@@ -638,8 +643,8 @@ def scan_folder(folder):
     of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
     with a row for each curve of every file (its value columns, the 2nd, 4th...), in alphabetical order of file
     and then of name: file is the name of the file (the same curve in two files has a row for each), name and
-    unit are the ones of the files, and full_name and key come from the reading with all the words of the header
-    (full_names).
+    unit are the ones of the files, full_name comes from the reading with all the words of the header (full_names),
+    and column_id is the letter of the column in the file.
     columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
     and y columns), in the same order as the curves; a column with no unit has NO_UNIT.
     A missing folder gives ([], 0, [], an empty table, an empty table).
@@ -673,18 +678,17 @@ def scan_folder(folder):
                 pairs = zip(columns[0::2], columns[1::2], full_columns[1::2])
                 for pair, (x_column, column, full_column) in enumerate(pairs):
                     curve_name, curve_unit = split_column_name(column)
-                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0], full_column,
+                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0],
                                  column_letter(2 * pair + 1), "", "", split_column_name(x_column)[1]])
                 search_columns(columns, rows)
                 curve_rows += rows
-                # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here,
-                # and the plot finds it by this name.
+                # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here.
                 all_x_columns = new_column_names(header, all_x=True)
                 all_x_full_columns = new_column_names(header, all_x=True, full_names=True)
                 for position, (column, full_column) in enumerate(zip(all_x_columns, all_x_full_columns)):
                     column_name, column_unit = split_column_name(column)
                     column_rows.append((name, column_name, column_unit, split_column_name(full_column)[0],
-                                        full_column, column_letter(position), "", "", ""))
+                                        column_letter(position), "", "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),

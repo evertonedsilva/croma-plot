@@ -527,25 +527,32 @@ def no_curve_message(file_warnings):
     return "nothing to plot: " + "; ".join(file_warnings)
 
 
-def axis_keys(table, table_file, number):
-    """Keys of the rows of the file table_file in the custom y axis number (1, 2 or 3): user_y1, user_y2 or user_y3
-    True. Each key once, in the order of the table."""
+def axis_columns(table, table_file, number):
+    """column_id of the rows of the file table_file in the custom y axis number (1, 2 or 3): user_y1, user_y2 or
+    user_y3 True. Each one once, in the order of the table."""
     rows = table[(table["file"] == table_file) & table[f"user_y{number}"].astype(bool)]
-    return list(dict.fromkeys(rows["key"]))
+    return list(dict.fromkeys(rows["column_id"]))
 
 
-def find_free_x_pairs(cfg, columns, y_columns, warn):
+def column_labels(table, table_file):
+    """column_id -> name of the column, "<full name> (<unit>)" as the files have them, of the rows of the file
+    table_file, for the warnings."""
+    rows = table[table["file"] == table_file]
+    return {row.column_id: f"{row.full_name} ({row.unit})" for row in rows.itertuples()}
+
+
+def find_free_x_pairs(x_columns, columns, y_columns, warn, labels):
     """Columns found in the file for each pair of the free x axis (X1/Y1, X2/Y2, X3/Y3).
 
-    columns: names of the columns of the file, read with all_x (see new_column_names); y_columns: the columns of
-    Y1, Y2 and Y3 (see axis_keys). Returns, per pair, (x column, y columns found), or None if it is not plotted. Not
-    plotted: a y axis with no column (no warning), or an x column not chosen or not in the file (warning). A y column
-    not in the file is left out with a warning; with none left, the pair is not plotted.
+    x_columns: the columns of X1, X2 and X3 ("" if not chosen); columns: the columns of the file, read with
+    column_ids; y_columns: the columns of Y1, Y2 and Y3 (see axis_columns); labels: column -> its name, for the
+    warnings (a column not in it is named as it is). Returns, per pair, (x column, y columns found), or None if it is
+    not plotted. Not plotted: a y axis with no column (no warning), or an x column not chosen or not in the file
+    (warning). A y column not in the file is left out with a warning; with none left, the pair is not plotted.
     """
     columns = set(columns)
     pairs = []
-    for number, (x_column, y_columns) in enumerate(zip((cfg.x1_column, cfg.x2_column, cfg.x3_column), y_columns),
-                                                   start=1):
+    for number, (x_column, y_columns) in enumerate(zip(x_columns, y_columns), start=1):
         if not y_columns:
             pairs.append(None)
             continue
@@ -554,7 +561,7 @@ def find_free_x_pairs(cfg, columns, y_columns, warn):
             pairs.append(None)
             continue
         if x_column not in columns:
-            warn(f"{x_column} missing")
+            warn(f"{labels.get(x_column, x_column)} missing")
             pairs.append(None)
             continue
         found = []
@@ -562,7 +569,7 @@ def find_free_x_pairs(cfg, columns, y_columns, warn):
             if y_column in columns:
                 found.append(y_column)
             else:
-                warn(f"{y_column} missing")
+                warn(f"{labels.get(y_column, y_column)} missing")
         pairs.append((x_column, found) if found else None)
     return pairs
 
@@ -577,15 +584,16 @@ def free_x_axis_label(names_and_units):
     return names + (f" ({units})" if units else "")
 
 
-def free_name_and_unit(cfg, columns_table, column):
-    """(name, unit) of a column of the free x axis, from its row in columns_table (the key is column).
+def free_name_and_unit(cfg, columns_table, table_file, column):
+    """(name, unit) of a column of the free x axis, from its row in columns_table (the file table_file and the
+    column_id column).
 
     The unit is the user_unit of the row. A column with no unit (NO_UNIT) takes the unit chosen in the config
-    for the x axis, if there is one. Raises ValueError if the table has no row with that key.
+    for the x axis, if there is one. Raises ValueError if the table has no row with that file and column_id.
     """
-    rows = columns_table[columns_table["key"] == column]
+    rows = columns_table[(columns_table["file"] == table_file) & (columns_table["column_id"] == column)]
     if rows.empty:
-        raise ValueError(f"{column} is not in the table of the folder")
+        raise ValueError(f"{column} of {table_file} is not in the table of the folder")
     row = rows.iloc[0]
     unit = row["user_unit"]
     return row["name"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
@@ -595,32 +603,40 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
     """Make the figure of the free x axis: the y columns of each pair against its x column (see
     find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
 
-    The columns of each y axis come from columns_table (see axis_keys; table_file: the name of the file in it), and
-    data_raw was read with full_names. Returns the lines, for the legend. Raises ValueError when none of the chosen
+    The columns of each y axis come from columns_table (see axis_columns; table_file: the name of the file in it),
+    and data_raw was read with column_ids. The x columns of the config are (full_name, unit): each one is found in
+    the file by its row of columns_table. Returns the lines, for the legend. Raises ValueError when none of the chosen
     columns is in the file.
     """
-    y_columns = [axis_keys(columns_table, table_file, number) for number in (1, 2, 3)]
+    rows = columns_table[columns_table["file"] == table_file]
+    column_ids = {(row.full_name, row.unit): row.column_id for row in rows.itertuples()}
+    # A column not in the file keeps its name, for the warning; one not chosen is "".
+    x_columns = [column_ids.get(curve, f"{curve[0]} ({curve[1]})") if curve else ""
+                 for curve in (cfg.x1_column, cfg.x2_column, cfg.x3_column)]
+    y_columns = [axis_columns(columns_table, table_file, number) for number in (1, 2, 3)]
     axes_curves = []
-    for pair in find_free_x_pairs(cfg, data_raw.columns, y_columns, warn):
+    pairs = find_free_x_pairs(x_columns, data_raw.columns, y_columns, warn, column_labels(columns_table, table_file))
+    for pair in pairs:
         found = []
         if pair is not None:
             x_column, y_columns = pair
             for y_column in y_columns:
-                name, unit = free_name_and_unit(cfg, columns_table, y_column)
+                name, unit = free_name_and_unit(cfg, columns_table, table_file, y_column)
                 found.append((name, x_column, y_column, unit))
         axes_curves.append(found)
     if not any(axes_curves):
         raise ValueError(f"none of the chosen columns in {file_name}")
     x_columns = [volume for found in axes_curves for _, volume, _, _ in found]
-    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, column) for column in x_columns])
+    x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, table_file, column)
+                                 for column in x_columns])
     return draw_y_axes(cfg, data_raw, axes_curves, x_label)
 
 
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table, table_file):
     """Make the figure with the curves chosen for Y1 (left), Y2 (right) and Y3 (further right).
 
-    The curves of each axis are the ones of the file in it in curves_table (see axis_keys), and data_raw was read
-    with full_names; table_file is the name of the file in the table (with its extension). The unit of the x axis of
+    The curves of each axis are the ones of the file in it in curves_table (see axis_columns), and data_raw was read
+    with column_ids; table_file is the name of the file in the table (with its extension). The unit of the x axis of
     each curve is its user_x_unit; one with no unit (NO_UNIT) takes x_unit, as the reading gives it to the x columns
     with no unit. With the conversion, a curve in x_unit is converted to convert_to_unit (its x column divided by the
     factor, a flow, e.g. 0.5 ml/min). A curve not in the data of the file, or whose x axis is not in elution_unit, is
@@ -631,19 +647,19 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
     """
     columns = list(data_raw.columns)
     rows = curves_table[curves_table["file"] == table_file]
+    column_names = column_labels(curves_table, table_file)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     data = data_raw.copy()
     # For each axis, the chosen curves found in the file: (name, x column, y column, unit) each.
     axes_curves = []
     for number in (1, 2, 3):
         found = []
-        for column in axis_keys(curves_table, table_file, number):
-            matching = rows[rows["key"] == column]
+        for column in axis_columns(curves_table, table_file, number):
             # A curve is a value column (2nd, 4th...): its x column is the one right before it.
-            if column not in columns or columns.index(column) % 2 == 0 or matching.empty:
-                warn(f"{column} missing")
+            if column not in columns or columns.index(column) % 2 == 0:
+                warn(f"{column_names[column]} missing")
                 continue
-            row = matching.iloc[0]
+            row = rows[rows["column_id"] == column].iloc[0]
             volume = columns[columns.index(column) - 1]
             unit = (cfg.x_unit or NO_UNIT) if row["user_x_unit"] == NO_UNIT else row["user_x_unit"]
             if converting and unit == cfg.x_unit:
@@ -651,7 +667,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
                 data[volume] = data_raw[volume] / cfg.conversion_factor
                 unit = cfg.convert_to_unit
             if unit != elution_unit:
-                warn(f"{column} is in {unit}, not {elution_unit}")
+                warn(f"{column_names[column]} is in {unit}, not {elution_unit}")
                 continue
             corrected = row["x_unit"] != NO_UNIT and row["user_x_unit"] != row["x_unit"]
             found.append((row["full_name"] if corrected else row["name"], volume, column, row["user_unit"]))
@@ -754,15 +770,15 @@ def file_curves(table, file_name, columns, source_unit):
     from the table of the curves of its folder (see scan_folder), in the order of the table.
 
     file_name is the name of the file with its extension, and columns are the names of its columns, read with
-    full_names: a curve is found by its key, and its x column is the one right before it. A curve not in the
+    column_ids: a curve is found by its column_id, and its x column is the one right before it. A curve not in the
     columns is left out. The unit is the user_x_unit; a curve whose x axis has no unit (NO_UNIT) takes source_unit,
     the unit chosen in the window, as the reading gives it to the x columns with no unit.
     """
     columns = list(columns)
     for row in table[table["file"] == file_name].itertuples():
-        if row.user_kind and row.key in columns:
+        if row.user_kind and row.column_id in columns:
             unit = source_unit if row.user_x_unit == NO_UNIT else row.user_x_unit
-            yield row, (columns[columns.index(row.key) - 1], row.key, unit)
+            yield row, (columns[columns.index(row.column_id) - 1], row.column_id, unit)
 
 
 def table_curves(table, file_name, columns, source_unit):
@@ -776,22 +792,23 @@ def table_uv_without_wavelength(table, file_name, columns, source_unit):
     """y column -> (x column, y column, unit of the x axis) of the UV curves of a file with no wavelength (found by
     the word "UV" or by the unit "mAU" only, or whose wavelength the user erased), by user_kind and user_wavelength,
     in the order of the table (see file_curves). table_curves cannot keep them: they would all be ("UV", "")."""
-    return {row.key: curve for row, curve in file_curves(table, file_name, columns, source_unit)
+    return {row.column_id: curve for row, curve in file_curves(table, file_name, columns, source_unit)
             if row.user_kind == "UV" and not row.user_wavelength}
 
 
 def table_kind_curves(table, file_name, columns, source_unit, kind):
     """y column -> (x column, y column, unit of the x axis) of every curve of a file whose user_kind is kind (e.g.
     "Cond"), in the order of the table (see file_curves): a file can have more than one curve of a kind."""
-    return {row.key: curve for row, curve in file_curves(table, file_name, columns, source_unit)
+    return {row.column_id: curve for row, curve in file_curves(table, file_name, columns, source_unit)
             if row.user_kind == kind}
 
 
 def table_names(table, file_name):
-    """y column (key) -> (user_full_name, user_unit) of the curves of a file, from the table of the curves of its
-    folder (see scan_folder), to show with raw_col_names ("Use Column Labels"), and in the legend of a UV curve with
-    no wavelength."""
-    return {row.key: (row.user_full_name, row.user_unit) for row in table[table["file"] == file_name].itertuples()}
+    """y column (column_id) -> (user_full_name, user_unit) of the curves of a file, from the table of the curves of
+    its folder (see scan_folder), to show with raw_col_names ("Use Column Labels"), and in the legend of a UV curve
+    with no wavelength."""
+    return {row.column_id: (row.user_full_name, row.user_unit)
+            for row in table[table["file"] == file_name].itertuples()}
 
 
 def convert_curves(data, curves, source_unit, target_unit, factor):
@@ -835,7 +852,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
     table (see scan_folder): the table of the columns with the free x axis, else the table of the curves. Every mode
-    reads the columns with all the words of the header (full_names), and finds them by the keys of the table: the
+    reads the columns named by their letters (column_ids), and finds them by the column_id of the table: the
     custom y axes, the curves chosen; the standard mode, the curves of the file by their user_kind and
     user_wavelength, with the unit of each x axis (user_x_unit).
     The title is the name of the file without its extension. The saved files have that name too, or, with
@@ -848,18 +865,16 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     warn = partial(add_warning, file_warnings, file_name)
 
     if cfg.custom_y_axes and cfg.free_x:
-        # Free x axis: every column named as an x axis column (all_x) with all the words of the header, with no
-        # unit chosen in the config: the columns chosen are the keys of the table, and a column with no unit takes
+        # Free x axis: the columns chosen are found by the column_id of the table, and a column with no unit takes
         # the unit chosen in the config only in the labels. "Correct All X Units To" and the conversion are not
         # used: with no pairs, they would change columns that may be y.
-        data = read_unicorn_file(file_path, all_x=True, full_names=True)
+        data = read_unicorn_file(file_path, column_ids=True)
         legend_items = draw_free_x_axes(cfg, data, warn, file_name, table, os.path.basename(file_path))
         save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
-    # Every file is read the same way: with all the words of the header (full_names), as the keys of the table.
-    # The unit chosen in the config is the one of the x columns that have no unit.
-    df_data_raw = read_unicorn_file(file_path, default_unit=cfg.x_unit or NO_UNIT, full_names=True)
+    # Every file is read the same way: the columns named by their letters, as the column_id of the table.
+    df_data_raw = read_unicorn_file(file_path, column_ids=True)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
 
     # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),

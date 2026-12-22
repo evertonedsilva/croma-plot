@@ -237,20 +237,21 @@ def single_choice_button_text(label):
     return f"{label}   ▼"
 
 
-def custom_axes_settings(custom, y_axes, free_x=False, x_columns=("", "", "")):
+def custom_axes_settings(custom, y_axes, free_x=False, x_columns=((), (), ())):
     """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
     a dict with chosen (the curves), type ("num" or "cat") and limits ({"min": (auto, value), "max": (auto, value)}).
     The curves and the typed unit are not sent: they are in the table of the folder (user_y1..., fill_typed_units).
     free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_columns are then the columns chosen for X1, X2 and X3
-    ("" = none), sent only with it. problem is the reason why the plot cannot go on, or None.
+    ((full_name, unit) as the files have them; () = none), sent only with it. problem is the reason why the plot
+    cannot go on, or None.
     """
     if not custom:
         return {"custom_y_axes": False}, None
     parameters = {"custom_y_axes": True, "free_x": free_x}
     for number, x_column in enumerate(x_columns, start=1):
-        parameters[f"x{number}_column"] = x_column if free_x else ""
+        parameters[f"x{number}_column"] = x_column if free_x else ()
     for number, axis in enumerate(y_axes, start=1):
         parameters[f"y{number}_type"] = axis["type"]
         for limit in ("min", "max"):
@@ -298,10 +299,17 @@ def curve_rows(table, rows):
     return [pair in curve for pair in zip(table["full_name"], table["unit"])]
 
 
-def set_curve_axis(table, key, number, in_axis):
-    """Put the curve of the key in the custom y axis number (1, 2 or 3) in all its files (see curve_rows; user_y1...),
-    or take it out."""
-    table.loc[curve_rows(table, table["key"] == key), f"user_y{number}"] = in_axis
+def named_rows(table, curve):
+    """Which rows of the table (True or False, one for each) are the curve, (full_name, unit) as the files have them,
+    in all its files."""
+    full_name, unit = curve
+    return (table["full_name"] == full_name) & (table["unit"] == unit)
+
+
+def set_curve_axis(table, curve, number, in_axis):
+    """Put the curve, (full_name, unit) as the files have them, in the custom y axis number (1, 2 or 3) in all its
+    files (see named_rows; user_y1...), or take it out."""
+    table.loc[named_rows(table, curve), f"user_y{number}"] = in_axis
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -1240,7 +1248,7 @@ def create_interface():
     def fill_x_column_list(x_axis, items):
         """Put the columns of the folder in the list of a free x axis, one choice only, with "—" (no column)
         first and chosen; with no column (no folder), the list is empty, like the ones of the y axes.
-        items are (label, real name of the column); the real name is kept to be sent."""
+        items are (label, (full_name, unit) of the column); the full_name and the unit are kept to be sent."""
         x_axis['chosen'].set('')
         x_axis['menu'].delete(0, END)
         x_axis['columns'].clear()
@@ -1258,8 +1266,7 @@ def create_interface():
         mode (user_y1...), in the order of the list."""
         table = folder_tables['columns'] if free_x.get() else folder_tables['curves']
         marked = table[f"user_y{y_axis['number']}"].astype(bool)
-        return [label for label, key in y_axis['columns'].items()
-                if marked[curve_rows(table, table["key"] == key)].any()]
+        return [label for label, curve in y_axis['columns'].items() if marked[named_rows(table, curve)].any()]
 
     def show_axis(y_axis):
         """The list and the button of a y axis show the curves in it in the table (see axis_labels)."""
@@ -1285,9 +1292,9 @@ def create_interface():
     def write_typed_units(*_, start_again=False):
         # "Correct All Yn Units To" writes in the tables of the folder as soon as it is marked, its unit typed or a
         # curve of its axis marked, not at PLOT; "Use File Units" too, when it is marked or unmarked. Only what
-        # fill_typed_units reads, so a field being typed in (e.g. a limit) does not matter. The keys of one table are
-        # not in the other: there they take only the unit that "Use File Units" gives. The custom mode does not use
-        # the kinds: it always takes the units of the files, as with "Use File Units" marked. After "Edit Curves -
+        # fill_typed_units reads, so a field being typed in (e.g. a limit) does not matter. The curves of one table
+        # are not in the other: there they take only the unit that "Use File Units" gives. The custom mode does not
+        # use the kinds: it always takes the units of the files, as with "Use File Units" marked. After "Edit Curves -
         # Manual" was opened the units stay (see fill_typed_units), unless start_again ("Use File Units" clicked).
         y_axes = [{"correct_all_checked": y_axis['correct_all_unit'].get(), "unit": y_axis['unit'].get()}
                   for y_axis in y_axes_columns]
@@ -1304,8 +1311,8 @@ def create_interface():
 
     def fill_curve_list(y_axis, items):
         """Put the curves (or the columns) of the folder in the list of a y axis, with none marked: the custom
-        mode needs the user to choose them. items are (label, real name of the column): the list shows the
-        label, and the real name (the key of the table) is kept. "—" (none) comes first and unmarks everything."""
+        mode needs the user to choose them. items are (label, (full_name, unit) of the column): the list shows the
+        label, and the full_name and the unit are kept. "—" (none) comes first and unmarks everything."""
         y_axis['menu'].delete(0, END)
         y_axis['marks'].clear()
         y_axis['columns'].clear()
@@ -1505,15 +1512,17 @@ def create_interface():
         Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
 
     def list_items(table):
-        """(text, key) of each row of a table of the folder (see scan_folder), for a list: the plot looks for the key.
+        """(text, (full_name, unit)) of each curve of a table of the folder (see scan_folder), for a list: the plot
+        finds the curve in each file by its full_name and unit (as the files have them).
 
-        The same full_name and unit (as the files have them) can have more than one row (e.g. several files): once in
-        the list. Two keys with the same text (e.g. files with the x axis in ml and in min) show the key itself, so they
-        can be told apart."""
+        The same full_name and unit can have more than one row (e.g. several files): once in the list. Two curves with
+        the same text (e.g. files with the x axis in ml and in min) show "<full name> (<unit>)", so they can be told
+        apart."""
         table = table.drop_duplicates(['full_name', 'unit'])
-        items = [(curve_label(name, unit), key) for key, name, unit in zip(table['key'], table['name'], table['unit'])]
+        items = [(curve_label(name, unit), (full_name, unit))
+                 for name, full_name, unit in zip(table['name'], table['full_name'], table['unit'])]
         shown = [text for text, _ in items]
-        return [(text if shown.count(text) == 1 else key, key) for text, key in items]
+        return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 
     def fill_axes_lists():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
@@ -1943,8 +1952,8 @@ def create_interface():
             if y_order_problem:
                 messagebox.showwarning("Y axes limits", y_order_problem)
                 return
-        # The lists of X1, X2 and X3 show curve_label, but the plot looks for the real name of the column.
-        x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), '') for x_axis in x_axes_boxes]
+        # The lists of X1, X2 and X3 show curve_label, but the plot looks for the full_name and the unit of the column.
+        x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), ()) for x_axis in x_axes_boxes]
         y_axes_values = [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else []
         custom_parameters, custom_problem = custom_axes_settings(
             custom, y_axes_values, free_x=free_x.get(), x_columns=x_columns)

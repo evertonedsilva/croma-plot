@@ -448,18 +448,30 @@ def write_254_and_cond_file(folder):
 
 @dataclasses.dataclass
 class AxesConfig(PlotConfig):
-    """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3, which mark_axes writes in the table."""
+    """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)"), which mark_axes
+    writes in the table."""
     y1_columns: tuple = ()
     y2_columns: tuple = ()
     y3_columns: tuple = ()
 
 
 def mark_axes(cfg, table):
-    """Put the curves of the lists of cfg in the custom y axes of the table, as the window does; return the table."""
+    """Put the curves of the lists of cfg ("<full name> (<unit>)", as the files have them) in the custom y axes of the
+    table, as the window does; return the table."""
     for number in (1, 2, 3):
-        for key in getattr(cfg, f"y{number}_columns", ()):
-            chroma_plot_gui.set_curve_axis(table, key, number, True)
+        for name in getattr(cfg, f"y{number}_columns", ()):
+            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True)
     return table
+
+
+def names(table):
+    """"<full name> (<unit>)" of each row of the table, as the files have them (see mark_axes)."""
+    return [f"{full_name} ({unit})" for full_name, unit in zip(table["full_name"], table["unit"])]
+
+
+def named(table, name):
+    """Which rows of the table are the curve of name, "<full name> (<unit>)", in all its files (see named_rows)."""
+    return chroma_plot_gui.named_rows(table, reader.split_column_name(name))
 
 
 def window_table(cfg, folder, correct_all=False):
@@ -757,7 +769,7 @@ def test_a_typed_limit_on_the_wrong_side_of_the_automatic_one_is_not_plotted(tmp
 def test_a_typed_limit_of_the_custom_axes_on_the_wrong_side_of_the_automatic_one_is_not_plotted(
         tmp_path, limits, message):
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = custom_config(y1_columns=tuple(curves_table_of(path)["key"]), **limits)
+    cfg = custom_config(y1_columns=tuple(names(curves_table_of(path))), **limits)
     with pytest.raises(ValueError, match=re.escape(message)):
         plot_file(cfg, path, tmp_path)
 
@@ -898,32 +910,37 @@ FREE_X_COLUMNS = ["Time (min)", "UV (mAU)", "Cond (mS/cm)", "pH (pH)"]
 
 
 def test_find_free_x_pairs_gives_the_x_column_and_the_y_columns_of_each_pair():
-    cfg = PlotConfig(free_x=True, x1_column="Time (min)", x3_column="Time (min)")
     warnings = []
     y_columns = (["UV (mAU)", "Cond (mS/cm)"], [], ["pH (pH)"])
-    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, y_columns, warnings.append) == [
-        ("Time (min)", ["UV (mAU)", "Cond (mS/cm)"]), None, ("Time (min)", ["pH (pH)"])]
+    assert plotting.find_free_x_pairs(("Time (min)", "", "Time (min)"), FREE_X_COLUMNS, y_columns, warnings.append,
+                                      {}) == [("Time (min)", ["UV (mAU)", "Cond (mS/cm)"]), None,
+                                              ("Time (min)", ["pH (pH)"])]
     # Y2 has no column: nothing to plot there, and nothing to warn.
     assert warnings == []
 
 
 def test_find_free_x_pairs_leave_out_the_pair_whose_x_column_is_not_in_the_file():
-    cfg = PlotConfig(free_x=True, x1_column="Volume (ml)", x2_column="Time (min)")
     warnings = []
     y_columns = (["UV (mAU)"], ["Cond (mS/cm)"], [])
-    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, y_columns, warnings.append) == [
-        None, ("Time (min)", ["Cond (mS/cm)"]), None]
+    assert plotting.find_free_x_pairs(("Volume (ml)", "Time (min)", ""), FREE_X_COLUMNS, y_columns, warnings.append,
+                                      {}) == [None, ("Time (min)", ["Cond (mS/cm)"]), None]
     assert warnings == ["Volume (ml) missing"]
 
 
 def test_find_free_x_pairs_leave_out_only_the_y_column_that_is_not_in_the_file():
-    cfg = PlotConfig(free_x=True, x1_column="Time (min)", x2_column="Time (min)")
     warnings = []
     y_columns = (["Temp (C)", "UV (mAU)"], ["Conc (%)"], [])
     # Y2 has none of its columns: the pair is left out.
-    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, y_columns, warnings.append) == [
-        ("Time (min)", ["UV (mAU)"]), None, None]
+    assert plotting.find_free_x_pairs(("Time (min)", "Time (min)", ""), FREE_X_COLUMNS, y_columns, warnings.append,
+                                      {}) == [("Time (min)", ["UV (mAU)"]), None, None]
     assert warnings == ["Temp (C) missing", "Conc (%) missing"]
+
+
+def test_find_free_x_pairs_name_the_columns_of_the_warnings_by_the_labels():
+    warnings = []
+    assert plotting.find_free_x_pairs(("E", "A", ""), ["A", "B"], (["B"], ["F"], []), warnings.append,
+                                      {"E": "Volume (ml)", "F": "Temp (C)"}) == [None, None, None]
+    assert warnings == ["Volume (ml) missing", "Temp (C) missing"]
 
 
 @pytest.mark.parametrize("names_and_units, label", [
@@ -951,9 +968,9 @@ def free_x_file(folder):
     {"x_unit": "ml"},
 ])
 def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, monkeypatch, unit_changes):
-    # The columns chosen are the keys of the table of the columns: all the words of the header and the unit.
-    cfg = custom_config(free_x=True, x1_column="Time min (min)", y1_columns=("UV mAU (mAU)",),
-                        x2_column="Time min (min)", y2_columns=("Cond mS/cm (mS/cm)", "Temp C (C)"), **unit_changes)
+    # The columns chosen are the full names and the units of the table of the columns: all the words of the header.
+    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",),
+                        x2_column=("Time min", "min"), y2_columns=("Cond mS/cm (mS/cm)", "Temp C (C)"), **unit_changes)
     path = free_x_file(tmp_path)
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, columns_table_of(path)))
     plt.close(figure)
@@ -967,13 +984,13 @@ def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, m
     assert list(uv.get_ydata()) == [i * 10 for i in range(10)]
 
 
-def test_free_x_finds_a_column_with_no_unit_by_its_key_in_the_lists(tmp_path, monkeypatch):
+def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, monkeypatch):
     # The table names a column with no unit with NO_UNIT ("Level (NaN)"); the plot shows the unit of the x axis.
     rows = [[f"{i},0", f"{i * 10},0", f"{i * 3},0"] for i in range(10)]
     path = tmp_path / "no_unit.asc"
     path.write_text("\n".join(["Time\tUV\tLevel", "min\tmAU\t"] + ["\t".join(row) for row in rows]), encoding="latin-1")
-    cfg = custom_config(free_x=True, x_unit="ml", x1_column="Level (NaN)", y1_columns=("UV mAU (mAU)",),
-                        x2_column="Time min (min)", y2_columns=("Level (NaN)",))
+    cfg = custom_config(free_x=True, x_unit="ml", x1_column=("Level", "NaN"), y1_columns=("UV mAU (mAU)",),
+                        x2_column=("Time min", "min"), y2_columns=("Level (NaN)",))
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, columns_table_of(path)))
     plt.close(figure)
 
@@ -984,10 +1001,10 @@ def test_free_x_finds_a_column_with_no_unit_by_its_key_in_the_lists(tmp_path, mo
 
 def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monkeypatch):
     # The x axis reads the user_unit too: a column used as x and as y has one unit.
-    cfg = custom_config(free_x=True, x1_column="Time min (min)", y1_columns=("UV mAU (mAU)",))
+    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",))
     path = free_x_file(tmp_path)
     table = mark_axes(cfg, columns_table_of(path))
-    table.loc[table["key"] == "Time min (min)", "user_unit"] = "h"
+    table.loc[named(table, "Time min (min)"), "user_unit"] = "h"
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
 
@@ -996,62 +1013,61 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     # The user_unit starts as the unit of the files; a typed unit replaces it.
-    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "B", "Cond", "", "ml"),
-                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "D", "UV", "", "ml")], ["name"])
-    table.loc[table["key"] == "UV (mAU)", "user_unit"] = "AU"
-    assert plotting.free_name_and_unit(PlotConfig(), table, "Cond (mS/cm)") == ("Cond", "mS/cm")
-    assert plotting.free_name_and_unit(PlotConfig(), table, "UV (mAU)") == ("UV", "AU")
+    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "B", "Cond", "", "ml"),
+                               ("a.asc", "UV", "mAU", "UV", "D", "UV", "", "ml")], ["name"])
+    table.loc[named(table, "UV (mAU)"), "user_unit"] = "AU"
+    assert plotting.free_name_and_unit(PlotConfig(), table, "a.asc", "B") == ("Cond", "mS/cm")
+    assert plotting.free_name_and_unit(PlotConfig(), table, "a.asc", "D") == ("UV", "AU")
 
 
 def edited_curves_table():
     """Table of the curves of a.asc: a UV 280 that the user made Cond, a curve with no kind that the user made
     Fraction, a Cond that the user left with no kind ("") and a UV 254 whose wavelength the user erased."""
-    rows = [("a.asc", "UV 1_280", "mAU", "UV 1_280", "UV 1_280 (mAU)", "B", "UV", "280", "ml"),
-            ("a.asc", "Frac", "num", "Frac", "Frac (num)", "D", "", "", "ml"),
-            ("a.asc", "Cond", "mS/cm", "Cond", "Cond (mS/cm)", "F", "Cond", "", "ml"),
-            ("a.asc", "UV 1_254", "mAU", "UV 1_254", "UV 1_254 (mAU)", "H", "UV", "254", "ml")]
+    rows = [("a.asc", "UV 1_280", "mAU", "UV 1_280", "B", "UV", "280", "ml"),
+            ("a.asc", "Frac", "num", "Frac", "D", "", "", "ml"),
+            ("a.asc", "Cond", "mS/cm", "Cond", "F", "Cond", "", "ml"),
+            ("a.asc", "UV 1_254", "mAU", "UV 1_254", "H", "UV", "254", "ml")]
     table = reader.make_table(rows, ["name"])
     edits = {"UV 1_280 (mAU)": ("Cond", ""), "Frac (num)": ("Fraction", ""), "Cond (mS/cm)": ("", ""),
              "UV 1_254 (mAU)": ("UV", "")}
-    for key, (kind, wavelength) in edits.items():
-        table.loc[table["key"] == key, ["user_kind", "user_wavelength"]] = [kind, wavelength]
+    for name, (kind, wavelength) in edits.items():
+        table.loc[named(table, name), ["user_kind", "user_wavelength"]] = [kind, wavelength]
     return table
 
 
-EDITED_COLUMNS = ["x", "UV 1_280 (mAU)", "x", "Frac (num)", "x", "Cond (mS/cm)", "x", "UV 1_254 (mAU)"]
+# The columns of a.asc of edited_curves_table, as the reading with column_ids gives them.
+EDITED_COLUMNS = ["A", "B", "C", "D", "E", "F", "G", "H"]
 
 
 def test_table_curves_finds_the_curves_by_the_user_kind_and_the_user_wavelength():
     # The kind and the wavelength of the files do not count: a curve with no user_kind is left out.
     curves = plotting.table_curves(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
-    assert curves == {("Fraction", ""): ("x", "Frac (num)", "ml"), ("Cond", ""): ("x", "UV 1_280 (mAU)", "ml"),
-                      ("UV", ""): ("x", "UV 1_254 (mAU)", "ml")}
+    assert curves == {("Fraction", ""): ("C", "D", "ml"), ("Cond", ""): ("A", "B", "ml"), ("UV", ""): ("G", "H", "ml")}
 
 
 def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of_the_file():
-    table = reader.make_table([("a.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "", "ml"),
-                               ("b.asc", "UV", "mAU", "UV x", "UV x (mAU)", "B", "UV", "", "ml")], ["file"])
+    table = reader.make_table([("a.asc", "UV", "mAU", "UV x", "B", "UV", "", "ml"),
+                               ("b.asc", "UV", "mAU", "UV x", "B", "UV", "", "ml")], ["file"])
     table.loc[table["file"] == "a.asc", ["user_full_name", "user_unit"]] = ["My UV", "AU"]
-    assert plotting.table_names(table, "a.asc") == {"UV x (mAU)": ("My UV", "AU")}
+    assert plotting.table_names(table, "a.asc") == {"B": ("My UV", "AU")}
 
 
 def test_table_uv_without_wavelength_reads_the_user_kind_and_the_user_wavelength():
     curves = plotting.table_uv_without_wavelength(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
-    assert curves == {"UV 1_254 (mAU)": ("x", "UV 1_254 (mAU)", "ml")}
+    assert curves == {"H": ("G", "H", "ml")}
 
 
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
-    cfg = custom_config(free_x=True, x1_column="Volume (ml)", y1_columns=("UV (mAU)",))
+    cfg = custom_config(free_x=True, x1_column=("Volume", "ml"), y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
     with pytest.raises(ValueError, match="none of the chosen columns"):
         chroma_plotting(cfg, path, tmp_path, mark_axes(cfg, columns_table_of(path)))
 
 
 def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
-    cfg = PlotConfig(free_x=True)
     warnings = []
-    assert plotting.find_free_x_pairs(cfg, FREE_X_COLUMNS, ([], ["UV (mAU)"], []), warnings.append) == [
-        None, None, None]
+    assert plotting.find_free_x_pairs(("", "", ""), FREE_X_COLUMNS, ([], ["UV (mAU)"], []), warnings.append,
+                                      {}) == [None, None, None]
     assert warnings == ["no column for X2"]
 
 
@@ -1145,11 +1161,12 @@ def columns_table_of(path):
     return reader.scan_folder(path.parent)[4]
 
 
-def test_custom_y_axes_with_the_table_find_the_curve_by_its_key_and_name_it_by_the_table(tmp_path, monkeypatch):
+def test_custom_y_axes_with_the_table_find_the_curve_by_its_full_name_and_name_it_by_the_table(tmp_path,
+                                                                                               monkeypatch):
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
-    assert list(table["key"]) == ["Run:10_UV1_280nm ml (mAU)"]
-    cfg = custom_config(y1_columns=tuple(table["key"]))
+    assert names(table) == ["Run:10_UV1_280nm ml (mAU)"]
+    cfg = custom_config(y1_columns=tuple(names(table)))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
     plt.close(figure)
@@ -1162,7 +1179,7 @@ def test_custom_y_axes_use_the_user_unit_of_the_table(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
     table["user_unit"] = "AU"
-    cfg = custom_config(y1_columns=tuple(table["key"]))
+    cfg = custom_config(y1_columns=tuple(names(table)))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
     plt.close(figure)
@@ -1178,7 +1195,7 @@ def test_correct_all_x_with_the_table_names_the_curve_by_its_full_name_only_with
         tmp_path, monkeypatch, x_unit, expected):
     # The table is the one of the window, with the user_x_unit of Correct All X.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = custom_config(x_unit=x_unit, y1_columns=tuple(curves_table_of(path)["key"]))
+    cfg = custom_config(x_unit=x_unit, y1_columns=tuple(names(curves_table_of(path))))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, correct_all=True)
     plt.close(figure)
@@ -1193,7 +1210,7 @@ def test_custom_y_axes_convert_from_the_user_x_unit_of_the_table(tmp_path, monke
     table = curves_table_of(path)
     table["user_x_unit"] = "min"
     cfg = custom_config(x_unit="min", convert_x_unit=True, convert_to_unit="s", conversion_factor=0.5,
-                        y1_columns=tuple(table["key"]))
+                        y1_columns=tuple(names(table)))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
     plt.close(figure)
@@ -1572,13 +1589,13 @@ def test_extra_colors_go_on_after_the_absorbance_curves_in_the_order_of_the_kind
 
 
 def test_table_kind_curves_gives_every_curve_of_the_file_with_the_user_kind():
-    table = reader.make_table([("a.asc", "C1", "mS/cm", "C1", "C1 (mS/cm)", "B", "Cond", "", "ml"),
-                               ("a.asc", "C2", "mS/cm", "C2", "C2 (mS/cm)", "D", "", "", "ml"),
-                               ("a.asc", "UV", "mAU", "UV", "UV (mAU)", "F", "UV", "280", "ml")], ["name"])
-    table.loc[table["key"] == "C2 (mS/cm)", "user_kind"] = "Cond"
-    columns = ["x1", "C1 (mS/cm)", "x2", "C2 (mS/cm)", "x3", "UV (mAU)"]
+    table = reader.make_table([("a.asc", "C1", "mS/cm", "C1", "B", "Cond", "", "ml"),
+                               ("a.asc", "C2", "mS/cm", "C2", "D", "", "", "ml"),
+                               ("a.asc", "UV", "mAU", "UV", "F", "UV", "280", "ml")], ["name"])
+    table.loc[named(table, "C2 (mS/cm)"), "user_kind"] = "Cond"
+    columns = ["A", "B", "C", "D", "E", "F"]
     assert plotting.table_kind_curves(table, "a.asc", columns, "ml", "Cond") == {
-        "C1 (mS/cm)": ("x1", "C1 (mS/cm)", "ml"), "C2 (mS/cm)": ("x2", "C2 (mS/cm)", "ml")}
+        "B": ("A", "B", "ml"), "D": ("C", "D", "ml")}
 
 
 def two_of_a_kind_file(folder, unit, second_values):
@@ -1592,10 +1609,11 @@ def two_of_a_kind_file(folder, unit, second_values):
     return path
 
 
-def table_with_kind(cfg, path, key, kind):
-    """The table that the window gives for the folder of the file, with the curve of the key made of kind by the user."""
+def table_with_kind(cfg, path, name, kind):
+    """The table that the window gives for the folder of the file, with the curve of name ("<full name> (<unit>)")
+    made of kind by the user."""
     table = window_table(cfg, path.parent)
-    table.loc[table["key"] == key, "user_kind"] = kind
+    table.loc[named(table, name), "user_kind"] = kind
     return table
 
 
@@ -1622,7 +1640,7 @@ def test_one_of_two_gradients_that_never_leaves_zero_is_warned_by_its_name(tmp_p
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, wavelengths=('280',),
                      all_wavelengths=False)
     table = table_with_kind(cfg, path, "Run:10_Cond ml (mS/cm)", "Conc")
-    table.loc[table["key"] == "Run:10_Other ml (%)", "user_kind"] = "Conc"
+    table.loc[named(table, "Run:10_Other ml (%)"), "user_kind"] = "Conc"
 
     assert plot_file(cfg, path, tmp_path, table) == ["Run:10_Other never leaves 0 %"]
 
@@ -1642,7 +1660,8 @@ def test_two_fractions_are_drawn_on_y1_the_second_one_with_the_next_color(tmp_pa
     assert colors == {matplotlib.colors.to_hex('b'), matplotlib.colors.to_hex(ABS_COLORS[1])}
 
 
-# Custom y axes: the curves chosen for Y1, Y2 and Y3 (keys of the table of the curves), each one on its axis.
+# Custom y axes: the curves chosen for Y1, Y2 and Y3 ("<full name> (<unit>)" of the table of the curves, see
+# mark_axes), each one on its axis.
 UV = "Run:10_UV1_280nm ml (mAU)"
 COND = "Run:10_Cond ml (mS/cm)"
 CONC = "Run:10_Conc ml (%)"
@@ -1661,8 +1680,8 @@ def custom_file(folder):
     {"custom_y_axes": True},
 ])
 def test_the_standard_and_custom_modes_read_the_file_always_the_same_way(tmp_path, monkeypatch, changes):
-    # With all the words of the header (full_names), as the keys of the table; no "num" for the fractions and no
-    # unit of Correct All X in the reading: the table says which curve is a fraction and the unit of each x axis.
+    # With the columns named by their letters (column_ids), as the column_id of the table; nothing else in the
+    # reading: the table says which curve is a fraction and the unit of each x axis.
     calls = []
 
     def stop_after_reading(path, **kwargs):
@@ -1672,7 +1691,7 @@ def test_the_standard_and_custom_modes_read_the_file_always_the_same_way(tmp_pat
     monkeypatch.setattr(plotting, "read_unicorn_file", stop_after_reading)
     with pytest.raises(ValueError):
         chroma_plotting(PlotConfig(x_unit="ml", plot_pdf=False, **changes), "any.asc", tmp_path)
-    assert calls == [{"default_unit": "ml", "full_names": True}]
+    assert calls == [{"column_ids": True}]
 
 
 def custom_config(**changes):
@@ -1703,7 +1722,7 @@ def test_custom_y_axes_give_each_curve_the_user_unit_of_its_row(tmp_path, monkey
     # Only the absorbance has a typed unit: the conductivity keeps the unit of the file, already in its user_unit.
     path = custom_file(tmp_path)
     table = curves_table_of(path)
-    table.loc[table["key"] == UV, "user_unit"] = "AU"
+    table.loc[named(table, UV), "user_unit"] = "AU"
 
     cfg = custom_config(y1_columns=(UV, COND))
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
@@ -1795,7 +1814,7 @@ def test_custom_y_axes_leave_out_with_no_warning_a_curve_not_in_the_axis_in_this
     path = custom_file(tmp_path)
     cfg = custom_config(y1_columns=(UV, COND), y2_columns=(COND,))
     table = window_table(cfg, tmp_path)
-    table.loc[table["key"] == COND, "user_y1"] = False
+    table.loc[named(table, COND), "user_y1"] = False
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
 
