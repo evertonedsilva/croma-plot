@@ -581,6 +581,24 @@ def test_nothing_to_plot_is_true_with_no_curve_chosen():
     assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=False, plot_cond=False, plot_frac=False))
 
 
+def test_uv_options_marking_one_unmarks_the_other():
+    # (Plot All Unique UV, Pick Found Ones) after a click: never both marked.
+    assert chroma_plot_gui.uv_options("pick", all_on=True, pick_on=True) == (False, True)
+    assert chroma_plot_gui.uv_options("all", all_on=True, pick_on=True) == (True, False)
+
+
+def test_uv_options_unmarking_one_keeps_the_other_as_it_is():
+    # Both unmarked is fine: a plot with no UV.
+    assert chroma_plot_gui.uv_options("pick", all_on=False, pick_on=False) == (False, False)
+    assert chroma_plot_gui.uv_options("all", all_on=False, pick_on=False) == (False, False)
+
+
+def test_plotted_wavelengths_are_the_marked_ones_only_with_pick_found_ones():
+    assert chroma_plot_gui.plotted_wavelengths(True, ['280', '254']) == ('280', '254')
+    # Pick Found Ones unmarked: the list is locked and its marks are not plotted.
+    assert chroma_plot_gui.plotted_wavelengths(False, ['280', '254']) == ()
+
+
 def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box():
     # ml first, then min: the order that scan_folder gives. The "—" option is gone.
     state = chroma_plot_gui.x_unit_state(["ml", "min"])

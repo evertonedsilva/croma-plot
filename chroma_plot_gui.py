@@ -439,6 +439,21 @@ def write_cells(table, rows, initial, cells, use_file_units):
             table.loc[rows, column] = changed[column]
 
 
+def uv_options(clicked, all_on, pick_on):
+    """(Plot All Unique UV, Pick Found Ones) after a click on one of them ("all" or "pick"), given how they are after
+    the click: marking one unmarks the other, so they are never both marked; both unmarked is fine (no UV)."""
+    if clicked == "all" and all_on:
+        return True, False
+    if clicked == "pick" and pick_on:
+        return False, True
+    return all_on, pick_on
+
+
+def plotted_wavelengths(pick_on, chosen):
+    """Wavelengths for the plot: the ones marked in the list while "Pick Found Ones" is marked, else none."""
+    return tuple(chosen) if pick_on else ()
+
+
 def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
     """True when no curve is chosen: no wavelength, "Plot All Unique UV" off and the gradient, the
     conductivity and the fractions off. A plot with no absorbance is fine (e.g. only the fractions)."""
@@ -911,17 +926,21 @@ def create_interface():
     wavelength_row.pack(anchor='w')
     Label(wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
     # "Plot All Unique UV" plots one UV curve of each file for each wavelength, and the UV curves with no wavelength,
-    # and greys out the wavelength button. It starts marked.
+    # and unmarks "Pick Found Ones" (see uv_options). It starts marked.
     all_wavelengths = BooleanVar(value=PlotConfig().all_wavelengths)
-    Checkbutton(wavelength_row, text="Plot All Unique UV", variable=all_wavelengths, command=lambda: toggle_wavelength_button()).pack(side=LEFT)
-    # "Pick Found Ones": button that opens the list of the wavelengths of the Source folder, each one
-    # with a box to mark; the list is filled when the folder is chosen.
-    Label(wavelength_row, text="Pick Found Ones:").pack(side=LEFT, padx=(15, 2))
+    Checkbutton(wavelength_row, text="Plot All Unique UV", variable=all_wavelengths,
+                command=lambda: toggle_uv_options("all")).pack(side=LEFT)
+    # "Pick Found Ones": while marked, the button that opens the list of the wavelengths of the Source folder, each
+    # one with a box to mark, is on, and "Plot All Unique UV" is unmarked; the list is filled when the folder is
+    # chosen. It starts unmarked when "Plot All Unique UV" starts marked.
+    pick_wavelengths = BooleanVar(value=not all_wavelengths.get())
+    Checkbutton(wavelength_row, text="Pick Found Ones", variable=pick_wavelengths,
+                command=lambda: toggle_uv_options("pick")).pack(side=LEFT, padx=(15, 2))
     chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
     wavelength_marks = {}  # the variable of the box of each wavelength in the list
-    # Greyed out while "Plot All Unique UV" is marked, as it starts.
+    # Greyed out while "Pick Found Ones" is unmarked.
     wavelength_button = Menubutton(wavelength_row, text=choice_button_text(chosen_wavelengths), relief=RAISED,
-                                   state=DISABLED if all_wavelengths.get() else NORMAL)
+                                   state=NORMAL if pick_wavelengths.get() else DISABLED)
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
@@ -942,8 +961,12 @@ def create_interface():
             mark.set(False)
         button.config(text=choice_button_text(chosen))
 
-    def toggle_wavelength_button():
-        wavelength_button.config(state=DISABLED if all_wavelengths.get() else NORMAL)
+    def toggle_uv_options(clicked):
+        # Called by "Plot All Unique UV" ("all") and "Pick Found Ones" ("pick"): never both marked.
+        all_on, pick_on = uv_options(clicked, all_wavelengths.get(), pick_wavelengths.get())
+        all_wavelengths.set(all_on)
+        pick_wavelengths.set(pick_on)
+        wavelength_button.config(state=NORMAL if pick_on else DISABLED)
 
     def mark_wavelength(wavelength):
         # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button.
@@ -2002,7 +2025,7 @@ def create_interface():
             return
         parameters.update(custom_parameters)
 
-        parameters['wavelengths']=tuple(chosen_wavelengths)
+        parameters['wavelengths'] = plotted_wavelengths(pick_wavelengths.get(), chosen_wavelengths)
         parameters['all_wavelengths']=all_wavelengths.get()
         if not custom and nothing_to_plot(parameters['wavelengths'], parameters['all_wavelengths'],
                                           plot_grad.get(), plot_cond.get(), plot_frac.get()):
