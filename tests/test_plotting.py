@@ -1650,8 +1650,9 @@ def test_two_fractions_are_drawn_on_y1_the_second_one_with_the_next_color(tmp_pa
                                                  ("Other", "ml", "Fraction")])
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_cond=False, plot_grad=False, wavelengths=('280',),
                      all_wavelengths=False)
-    # The reading gives one of the two, Other, as the fraction: the user makes the other one a fraction too.
-    table = table_with_kind(cfg, path, "Run:10_Fraction ml (Fraction)", "Fraction")
+    # "Fraction" on the units line is not a unit but the name of both curves: the reading gives only one of them as
+    # the fraction, and the user makes both fractions.
+    table = table_with_kind(cfg, path, "Fraction (NaN)", "Fraction")
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
@@ -1665,7 +1666,7 @@ def test_two_fractions_are_drawn_on_y1_the_second_one_with_the_next_color(tmp_pa
 UV = "Run:10_UV1_280nm ml (mAU)"
 COND = "Run:10_Cond ml (mS/cm)"
 CONC = "Run:10_Conc ml (%)"
-FRACTION = "Run:10_Fraction ml (Fraction)"
+FRACTION = "Fraction (NaN)"   # "Fraction" on the units line is not a unit: it is the name of the curve
 
 
 def custom_file(folder):
@@ -1897,7 +1898,7 @@ def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_pa
     assert len(y2.get_lines()) == 0 and len(y2.patches) > 0 and len(y2.texts) > 0
     assert y2.get_ylim() == (0, 1)
     # With "Use File Units" unmarked, the fraction has the fixed unit, as in the standard mode.
-    assert y2.get_ylabel() == "Run:10_Fraction (num)"
+    assert y2.get_ylabel() == "Fraction (num)"
 
 
 def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(tmp_path, monkeypatch):
@@ -1950,7 +1951,7 @@ def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
 
     legend_names = [text.get_text() for axes in figure.axes if axes.get_legend()
                     for text in axes.get_legend().get_texts()]
-    assert legend_names == ["Run:10_UV1_280nm", "Run:10_Fraction"]
+    assert legend_names == ["Run:10_UV1_280nm", "Fraction"]
 
 
 def test_standard_plot_ignores_the_y_axes_lists(tmp_path, monkeypatch):

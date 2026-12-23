@@ -266,8 +266,8 @@ def test_new_column_names_with_full_names_leave_a_value_column_with_a_name_of_it
 
 
 def test_new_column_names_with_full_names_have_the_same_special_cases_as_without_them():
-    # A unit equal to the end of the name is "num"; a column with no name and no unit is "Untitled (NaN)".
-    assert new_column_names([("min", "min"), ("", "mAU")], full_names=True) == ["min min (num)", "min min (mAU)"]
+    # A column with no name and no unit is "Untitled (NaN)".
+    assert new_column_names([("min", "min"), ("", "mAU")], full_names=True) == ["min min (min)", "min min (mAU)"]
     assert new_column_names([("Sample", ""), ("", "")], full_names=True) == ["Sample (NaN)", "Sample"]
     assert new_column_names([("", ""), ("", "")], full_names=True) == ["Untitled (NaN)", "Untitled 2 (NaN)"]
 
@@ -539,23 +539,34 @@ def test_column_names_of_a_column_with_only_the_unit_take_the_name_of_the_previo
     assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Run Log (mAU)"]
 
 
-def test_column_names_a_word_on_the_units_line_of_a_value_column_is_its_unit(tmp_path):
-    # Any word on the units line is the unit, even one that is not known ("Logbook").
+def test_column_names_a_word_on_the_units_line_of_a_value_column_that_is_not_a_unit_is_its_name(tmp_path):
+    # The units line is not special: a word there that is not a unit ("Logbook") is the name of the column.
     path = write_header_file(tmp_path / "log.asc", [["Run Log", ""], ["ml", "Logbook"]], [["1,5", '"x"']])
-    assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Run Log (Logbook)"]
+    assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Logbook"]
 
 
-def test_new_column_names_a_long_word_on_the_units_line_is_the_unit_but_in_the_name_line_it_is_not():
-    # The same word, "absorbância": on the units line (the last cell) it is the unit...
-    assert new_column_names([("UV 1_280", "ml"), ("", "absorbância")]) == ["UV 1_280 (ml)", "UV 1_280 (absorbância)"]
-    # ...in the name line it is part of the name, and so it is when the units line of the column is blank.
+def test_new_column_names_a_long_word_that_is_not_a_unit_is_the_name_on_any_line():
+    # "absorbância" is not a unit, on the units line (the last cell) or on the name line.
+    assert new_column_names([("UV 1_280", "ml"), ("", "absorbância")]) == ["UV 1_280 (ml)", "absorbância"]
     assert new_column_names([("UV 1_280", "ml"), ("UV absorbância",)]) == ["UV 1_280 (ml)", "UV absorbância"]
     assert new_column_names([("UV 1_280", "ml"), ("UV absorbância", "")]) == ["UV 1_280 (ml)", "UV absorbância"]
 
 
-def test_read_unicorn_file_fractions_num_off_keeps_the_fraction_unit_of_the_units_line(tmp_path):
+def test_new_column_names_accept_letters_with_a_dot_between_them_as_a_unit():
+    # "mg.mL" is a unit; "v1.2", with digits, is not.
+    assert new_column_names([("Conc", "ml"), ("", "mg.mL")]) == ["Conc (ml)", "Conc (mg.mL)"]
+    assert new_column_names([("Conc", "ml"), ("Sample v1.2",)]) == ["Conc (ml)", "Sample v1.2"]
+
+
+def test_new_column_names_find_a_unit_inside_the_last_word_of_a_value_column_too():
+    # As in an x axis column: the unit found inside the word ("CV") stays in the name.
+    assert new_column_names([("Time", "min"), ("corrida1CV091226",)]) == ["Time (min)", "corrida1CV091226 (CV)"]
+
+
+def test_read_unicorn_file_fractions_num_off_gives_no_unit_to_a_fraction(tmp_path):
+    # "Fraction" on the units line is not a unit: the column only repeats the name of the x axis column.
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert list(read_unicorn_file(path, fractions_num=False).columns) == ["Fraction (ml)", "Fraction (Fraction)"]
+    assert list(read_unicorn_file(path, fractions_num=False).columns) == ["Fraction (ml)", "Fraction"]
 
 
 def test_file_without_the_units_line_keeps_every_data_row(tmp_path):
@@ -722,7 +733,7 @@ def test_column_pieces_of_a_value_column_with_its_own_name_and_unit():
 def test_column_pieces_of_a_value_column_with_only_the_unit_take_the_names_of_the_x_column():
     # The full name takes the full name of the x axis column, and the name takes its name.
     x_pieces = ("UV 1_280 ml", "UV 1_280")
-    assert reader.column_pieces(["mAU"], x_pieces, in_units_line=True) == ("UV 1_280 ml", "UV 1_280", "mAU")
+    assert reader.column_pieces(["mAU"], x_pieces) == ("UV 1_280 ml", "UV 1_280", "mAU")
 
 
 def test_column_pieces_of_a_value_column_with_no_unit_have_none():
@@ -1110,11 +1121,12 @@ def test_scan_folder_and_the_plot_see_the_same_columns_with_a_column_with_no_hea
     assert set(column_ids) <= set(read_unicorn_file(path, column_ids=True).columns)
 
 
-def test_scan_folder_gives_the_fraction_curve_with_the_unit_of_the_file(tmp_path):
+def test_scan_folder_gives_the_fraction_curve_with_no_unit(tmp_path):
+    # "Fraction" on the units line is not a unit: it is the name of the curve, which is still found as a fraction.
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
     assert scan_folder(tmp_path)[3].values.tolist() == [
-        ["fraction.asc", "Fraction", "Fraction", "Fraction ml", "B", "Fraction", "", "ml",
-         "Fraction", "ml", "Fraction", "", "Fraction", False, False, False]]
+        ["fraction.asc", "Fraction", "NaN", "Fraction", "B", "Fraction", "", "ml",
+         "NaN", "ml", "Fraction", "", "Fraction", False, False, False]]
 
 
 def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
