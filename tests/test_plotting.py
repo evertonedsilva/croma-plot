@@ -479,19 +479,18 @@ def named(table, name, suffix=reader.CURVE):
 
 
 def window_table(cfg, folder, correct_all=False):
-    """The table that the window gives to the plot for the folder: the columns with the free x axis, else the curves,
-    with the user_x_unit of the x unit chosen and the names that go with it, as the window writes them (see
+    """The table that the window gives to the plot for the folder: every column with the free x axis, else only the
+    curves, with the user_x_unit of the x unit chosen and the names that go with it, as the window writes them (see
     write_x_units), and the units of "Use File Units" unmarked, as when the folder is chosen (see
     write_typed_units), and the curves of the custom y axes (see mark_axes). correct_all: "Correct All X Units To" is
     marked."""
-    curves, columns = reader.scan_folder(folder)[3:]
-    for table in (curves, columns):
-        chroma_plot_gui.fill_typed_units(table, [], use_file_units=False)
+    table = reader.scan_folder(folder)[3]
+    chroma_plot_gui.fill_typed_units(table, [], use_file_units=False)
     if cfg.free_x:
-        return mark_axes(cfg, columns)
-    chroma_plot_gui.fill_x_units(curves, cfg.x_unit, correct_all)
-    chroma_plot_gui.fill_full_names(curves)
-    return mark_axes(cfg, curves)
+        return mark_axes(cfg, table)
+    chroma_plot_gui.fill_x_units(table, cfg.x_unit, correct_all)
+    chroma_plot_gui.fill_full_names(table)
+    return reader.curves_of(mark_axes(cfg, table))
 
 
 def plot_file(cfg, path, destination, table=None, correct_all=False):
@@ -1156,13 +1155,13 @@ def test_correct_all_x_replaces_the_unit_that_the_files_have(tmp_path, monkeypat
 
 
 def curves_table_of(path):
-    """The table of the curves that the window makes from the folder of the file."""
-    return reader.scan_folder(path.parent)[3]
+    """The curves of the table that the window makes from the folder of the file."""
+    return reader.curves_of(reader.scan_folder(path.parent)[3])
 
 
 def columns_table_of(path):
-    """The table of the columns that the window makes from the folder of the file."""
-    return reader.scan_folder(path.parent)[4]
+    """The table that the window makes from the folder of the file, with every column."""
+    return reader.scan_folder(path.parent)[3]
 
 
 def test_custom_y_axes_with_the_table_find_the_curve_by_its_full_name_and_name_it_by_the_table(tmp_path,
@@ -1716,12 +1715,12 @@ def test_custom_y_axes_plot_only_the_chosen_curves_each_one_on_its_axis(tmp_path
 
 
 def test_custom_y_axes_put_several_curves_on_one_axis_with_their_names_and_units(tmp_path, monkeypatch):
-    # In the order of the table (alphabetical), whatever the order of the clicks.
-    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(UV, COND)), custom_file(tmp_path), tmp_path)
+    # In the order of the table (the order of the columns in the file), whatever the order of the clicks.
+    figure = plot_and_keep_figure(monkeypatch, custom_config(y1_columns=(COND, UV)), custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
-    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Run:10_Cond", "Run:10_UV1_280nm"]
-    assert figure.axes[0].get_ylabel() == "Run:10_Cond / Run:10_UV1_280nm (mS/cm/mAU)"
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Run:10_UV1_280nm", "Run:10_Cond"]
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm / Run:10_Cond (mAU/mS/cm)"
 
 
 def test_custom_y_axes_give_each_curve_the_user_unit_of_its_row(tmp_path, monkeypatch):
@@ -1734,7 +1733,7 @@ def test_custom_y_axes_give_each_curve_the_user_unit_of_its_row(tmp_path, monkey
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
     plt.close(figure)
 
-    assert figure.axes[0].get_ylabel() == "Run:10_Cond / Run:10_UV1_280nm (mS/cm/AU)"
+    assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm / Run:10_Cond (AU/mS/cm)"
 
 
 def test_custom_y_axes_put_y3_further_right(tmp_path, monkeypatch):
@@ -1886,8 +1885,8 @@ def test_custom_y_axis_label_of_curves_with_and_without_unit_shows_only_the_unit
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
 
-    # In the order of the table (alphabetical).
-    assert figure.axes[0].get_ylabel() == "Foo Text / UV 1_280 (mAU)"
+    # In the order of the table (the order of the columns in the file).
+    assert figure.axes[0].get_ylabel() == "UV 1_280 / Foo Text (mAU)"
 
 
 def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_path, monkeypatch):

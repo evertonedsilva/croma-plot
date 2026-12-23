@@ -536,8 +536,8 @@ def axis_columns(table, table_file, number):
 
 def column_labels(table, table_file, suffix):
     """column_id -> name of the column, "<full name> (<unit>)" as the files have them, of the rows of the file
-    table_file of the table of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name), for the
-    warnings."""
+    table_file of the table, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name),
+    for the warnings."""
     rows = table[table["file"] == table_file]
     full_names = rows[table_full_name(suffix)]
     return {column_id: f"{full_name} ({unit})" for column_id, full_name, unit in zip(rows["column_id"], full_names,
@@ -856,8 +856,8 @@ def find_table_curve(curves, curve, label, missing_message, elution_unit, warn):
 def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=False):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
-    table (see scan_folder): the table of the columns with the free x axis, else the table of the curves. Every mode
-    reads the columns named by their letters (column_ids), and finds them by the column_id of the table: the
+    table (see scan_folder): the table of the folder with the free x axis, else only its curves (see curves_of). Every
+    mode reads the columns named by their letters (column_ids), and finds them by the column_id of the table: the
     custom y axes, the curves chosen; the standard mode, the curves of the file by their user_kind and
     user_wavelength, with the unit of each x axis (user_x_unit).
     The title is the name of the file without its extension. The saved files have that name too, or, with

@@ -392,6 +392,14 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     assert rows[EXTRA_X]["user_kind"] == ""
 
 
+def test_edit_rows_and_file_rows_leave_out_the_x_axis_columns():
+    rows = [("a.asc", "", "Time", "ml", "Time ml", "", "A", "", "", "", False),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml", True)]
+    table = reader.make_table(rows, ["file", "column_id"])
+    assert [curve for curve, _ in chroma_plot_gui.edit_rows(table)] == [("a.asc", "B")]
+    assert [[index for index, _ in curves] for _, curves in chroma_plot_gui.file_rows(table)] == [[1]]
+
+
 def same_curve_table():
     """The table of a folder with the same full name and unit in two files (column B of a.asc and of b.asc): the same
     curve; and the same full name with another unit in one of them (column D of b.asc): another curve."""
