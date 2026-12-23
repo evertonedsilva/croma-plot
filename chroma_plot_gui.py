@@ -11,7 +11,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, table_wavelengths, empty_table, table_suffix, NO_UNIT, CURVE, COLUMN
+from reader import scan_folder, table_wavelengths, empty_table, table_suffix, table_full_name, NO_UNIT, CURVE, COLUMN
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -303,9 +303,9 @@ def curve_rows(table, rows):
 
 def named_rows(table, curve):
     """Which rows of the table of the curves or of the columns (True or False, one for each) are the curve, (full
-    name, unit) as the files have them (full_name_curve or full_name_column, see table_suffix), in all its files."""
+    name, unit) as the files have them (see table_full_name), in all its files."""
     full_name, unit = curve
-    return (table[f"full_name{table_suffix(table)}"] == full_name) & (table["unit"] == unit)
+    return (table[table_full_name(table)] == full_name) & (table["unit"] == unit)
 
 
 def set_curve_axis(table, curve, number, in_axis):
@@ -1515,16 +1515,15 @@ def create_interface():
 
     def list_items(table):
         """(text, (full name, unit)) of each curve of a table of the folder (see scan_folder), for a list: the plot
-        finds the curve in each file by its full name and unit (as the files have them; full_name_curve or
-        full_name_column, see table_suffix).
+        finds the curve in each file by its full name and unit (as the files have them, see table_full_name).
 
         The same full name and unit can have more than one row (e.g. several files): once in the list. Two curves with
         the same text (e.g. files with the x axis in ml and in min) show "<full name> (<unit>)", so they can be told
         apart."""
-        suffix = table_suffix(table)
-        table = table.drop_duplicates([f'full_name{suffix}', 'unit'])
-        items = [(curve_label(name, unit), (full_name, unit))
-                 for name, full_name, unit in zip(table[f'name{suffix}'], table[f'full_name{suffix}'], table['unit'])]
+        full_name_column = table_full_name(table)
+        table = table.drop_duplicates([full_name_column, 'unit'])
+        items = [(curve_label(name, unit), (full_name, unit)) for name, full_name, unit
+                 in zip(table[f'name{table_suffix(table)}'], table[full_name_column], table['unit'])]
         shown = [text for text, _ in items]
         return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 

@@ -7,7 +7,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import read_unicorn_file, table_suffix, NO_UNIT, CURVE, COLUMN
+from reader import read_unicorn_file, table_full_name, NO_UNIT, CURVE, COLUMN
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -536,9 +536,9 @@ def axis_columns(table, table_file, number):
 
 def column_labels(table, table_file):
     """column_id -> name of the column, "<full name> (<unit>)" as the files have them, of the rows of the file
-    table_file of a table of the curves or of the columns (see table_suffix), for the warnings."""
+    table_file of a table of the curves or of the columns (see table_full_name), for the warnings."""
     rows = table[table["file"] == table_file]
-    full_names = rows[f"full_name{table_suffix(table)}"]
+    full_names = rows[table_full_name(table)]
     return {column_id: f"{full_name} ({unit})" for column_id, full_name, unit in zip(rows["column_id"], full_names,
                                                                                       rows["unit"])}
 
@@ -606,12 +606,12 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
     find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
 
     The columns of each y axis come from columns_table (see axis_columns; table_file: the name of the file in it),
-    and data_raw was read with column_ids. The x columns of the config are (full_name_column, unit): each one is
+    and data_raw was read with column_ids. The x columns of the config are (full_name, unit): each one is
     found in the file by its row of columns_table. Returns the lines, for the legend. Raises ValueError when none of
     the chosen columns is in the file.
     """
     rows = columns_table[columns_table["file"] == table_file]
-    column_ids = dict(zip(zip(rows[f"full_name{COLUMN}"], rows["unit"]), rows["column_id"]))
+    column_ids = dict(zip(zip(rows["full_name"], rows["unit"]), rows["column_id"]))
     # A column not in the file keeps its name, for the warning; one not chosen is "".
     x_columns = [column_ids.get(curve, f"{curve[0]} ({curve[1]})") if curve else ""
                  for curve in (cfg.x1_column, cfg.x2_column, cfg.x3_column)]

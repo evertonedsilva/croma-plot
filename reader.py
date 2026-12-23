@@ -113,6 +113,12 @@ def clean_unit(text):
     return re.sub(r'^(?:[^\w%]|_)+|(?:[^\w%]|_)+$', '', text)
 
 
+def header_text(cells):
+    """The header of a column as it is: its cells (one per header line) joined, with one space between the words,
+    e.g. ("UV 1_280", "ml") -> "UV 1_280 ml"; "" for a column with no header."""
+    return ' '.join(' '.join(cells).split())
+
+
 def header_columns(header_lines, width):
     """The cells of each of the width columns, as tuples with a cell per header line, without spaces.
 
@@ -244,13 +250,12 @@ def column_letter(position):
     return letters
 
 
-def all_x_column_names(columns, default_unit=NO_UNIT, full_names=False):
+def all_x_column_names(columns, default_unit=NO_UNIT):
     """Names "<name> (<unit>)" of the columns, all of them by the rule of the x axis (split_x_name_and_unit),
     whatever their position: any column can then be chosen as x or y.
 
     columns are tuples with a cell per header line. default_unit is the unit of a column whose header has
     no unit.
-    full_names: the name keeps all the words of the header, the word of the unit too ("UV 1_280 ml (ml)").
     A column with no name is "Col <letter>" (see column_letter), with NO_UNIT when it has no unit either.
     A name that repeats gets " - Col <letter>" before the unit, in every column with it, so every name
     stays different ("UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)").
@@ -259,7 +264,7 @@ def all_x_column_names(columns, default_unit=NO_UNIT, full_names=False):
     for col in columns:
         words = ' '.join(col).split()
         name, unit = split_x_name_and_unit(words, default_unit) if words else ('', NO_UNIT)
-        names_and_units.append((' '.join(words) if full_names else name, unit))
+        names_and_units.append((name, unit))
     repeats = Counter(name_and_unit for name_and_unit in names_and_units if name_and_unit[0])
     new_columns = []
     for position, (name, unit) in enumerate(names_and_units):
@@ -318,7 +323,8 @@ def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=Fals
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
     default_unit is the unit of an x axis column whose header has no unit.
-    all_x: every column is named by the rule of the x axis, with no pairs (see all_x_column_names).
+    all_x: every column is named by the rule of the x axis, with no pairs (see all_x_column_names); full_names is
+    then not used.
     full_names: the names keep all the words of the header, as if the unit found were wrong (see
     full_column_names).
 
@@ -330,7 +336,7 @@ def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=Fals
     The names "Untitled ..." that repeat get a number, so every name stays different (see number_untitled).
     """
     if all_x:
-        return all_x_column_names(columns, default_unit, full_names)
+        return all_x_column_names(columns, default_unit)
     if full_names:
         return full_column_names(columns, default_unit)
     new_columns = []
@@ -484,12 +490,14 @@ CURVE, COLUMN = "_curve", "_column"
 
 def row_columns(suffix):
     """Columns of a row of the table of the curves (suffix CURVE) or of the columns (COLUMN) of a folder (see
-    scan_folder): the name of the file, the name and unit that the files have, the full name (all the words of the
-    header, the one of the unit too), the column_id (the letter of the column in its file, see column_letter: the
-    plot finds the column in the data by it, see read_unicorn_file), and the kind and the wavelength of the curve
-    (see search_columns; "" in the table of the columns), and the unit of the x axis of the curve in the file
-    (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs)."""
-    return ["file", f"name{suffix}", "unit", f"full_name{suffix}", "column_id", "kind", "wavelength", "x_unit"]
+    scan_folder): the name of the file, the name and unit that the files have, full_name (the header of the column as
+    it is, all its words), only in the table of the curves the full_name_curve (see column_pieces), the column_id (the
+    letter of the column in its file, see column_letter: the plot finds the column in the data by it, see
+    read_unicorn_file), and the kind and the wavelength of the curve (see search_columns; "" in the table of the
+    columns), and the unit of the x axis of the curve in the file (x_unit: NO_UNIT if it has none; "" in the table of
+    the columns, which has no pairs)."""
+    full_names = ["full_name", f"full_name{CURVE}"] if suffix == CURVE else ["full_name"]
+    return ["file", f"name{suffix}", "unit", *full_names, "column_id", "kind", "wavelength", "x_unit"]
 
 
 def table_columns(suffix):
@@ -506,6 +514,12 @@ def table_columns(suffix):
 def table_suffix(table):
     """CURVE for a table of the curves, COLUMN for a table of the columns (see scan_folder), by its columns."""
     return CURVE if f"name{CURVE}" in table.columns else COLUMN
+
+
+def table_full_name(table):
+    """The column of the full name by which the curves of a table are found: full_name_curve in the table of the
+    curves, full_name (the header as it is) in the table of the columns (see table_suffix)."""
+    return f"full_name{CURVE}" if table_suffix(table) == CURVE else "full_name"
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
 # next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.
@@ -650,10 +664,12 @@ def scan_folder(folder):
     of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (table_columns of
     CURVE) with a row for each curve of every file (its value columns, the 2nd, 4th...), in alphabetical order of file
     and then of name: file is the name of the file (the same curve in two files has a row for each), name_curve and
-    unit are the ones of the files, full_name_curve comes from the reading with all the words of the header
-    (full_names), and column_id is the letter of the column in the file.
+    unit are the ones of the files, full_name is the header of the value column as it is (see header_text),
+    full_name_curve comes from the reading with all the words of the header (full_names), and column_id is the letter
+    of the column in the file.
     columns is a table (table_columns of COLUMN) with a row for each column of every file read with all_x (for the
-    free x and y columns), in the same order as the curves; a column with no unit has NO_UNIT.
+    free x and y columns), in the same order as the curves, with full_name as in the curves; a column with no unit has
+    NO_UNIT.
     A missing folder gives ([], 0, [], an empty table, an empty table).
     """
     if not os.path.isdir(folder):
@@ -675,6 +691,8 @@ def scan_folder(folder):
                 columns = new_column_names(header)
                 # The same columns, in the same order, named with all the words of the header (full_names).
                 full_columns = new_column_names(header, full_names=True)
+                # The header of each column as it is, with no rule.
+                texts = [header_text(col) for col in header]
                 unit = find_elution_unit(columns)
                 if unit and unit != NO_UNIT:
                     units.add(unit)
@@ -684,17 +702,16 @@ def scan_folder(folder):
                 pairs = zip(columns[0::2], columns[1::2], full_columns[1::2])
                 for pair, (x_column, column, full_column) in enumerate(pairs):
                     curve_name, curve_unit = split_column_name(column)
-                    rows.append([name, curve_name, curve_unit, split_column_name(full_column)[0],
-                                 column_letter(2 * pair + 1), "", "", split_column_name(x_column)[1]])
+                    position = 2 * pair + 1
+                    rows.append([name, curve_name, curve_unit, texts[position], split_column_name(full_column)[0],
+                                 column_letter(position), "", "", split_column_name(x_column)[1]])
                 search_columns(columns, rows)
                 curve_rows += rows
                 # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here.
-                all_x_columns = new_column_names(header, all_x=True)
-                all_x_full_columns = new_column_names(header, all_x=True, full_names=True)
-                for position, (column, full_column) in enumerate(zip(all_x_columns, all_x_full_columns)):
+                for position, column in enumerate(new_column_names(header, all_x=True)):
                     column_name, column_unit = split_column_name(column)
-                    column_rows.append((name, column_name, column_unit, split_column_name(full_column)[0],
-                                        column_letter(position), "", "", ""))
+                    column_rows.append((name, column_name, column_unit, texts[position], column_letter(position),
+                                        "", "", ""))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),
