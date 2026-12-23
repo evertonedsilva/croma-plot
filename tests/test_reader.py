@@ -319,19 +319,10 @@ def test_new_column_names_a_value_column_that_repeats_the_name_of_the_x_column_h
     assert new_column_names(columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
 
 
-def test_new_column_names_a_fraction_column_that_repeats_the_name_of_the_x_column_ends_in_num():
+def test_new_column_names_a_fraction_column_that_repeats_the_name_of_the_x_column_has_no_unit():
+    # A fraction is a column like the others, with no unit.
     columns = [("Fraction",), ("Fraction.1",)]
-    assert new_column_names(columns, fractions_num=True) == ["Fraction (NaN)", "Fraction (num)"]
-    # fractions_num is off by default: a fraction is a column like the others, with no unit.
     assert new_column_names(columns) == ["Fraction (NaN)", "Fraction"]
-
-
-@pytest.mark.parametrize("unit", ["Frac", "Fraction", "Fractions", "fraction", "FRACTIONS"])
-def test_new_column_names_a_value_column_with_a_fraction_unit_ends_in_num(unit):
-    # The unit of the value column says it is a fraction, whatever the name before it.
-    columns = [("10 Desalting HiTrap 2610_Fractions", "ml"), ("", unit)]
-    assert new_column_names(columns, fractions_num=True) == ["10 Desalting HiTrap 2610_Fractions (ml)",
-                                                             "10 Desalting HiTrap 2610_Fractions (num)"]
 
 
 def test_new_column_names_the_letter_after_conc_is_part_of_the_name_not_a_unit():
@@ -529,11 +520,6 @@ def test_column_names_join_the_header_lines_and_end_with_the_unit(tmp_path):
     assert list(read_unicorn_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)"]
 
 
-def test_column_names_with_the_unit_equal_to_the_end_of_the_name_end_in_num(tmp_path):
-    path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert list(read_unicorn_file(path, fractions_num=True).columns) == ["Fraction (ml)", "Fraction (num)"]
-
-
 def test_column_names_of_a_column_with_only_the_unit_take_the_name_of_the_previous_one(tmp_path):
     path = write_header_file(tmp_path / "log.asc", [["Run Log", ""], ["ml", "mAU"]], [["1,5", '"x"']])
     assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Run Log (mAU)"]
@@ -563,10 +549,10 @@ def test_new_column_names_find_a_unit_inside_the_last_word_of_a_value_column_too
     assert new_column_names([("Time", "min"), ("corrida1CV091226",)]) == ["Time (min)", "corrida1CV091226 (CV)"]
 
 
-def test_read_unicorn_file_fractions_num_off_gives_no_unit_to_a_fraction(tmp_path):
+def test_read_unicorn_file_gives_no_unit_to_a_fraction(tmp_path):
     # "Fraction" on the units line is not a unit: the column only repeats the name of the x axis column.
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert list(read_unicorn_file(path, fractions_num=False).columns) == ["Fraction (ml)", "Fraction"]
+    assert list(read_unicorn_file(path).columns) == ["Fraction (ml)", "Fraction"]
 
 
 def test_file_without_the_units_line_keeps_every_data_row(tmp_path):
@@ -608,11 +594,11 @@ def test_example_files_are_found():
 
 def test_column_names_of_example_file():
     # Not every file has fractions or conductivity; here we only check
-    # the "name (unit)" format on the example file (read with the fractions in "num", as the standard plot does).
-    df = read_unicorn_file(EXAMPLE_FILE, fractions_num=True)
+    # the "name (unit)" format on the example file; the fractions have no unit.
+    df = read_unicorn_file(EXAMPLE_FILE)
     assert "UV 1_280 (ml)" in df.columns
     assert "UV 1_280 (mAU)" in df.columns
-    assert "Fraction (num)" in df.columns
+    assert "Fraction" in df.columns
 
 
 def test_values_of_example_file():
@@ -643,13 +629,12 @@ def test_split_column_name_gives_the_name_and_the_unit_of_a_column(column, expec
 
 
 def test_example_file_has_all_curve_columns():
-    # Fixed column names that plotting uses for conductivity,
-    # gradient and fractions (read with the fractions in "num", as the standard plot does).
-    df = read_unicorn_file(EXAMPLE_FILE, fractions_num=True)
+    # The columns of the conductivity, the gradient and the fractions (which have no unit).
+    df = read_unicorn_file(EXAMPLE_FILE)
     for column in [
         "Cond (ml)", "Cond (mS/cm)",
         "Conc B (ml)", "Conc B (%)",
-        "Fraction (ml)", "Fraction (num)",
+        "Fraction (ml)", "Fraction",
     ]:
         assert column in df.columns
 
@@ -1089,8 +1074,8 @@ def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monk
 def test_read_header_columns_gives_the_names_that_reading_only_the_header_gives(path):
     # The same columns, with the same names, as the four readings that scan_folder did before.
     header = reader.read_header_columns(path)
-    for options in [{"default_unit": "", "fractions_num": False},
-                    {"default_unit": "", "fractions_num": False, "full_names": True},
+    for options in [{"default_unit": ""},
+                    {"default_unit": "", "full_names": True},
                     {"all_x": True},
                     {"all_x": True, "full_names": True}]:
         assert new_column_names(header, **options) == list(read_unicorn_file(path, nrows=0, **options).columns)
