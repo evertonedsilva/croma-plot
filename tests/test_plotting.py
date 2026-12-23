@@ -448,20 +448,27 @@ def write_254_and_cond_file(folder):
 
 @dataclasses.dataclass
 class AxesConfig(PlotConfig):
-    """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)"), which mark_axes
-    writes in the table."""
+    """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)") and the column
+    chosen in the lists of X1, X2 and X3 ((full_name, unit); () = none), which mark_axes writes in the table."""
     y1_columns: tuple = ()
     y2_columns: tuple = ()
     y3_columns: tuple = ()
+    x1_column: tuple = ()
+    x2_column: tuple = ()
+    x3_column: tuple = ()
 
 
 def mark_axes(cfg, table):
     """Put the curves of the lists of cfg ("<full name> (<unit>)", as the files have them) in the custom y axes of the
-    table (of the columns with the free x axis, else of the curves), as the window does; return the table."""
+    table (of the columns with the free x axis, else of the curves), and with the free x axis the column of each x
+    axis in all its files, as the window does; return the table."""
     suffix = reader.COLUMN if cfg.free_x else reader.CURVE
     for number in (1, 2, 3):
         for name in getattr(cfg, f"y{number}_columns", ()):
             chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True, suffix)
+        x_column = getattr(cfg, f"x{number}_column", ())
+        if cfg.free_x and x_column:
+            chroma_plot_gui.set_x_column(table, chroma_plot_gui.named_rows(table, x_column, reader.COLUMN), number)
     return table
 
 
@@ -1018,6 +1025,18 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
     plt.close(figure)
 
     assert figure.axes[0].get_xlabel() == "Time (h)"
+
+
+def test_free_x_takes_the_x_column_of_each_file_from_the_table(tmp_path, monkeypatch):
+    # X1 is Time in the lists, but in this file the user made Cond the X1 (user_x1): the plot takes Cond.
+    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",))
+    path = free_x_file(tmp_path)
+    table = mark_axes(cfg, columns_table_of(path))
+    chroma_plot_gui.set_x_column(table, named(table, "Cond mS/cm (mS/cm)", reader.COLUMN), 1)
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert figure.axes[0].get_xlabel() == "Cond (mS/cm)"
 
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():

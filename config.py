@@ -36,12 +36,9 @@ class PlotConfig:
     custom_y_axes: bool = False
     # Free x axis of the custom mode: True = any column can be x or y, and each y axis below is plotted against
     # the column chosen for the x axis of the same number (Y1 against X1...); False = the custom plot of today.
-    # The column of each x axis is (full_name, unit) as the table of the columns of the folder has them, e.g.
-    # ("Time min", "min"); () = no column. Used only with custom_y_axes.
+    # The column of each x axis is not here: it is in the table of the folder, for each file (user_x1, user_x2,
+    # user_x3). Used only with custom_y_axes.
     free_x: bool = False
-    x1_column: tuple = ()
-    x2_column: tuple = ()
-    x3_column: tuple = ()
     # The curves of each custom y axis are not here: they are in the table of the folder (user_y1, user_y2, user_y3).
     # Type of each custom y axis: "num" = lines (like the wavelengths); "cat" = bars with names (like the
     # fractions). Used only with custom_y_axes.

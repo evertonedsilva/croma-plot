@@ -606,20 +606,22 @@ def free_name_and_unit(cfg, columns_table, table_file, column):
     return row[f"user_full_name{COLUMN}"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
 
 
+def file_x_column(columns_table, table_file, number):
+    """The column (column_id) of the x axis number (1, 2 or 3) of the free x axis in the file table_file, from
+    columns_table (user_x1...: at most one column of each file); "" if the file has none."""
+    rows = columns_table[(columns_table["file"] == table_file) & columns_table[f"user_x{number}"].astype(bool)]
+    return rows["column_id"].iloc[0] if not rows.empty else ""
+
+
 def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
     """Make the figure of the free x axis: the y columns of each pair against its x column (see
     find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
 
     The columns of each y axis come from columns_table (see axis_columns; table_file: the name of the file in it),
-    and data_raw was read with column_ids. The x columns of the config are (full_name, unit): each one is
-    found in the file by its row of columns_table. Returns the lines, for the legend. Raises ValueError when none of
-    the chosen columns is in the file.
+    and so does the column of each x axis in this file (see file_x_column), and data_raw was read with column_ids.
+    Returns the lines, for the legend. Raises ValueError when none of the chosen columns is in the file.
     """
-    rows = columns_table[columns_table["file"] == table_file]
-    column_ids = dict(zip(zip(rows["full_name"], rows["unit"]), rows["column_id"]))
-    # A column not in the file keeps its name, for the warning; one not chosen is "".
-    x_columns = [column_ids.get(curve, f"{curve[0]} ({curve[1]})") if curve else ""
-                 for curve in (cfg.x1_column, cfg.x2_column, cfg.x3_column)]
+    x_columns = [file_x_column(columns_table, table_file, number) for number in (1, 2, 3)]
     y_columns = [axis_columns(columns_table, table_file, number) for number in (1, 2, 3)]
     axes_curves = []
     pairs = find_free_x_pairs(x_columns, data_raw.columns, y_columns, warn,

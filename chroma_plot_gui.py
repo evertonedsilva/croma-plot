@@ -260,21 +260,28 @@ def single_choice_button_text(label):
     return f"{label}   ▼"
 
 
-def custom_axes_settings(custom, y_axes, free_x=False, x_columns=((), (), ())):
+def x_choice_button_text(labels):
+    """Text of the button of the list of a free x axis, from the columns that are its x axis in at least one file:
+    the column (see single_choice_button_text), or, with another column in some files, the first one and how many
+    more (see choice_button_text)."""
+    if len(labels) > 1:
+        return choice_button_text(labels)
+    return single_choice_button_text(labels[0] if labels else '')
+
+
+def custom_axes_settings(custom, y_axes, free_x=False, x_chosen=(False, False, False)):
     """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
     a dict with chosen (the curves), type ("num" or "cat") and limits ({"min": (auto, value), "max": (auto, value)}).
     The curves and the typed unit are not sent: they are in the table of the folder (user_y1..., fill_typed_units).
-    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_columns are then the columns chosen for X1, X2 and X3
-    ((full_name, unit) as the files have them; () = none), sent only with it. problem is the reason why the plot
-    cannot go on, or None.
+    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_chosen then says, for X1, X2 and X3, if the axis has a column
+    in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the reason why
+    the plot cannot go on, or None.
     """
     if not custom:
         return {"custom_y_axes": False}, None
     parameters = {"custom_y_axes": True, "free_x": free_x}
-    for number, x_column in enumerate(x_columns, start=1):
-        parameters[f"x{number}_column"] = x_column if free_x else ()
     for number, axis in enumerate(y_axes, start=1):
         parameters[f"y{number}_type"] = axis["type"]
         for limit in ("min", "max"):
@@ -285,8 +292,8 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_columns=((), (), ())):
         return parameters, f"choose a {'column' if free_x else 'curve'} for Y1, Y2 or Y3"
     if free_x:
         # Each y axis with columns is plotted against the x axis of the same number.
-        for number, (axis, x_column) in enumerate(zip(y_axes, x_columns), start=1):
-            if axis["chosen"] and not x_column:
+        for number, (axis, has_x_column) in enumerate(zip(y_axes, x_chosen), start=1):
+            if axis["chosen"] and not has_x_column:
                 return parameters, f"choose a column for X{number}"
     return parameters, None
 
@@ -338,6 +345,15 @@ def set_curve_axis(table, curve, number, in_axis, suffix):
     named_rows; user_y1...), or take
     it out."""
     table.loc[named_rows(table, curve, suffix), f"user_y{number}"] = in_axis
+
+
+def set_x_column(table, rows, number):
+    """Make the rows of the table of the folder (True or False, one for each) the x axis number (1, 2 or 3) of the
+    free x axis in their files (user_x1...): the other columns of those files are no longer that x axis, as a file
+    has at most one; the other files do not change."""
+    column = f"user_x{number}"
+    table.loc[table["file"].isin(table.loc[rows, "file"]), column] = False
+    table.loc[rows, column] = True
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -1312,8 +1328,8 @@ def create_interface():
 
     def make_x_axis_box(parent, axis):
         """Make the box of one free x axis ("X1", "X2" or "X3"), not shown yet, and return its variables: the
-        frame, the label of the chosen column ("" = none), the button and menu of its list and the real names
-        of the columns."""
+        frame, its number, the label of the chosen column ("" = none), the button and menu of its list and the real
+        names of the columns."""
         box = Frame(parent)
         chosen = StringVar(value='')
         button = Menubutton(box, text=single_choice_button_text(''), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
@@ -1322,27 +1338,48 @@ def create_interface():
         button.grid(column=0, row=1, sticky='w', pady=1)
         # The name of the axis, above the button, starts at half the width of the button, as in the y axes.
         Label(box, text=axis).grid(column=0, row=0, sticky='w', padx=(button.winfo_reqwidth() // 2, 0))
-        return {'frame': box, 'chosen': chosen, 'button': button, 'menu': menu, 'columns': {}}
+        return {'frame': box, 'number': int(axis[1:]), 'chosen': chosen, 'button': button, 'menu': menu,
+                'columns': {}}
 
-    def show_x_choice(x_axis):
-        # Called by an item of the list of a free x axis: the button shows the chosen column.
-        x_axis['button'].config(text=single_choice_button_text(x_axis['chosen'].get()))
+    def x_axis_labels(x_axis):
+        """The columns (labels of the list) that are the free x axis in at least one file of the table of the folder
+        (user_x1...), in the order of the list."""
+        table = folder['table']
+        marked = table[f"user_x{x_axis['number']}"].astype(bool)
+        return [label for label, column in x_axis['columns'].items()
+                if marked[named_rows(table, column, COLUMN)].any()]
+
+    def show_x_axis(x_axis):
+        """The list and the button of a free x axis show its column in the table (see x_axis_labels): the first one
+        is marked in the list."""
+        labels = x_axis_labels(x_axis)
+        x_axis['chosen'].set(labels[0] if labels else '')
+        x_axis['button'].config(text=x_choice_button_text(labels))
+
+    def choose_x_column(x_axis):
+        # Called by an item of the list of a free x axis: its column is the x axis in all its files, and no other
+        # column is in any file ("—": none).
+        table = folder['table']
+        table[f"user_x{x_axis['number']}"] = False
+        label = x_axis['chosen'].get()
+        if label:
+            set_x_column(table, named_rows(table, x_axis['columns'][label], COLUMN), x_axis['number'])
+        show_x_axis(x_axis)
 
     def fill_x_column_list(x_axis, items):
         """Put the columns of the folder in the list of a free x axis, one choice only, with "—" (no column)
-        first and chosen; with no column (no folder), the list is empty, like the ones of the y axes.
-        items are (label, (full_name, unit) of the column); the full_name and the unit are kept to be sent."""
-        x_axis['chosen'].set('')
+        first; with no column (no folder), the list is empty, like the ones of the y axes. items are (label,
+        (full_name, unit) of the column); the full_name and the unit find the column in the table."""
         x_axis['menu'].delete(0, END)
         x_axis['columns'].clear()
         if items:
             x_axis['menu'].add_radiobutton(label=NO_CHOICE, variable=x_axis['chosen'], value='',
-                                           command=lambda: show_x_choice(x_axis))
+                                           command=lambda: choose_x_column(x_axis))
         for label, column in items:
             x_axis['columns'][label] = column
             x_axis['menu'].add_radiobutton(label=label, variable=x_axis['chosen'], value=label,
-                                           command=lambda: show_x_choice(x_axis))
-        show_x_choice(x_axis)
+                                           command=lambda: choose_x_column(x_axis))
+        show_x_axis(x_axis)
 
     def list_kind():
         """What the lists of the y axes show: 'columns' with "FREE CHOOSE ANY COLUMN AS X or Y", else 'curves'."""
@@ -1634,13 +1671,14 @@ def create_interface():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
+        # No curve is marked now: none is in a y axis and no column is an x axis, and the typed units go away from
+        # the table.
+        folder['table'][["user_y1", "user_y2", "user_y3", "user_x1", "user_x2", "user_x3"]] = False
         column_items = list_items('columns')
         curve_items = list_items('curves')
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             fill_x_column_list(x_axis, column_items)
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)
-        # No curve is marked now: none is in a y axis, and the typed units go away from the table.
-        folder['table'][["user_y1", "user_y2", "user_y3"]] = False
         write_typed_units()
 
     def apply_free_x():
@@ -2049,11 +2087,11 @@ def create_interface():
             if y_order_problem:
                 messagebox.showwarning("Y axes limits", y_order_problem)
                 return
-        # The lists of X1, X2 and X3 show curve_label, but the plot looks for the full_name and the unit of the column.
-        x_columns = [x_axis['columns'].get(x_axis['chosen'].get(), ()) for x_axis in x_axes_boxes]
+        # The columns of X1, X2 and X3 are in the table, for each file (user_x1...): only if each one has any.
+        x_chosen = [bool(folder['table'][f"user_x{number}"].astype(bool).any()) for number in (1, 2, 3)]
         y_axes_values = [y_axis_values(y_axis) for y_axis in y_axes_columns] if custom else []
         custom_parameters, custom_problem = custom_axes_settings(
-            custom, y_axes_values, free_x=free_x.get(), x_columns=x_columns)
+            custom, y_axes_values, free_x=free_x.get(), x_chosen=x_chosen)
         if custom_problem:
             messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
             return

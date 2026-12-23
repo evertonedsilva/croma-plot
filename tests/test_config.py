@@ -41,13 +41,10 @@ def test_plot_config_y_axes_start_off_numeric_and_automatic():
             cfg.y3_min_auto, cfg.y3_max_auto) == (True,) * 6
 
 
-def test_plot_config_free_x_starts_off_with_no_column_for_the_x_axes():
-    # The free x axis of the custom mode starts off: the custom plot is the one of today.
-    cfg = PlotConfig()
-    assert cfg.free_x is False
-    # The column chosen for each x axis starts empty (() = no column).
-    assert (cfg.x1_column, cfg.x2_column, cfg.x3_column) == ((), (), ())
-    assert PlotConfig(free_x=True, x2_column=("Time", "min")).x2_column == ("Time", "min")
+def test_plot_config_free_x_starts_off():
+    # The free x axis of the custom mode starts off: the custom plot is the one of today. The column of each x axis
+    # is not here: it is in the table of the folder (user_x1...).
+    assert PlotConfig().free_x is False
 
 
 def test_plot_config_raw_col_names_starts_off():

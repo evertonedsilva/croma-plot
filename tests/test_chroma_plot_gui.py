@@ -134,42 +134,34 @@ def test_custom_axes_settings_send_the_type_and_limits_of_each_axis():
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
         "y3_type": "num",
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
-        # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axes are off and empty.
-        "free_x": False, "x1_column": (), "x2_column": (), "x3_column": (),
+        # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axis is off. The x columns are not sent: they are in
+        # the table of the folder (user_x1...).
+        "free_x": False,
     }
     # The PlotConfig takes all of them.
     assert chroma_plot_gui.PlotConfig(**parameters).y2_type == "cat"
 
 
-def test_custom_axes_settings_with_free_x_send_the_column_of_each_x_axis():
-    y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis(chosen=["Cond (mS/cm)", "pH (pH)"])]
-    parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes, free_x=True,
-                                                               x_columns=[("Time", "min"), (), ("Volume", "ml")])
-    assert problem is None
-    assert (parameters["free_x"], parameters["x1_column"], parameters["x2_column"], parameters["x3_column"]) == (
-        True, ("Time", "min"), (), ("Volume", "ml"))
-    assert chroma_plot_gui.PlotConfig(**parameters).x3_column == ("Volume", "ml")
-
-
-def test_custom_axes_settings_without_free_x_do_not_send_the_columns_of_the_x_axes():
-    parameters, _ = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                         free_x=False, x_columns=[("Time", "min"), (), ()])
-    assert (parameters["free_x"], parameters["x1_column"]) == (False, ())
-
-
 def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
+    # x_chosen: each x axis has a column in at least one file (user_x1...).
     y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(chosen=["Cond (mS/cm)"]), y_axis()]
-    _, problem = chroma_plot_gui.custom_axes_settings(True, y_axes, free_x=True, x_columns=[("Time", "min"), (), ()])
+    _, problem = chroma_plot_gui.custom_axes_settings(True, y_axes, free_x=True, x_chosen=[True, False, False])
     assert problem == "choose a column for X2"
     # An x axis whose y axis has no column is not needed.
     _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                      free_x=True, x_columns=[("Time", "min"), (), ()])
+                                                      free_x=True, x_chosen=[True, False, False])
+    assert problem is None
+
+
+def test_custom_axes_settings_without_free_x_do_not_need_the_x_axes():
+    _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
+                                                      free_x=False, x_chosen=[False, False, False])
     assert problem is None
 
 
 def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
     _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()], free_x=True,
-                                                      x_columns=[("Time", "min"), (), ()])
+                                                      x_chosen=[True, False, False])
     assert problem == "choose a column for Y1, Y2 or Y3"
 
 
@@ -592,6 +584,28 @@ def test_set_curve_axis_finds_the_files_of_the_curve_by_full_name_and_unit():
     chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 1, True, reader.CURVE)
     assert dict(zip(zip(table["file"], table["column_id"]), table["user_y1"])) == {
         ("a.asc", "B"): True, ("b.asc", "B"): True, ("b.asc", "D"): False}
+
+
+def test_set_x_column_makes_the_rows_the_x_axis_of_their_files_and_unmarks_the_others_of_those_files():
+    # Time is X1 in both files; then Volume only in b.asc: a.asc keeps Time.
+    rows = [("a.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
+            ("b.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
+            ("b.asc", "", "Volume", "ml", "Volume", "", "C", "", "", "", False)]
+    table = reader.make_table(rows, ["file", "column_id"])
+    chroma_plot_gui.set_x_column(table, chroma_plot_gui.named_rows(table, ("Time", "min"), reader.COLUMN), 1)
+    assert list(table["user_x1"]) == [True, True, False]
+    chroma_plot_gui.set_x_column(table, table.index == 2, 1)
+    assert list(table["user_x1"]) == [True, False, True]
+    # The other x axes do not change.
+    assert not table[["user_x2", "user_x3"]].any().any()
+
+
+def test_x_choice_button_text_shows_the_column_or_the_first_one_and_how_many_more():
+    assert chroma_plot_gui.x_choice_button_text([]) == chroma_plot_gui.single_choice_button_text('')
+    assert chroma_plot_gui.x_choice_button_text(["Time"]) == chroma_plot_gui.single_choice_button_text("Time")
+    # Another column in some files: the first one and how many more.
+    assert chroma_plot_gui.x_choice_button_text(["Time", "Volume"]) == chroma_plot_gui.choice_button_text(
+        ["Time", "Volume"])
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():
