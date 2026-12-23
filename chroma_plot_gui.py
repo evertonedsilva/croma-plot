@@ -11,7 +11,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, table_wavelengths, empty_table, NO_UNIT
+from reader import scan_folder, table_wavelengths, empty_table, table_suffix, NO_UNIT, CURVE, COLUMN
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -101,8 +101,8 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Edit Curves - Manual": the columns of the table that it edits, in the order of the window, and their titles; the
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
-EDIT_COLUMNS = {"user_full_name": "Name", "user_kind": "Type", "user_wavelength": "nm", "user_unit": "Y Unit",
-                "user_x_unit": "X Unit"}
+EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
+                "user_unit": "Y Unit", "user_x_unit": "X Unit"}
 AS_IN_FILES = "As in Files"
 EDIT_KINDS = {NO_CHOICE: "", "Fraction": "Fraction", "Gradient": "Conc", "UV": "UV", "Conductivity": "Cond"}
 
@@ -293,17 +293,19 @@ def file_column(table, file, column_id):
 
 
 def curve_rows(table, rows):
-    """Which rows of the table (True or False, one for each) are the curve of the rows (True or False, one for each,
-    e.g. its row in one file) in all its files: the ones with its full_name and unit (as the files have them)."""
-    curve = set(zip(table.loc[rows, "full_name"], table.loc[rows, "unit"]))
-    return [pair in curve for pair in zip(table["full_name"], table["unit"])]
+    """Which rows of the table of the curves (True or False, one for each) are the curve of the rows (True or False,
+    one for each, e.g. its row in one file) in all its files: the ones with its full_name_curve and unit (as the files
+    have them)."""
+    full_name = f"full_name{CURVE}"
+    curve = set(zip(table.loc[rows, full_name], table.loc[rows, "unit"]))
+    return [pair in curve for pair in zip(table[full_name], table["unit"])]
 
 
 def named_rows(table, curve):
-    """Which rows of the table (True or False, one for each) are the curve, (full_name, unit) as the files have them,
-    in all its files."""
+    """Which rows of the table of the curves or of the columns (True or False, one for each) are the curve, (full
+    name, unit) as the files have them (full_name_curve or full_name_column, see table_suffix), in all its files."""
     full_name, unit = curve
-    return (table["full_name"] == full_name) & (table["unit"] == unit)
+    return (table[f"full_name{table_suffix(table)}"] == full_name) & (table["unit"] == unit)
 
 
 def set_curve_axis(table, curve, number, in_axis):
@@ -328,17 +330,17 @@ def fill_x_units(table, x_unit, correct_all, start_again=True):
 
 
 def fill_full_names(table):
-    """Write in the table of the curves of the folder (see scan_folder) the user_full_name, from the units already
-    written in it: the full name for a curve whose x unit is corrected (its user_x_unit is not the unit of the file,
-    and the file has one), so the name keeps the word of the unit of the file; else the name."""
+    """Write in the table of the curves of the folder (see scan_folder) the user_full_name_curve, from the units
+    already written in it: the full name for a curve whose x unit is corrected (its user_x_unit is not the unit of the
+    file, and the file has one), so the name keeps the word of the unit of the file; else the name."""
     corrected = (table["x_unit"] != NO_UNIT) & (table["user_x_unit"] != table["x_unit"])
-    table["user_full_name"] = table["full_name"].where(corrected, table["name"])
+    table[f"user_full_name{CURVE}"] = table[f"full_name{CURVE}"].where(corrected, table[f"name{CURVE}"])
 
 
 def copy_full_names(table):
-    """Give every curve of the table of the curves of the folder its full name, in user_full_name: done at the first
-    click on "Edit Curves - Manual" after the folder is read, so the window shows and edits the full names."""
-    table["user_full_name"] = table["full_name"]
+    """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: done at the
+    first click on "Edit Curves - Manual" after the folder is read, so the window shows and edits the full names."""
+    table[f"user_full_name{CURVE}"] = table[f"full_name{CURVE}"]
 
 
 def with_kind_texts(table):
@@ -359,15 +361,15 @@ def file_rows(table):
 
 def edit_rows(table):
     """The rows of "Edit Curves - Manual" for the table of the curves of the folder (see scan_folder): one for each
-    curve (full_name and unit, as the files have them), in the order of the table, as ((file, column_id) of its first
-    row, {column of EDIT_COLUMNS: text of its cell}).
+    curve (full_name_curve and unit, as the files have them), in the order of the table, as ((file, column_id) of its
+    first row, {column of EDIT_COLUMNS: text of its cell}).
 
     A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
-    the user_full_name; the kind is as with_kind_texts gives it.
+    the user_full_name_curve; the kind is as with_kind_texts gives it.
     """
     shown = with_kind_texts(table)
     rows = []
-    for _, curve in shown.groupby(["full_name", "unit"], sort=False):
+    for _, curve in shown.groupby([f"full_name{CURVE}", "unit"], sort=False):
         rows.append(((curve["file"].iloc[0], curve["column_id"].iloc[0]),
                      {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
                       for column in EDIT_COLUMNS}))
@@ -408,7 +410,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
             changed.pop("user_wavelength", None)
         if not use_file_units:
             table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
-    for column in ("user_full_name", "user_wavelength", "user_unit", "user_x_unit"):
+    for column in (f"user_full_name{CURVE}", "user_wavelength", "user_unit", "user_x_unit"):
         if column in changed:
             table.loc[rows, column] = changed[column]
 
@@ -899,8 +901,8 @@ def create_interface():
     wavelength_menu = Menu(wavelength_button, tearoff=0)
     wavelength_button.config(menu=wavelength_menu)
     wavelength_button.pack(side=LEFT, padx=(2, 5))
-    # Names of the curves from the table (user_full_name), with no translation; only the names, the units come from
-    # "Use File Units". It is in this row, which is only in the standard mode: the custom mode already uses them.
+    # Names of the curves from the table (user_full_name_curve), with no translation; only the names, the units come
+    # from "Use File Units". It is in this row, which is only in the standard mode: the custom mode already uses them.
     raw_col_names = BooleanVar(value=False)
     Checkbutton(wavelength_row, text="Use Column Labels", variable=raw_col_names).pack(side=LEFT, padx=(60, 0))
     # The units of the curves with a kind: the ones of the files, or the fixed ones (FIXED_UNITS). It writes in the
@@ -1327,7 +1329,7 @@ def create_interface():
 
     # What the Source folder has for the lists of the custom axes: its table of curves and its table of columns
     # (scan_folder).
-    folder_tables = {'curves': empty_table(), 'columns': empty_table()}
+    folder_tables = {'curves': empty_table(CURVE), 'columns': empty_table(COLUMN)}
     # After the first click on "Edit Curves - Manual", the names are the ones of that window (copy_full_names):
     # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
     edit_state = {'edit_window_opened': False}
@@ -1433,7 +1435,7 @@ def create_interface():
                                                   state='readonly', width=12)
                 else:
                     fields[column] = Entry(rows_frame, textvariable=texts[column],
-                                           width=40 if column == "user_full_name" else 10)
+                                           width=40 if column == f"user_full_name{CURVE}" else 10)
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
             if curve is not None:
                 add_axes_box(row, first + len(columns), curve, index)
@@ -1512,15 +1514,17 @@ def create_interface():
         Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
 
     def list_items(table):
-        """(text, (full_name, unit)) of each curve of a table of the folder (see scan_folder), for a list: the plot
-        finds the curve in each file by its full_name and unit (as the files have them).
+        """(text, (full name, unit)) of each curve of a table of the folder (see scan_folder), for a list: the plot
+        finds the curve in each file by its full name and unit (as the files have them; full_name_curve or
+        full_name_column, see table_suffix).
 
-        The same full_name and unit can have more than one row (e.g. several files): once in the list. Two curves with
+        The same full name and unit can have more than one row (e.g. several files): once in the list. Two curves with
         the same text (e.g. files with the x axis in ml and in min) show "<full name> (<unit>)", so they can be told
         apart."""
-        table = table.drop_duplicates(['full_name', 'unit'])
+        suffix = table_suffix(table)
+        table = table.drop_duplicates([f'full_name{suffix}', 'unit'])
         items = [(curve_label(name, unit), (full_name, unit))
-                 for name, full_name, unit in zip(table['name'], table['full_name'], table['unit'])]
+                 for name, full_name, unit in zip(table[f'name{suffix}'], table[f'full_name{suffix}'], table['unit'])]
         shown = [text for text, _ in items]
         return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 

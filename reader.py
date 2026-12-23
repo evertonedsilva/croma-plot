@@ -477,20 +477,35 @@ def split_column_name(column):
     return (match.group(1), match.group(2)) if match else (column, NO_UNIT)
 
 
-# Columns of the tables of the curves and of the columns of a folder (see scan_folder): the name of the file,
-# the name and unit that the files have, the full name (all the words of the header, the one of the unit too), the
-# column_id (the letter of the column in its file, see column_letter: the plot finds the column in the data by it,
-# see read_unicorn_file), and the kind and the wavelength of the curve (see search_columns; "" in the table of the
-# columns), and the unit of the x axis of the curve in the file (x_unit: NO_UNIT if it has none; "" in the table of
-# the columns, which has no pairs). Then the
-# units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit
-# and which the window changes. Then the kind, the wavelength and the name that the user can edit: user_kind and
-# user_wavelength start as kind and wavelength, and user_full_name as name. Last, user_y1, user_y2 and user_y3: the
-# curve is in the custom y axis in this file (True or False, False at the start). The columns with no user_ keep what
-# came from the files and are never edited.
-ROW_COLUMNS = ["file", "name", "unit", "full_name", "column_id", "kind", "wavelength", "x_unit"]
-TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", "user_full_name",
-                               "user_y1", "user_y2", "user_y3"]
+# Ends of the names of the columns that the table of the curves and the table of the columns of a folder (see
+# scan_folder) fill each one by its own rule: name, full_name and user_full_name (e.g. name_curve and name_column).
+CURVE, COLUMN = "_curve", "_column"
+
+
+def row_columns(suffix):
+    """Columns of a row of the table of the curves (suffix CURVE) or of the columns (COLUMN) of a folder (see
+    scan_folder): the name of the file, the name and unit that the files have, the full name (all the words of the
+    header, the one of the unit too), the column_id (the letter of the column in its file, see column_letter: the
+    plot finds the column in the data by it, see read_unicorn_file), and the kind and the wavelength of the curve
+    (see search_columns; "" in the table of the columns), and the unit of the x axis of the curve in the file
+    (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no pairs)."""
+    return ["file", f"name{suffix}", "unit", f"full_name{suffix}", "column_id", "kind", "wavelength", "x_unit"]
+
+
+def table_columns(suffix):
+    """Columns of the table of the curves (suffix CURVE) or of the columns (COLUMN) of a folder: the ones of
+    row_columns, then the units that the plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which
+    start as unit and x_unit and which the window changes. Then the kind, the wavelength and the name that the user
+    can edit: user_kind and user_wavelength start as kind and wavelength, and user_full_name as name. Last, user_y1,
+    user_y2 and user_y3: the curve is in the custom y axis in this file (True or False, False at the start). The
+    columns with no user_ keep what came from the files and are never edited."""
+    return row_columns(suffix) + ["user_unit", "user_x_unit", "user_kind", "user_wavelength",
+                                  f"user_full_name{suffix}", "user_y1", "user_y2", "user_y3"]
+
+
+def table_suffix(table):
+    """CURVE for a table of the curves, COLUMN for a table of the columns (see scan_folder), by its columns."""
+    return CURVE if f"name{CURVE}" in table.columns else COLUMN
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
 # next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.
@@ -538,8 +553,8 @@ def give_wavelengths(rows, found):
     kind "UV_extra" (e.g. "UV 2_280" or "UV 1_280_CUT" next to "UV 1_280"), that "Plot All Unique UV" leaves out: it
     plots one curve for each wavelength.
     """
-    wavelength = ROW_COLUMNS.index("wavelength")
-    kind = ROW_COLUMNS.index("kind")
+    wavelength = row_columns(CURVE).index("wavelength")
+    kind = row_columns(CURVE).index("kind")
     used = {row[wavelength] for row in rows}
     for number in dict.fromkeys(match.group(1) for _, match in found):
         givers = [item for item in found if item[1].group(1) == number]
@@ -555,15 +570,15 @@ def search_columns(columns, rows):
     """Write the kind and the wavelength of each curve of a file in its row.
 
     columns are the names of the columns of the file, read in pairs (x axis, value), and rows the rows of its curves
-    (ROW_COLUMNS, as lists), one for each value column, in the same order. The steps of SEARCH_STEPS are taken in
-    order, each one only on the pairs that the ones before did not classify (a curve has one kind):
+    (row_columns of CURVE, as lists), one for each value column, in the same order. The steps of SEARCH_STEPS are
+    taken in order, each one only on the pairs that the ones before did not classify (a curve has one kind):
     Cond, Conc and Fraction give one curve each, the one with the least text after the name found (the run name
     before it does not count; on a tie, the first); every curve found by a step of UV is UV, and each wavelength goes
     to one curve only, the others with it being "UV_extra" (see give_wavelengths). Then, the number of the UV found
     with no wavelength (by the word "UV" or by the unit "mAU") is looked for: three digits on their own. A curve not
     found keeps the kind "".
     """
-    kind = ROW_COLUMNS.index("kind")
+    kind = row_columns(CURVE).index("kind")
     pairs = list(zip(columns[0::2], columns[1::2]))
     remaining = list(range(len(pairs)))
     no_number = []  # (index of the pair, sides where its number is looked for)
@@ -594,20 +609,20 @@ def search_columns(columns, rows):
     give_wavelengths(rows, found)
 
 
-def empty_table():
-    """A table (TABLE_COLUMNS) with no row."""
-    return pd.DataFrame(columns=TABLE_COLUMNS)
+def empty_table(suffix):
+    """A table of the curves (suffix CURVE) or of the columns (COLUMN) with no row (see table_columns)."""
+    return pd.DataFrame(columns=table_columns(suffix))
 
 
-def make_table(rows, sort_by):
-    """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in alphabetical order of the
-    columns of sort_by, e.g. ["name", "unit"] (the case does not count). The user_unit and the user_x_unit of every
-    row are the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the
-    wavelength, the user_full_name is the name (the x unit is not corrected yet), and the user_y1, user_y2 and user_y3
-    are False."""
-    table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
+def make_table(rows, sort_by, suffix):
+    """A table of the curves (suffix CURVE) or of the columns (COLUMN), see table_columns, with the rows (see
+    row_columns), each one once, in alphabetical order of the columns of sort_by, e.g. ["name_curve", "unit"] (the
+    case does not count). The user_unit and the user_x_unit of every row are the units of the files (unit and x_unit),
+    the user_kind and the user_wavelength are the kind and the wavelength, the user_full_name is the name (the x unit
+    is not corrected yet), and the user_y1, user_y2 and user_y3 are False."""
+    table = pd.DataFrame(rows, columns=row_columns(suffix)).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
-                         user_wavelength=table["wavelength"], user_full_name=table["name"],
+                         user_wavelength=table["wavelength"], **{f"user_full_name{suffix}": table[f"name{suffix}"]},
                          user_y1=False, user_y2=False, user_y3=False)
     return table.sort_values(sort_by, key=lambda values: values.str.lower(), ignore_index=True)
 
@@ -632,17 +647,17 @@ def scan_folder(folder):
     unreadable are the files that could not be read, as (file name, error message); they do not stop the others.
     file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
-    of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (TABLE_COLUMNS)
-    with a row for each curve of every file (its value columns, the 2nd, 4th...), in alphabetical order of file
-    and then of name: file is the name of the file (the same curve in two files has a row for each), name and
-    unit are the ones of the files, full_name comes from the reading with all the words of the header (full_names),
-    and column_id is the letter of the column in the file.
-    columns is a table (TABLE_COLUMNS) with a row for each column of every file read with all_x (for the free x
-    and y columns), in the same order as the curves; a column with no unit has NO_UNIT.
+    of a file is the one find_elution_unit gives; a file with no unit has none. curves is a table (table_columns of
+    CURVE) with a row for each curve of every file (its value columns, the 2nd, 4th...), in alphabetical order of file
+    and then of name: file is the name of the file (the same curve in two files has a row for each), name_curve and
+    unit are the ones of the files, full_name_curve comes from the reading with all the words of the header
+    (full_names), and column_id is the letter of the column in the file.
+    columns is a table (table_columns of COLUMN) with a row for each column of every file read with all_x (for the
+    free x and y columns), in the same order as the curves; a column with no unit has NO_UNIT.
     A missing folder gives ([], 0, [], an empty table, an empty table).
     """
     if not os.path.isdir(folder):
-        return [], 0, [], empty_table(), empty_table()
+        return [], 0, [], empty_table(CURVE), empty_table(COLUMN)
     units = set()
     curve_rows = []
     column_rows = []
@@ -683,4 +698,5 @@ def scan_folder(folder):
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),
-            make_table(curve_rows, ["file", "name", "unit"]), make_table(column_rows, ["file", "name", "unit"]))
+            make_table(curve_rows, ["file", f"name{CURVE}", "unit"], CURVE),
+            make_table(column_rows, ["file", f"name{COLUMN}", "unit"], COLUMN))

@@ -7,7 +7,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import read_unicorn_file, NO_UNIT
+from reader import read_unicorn_file, table_suffix, NO_UNIT, CURVE, COLUMN
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -536,9 +536,11 @@ def axis_columns(table, table_file, number):
 
 def column_labels(table, table_file):
     """column_id -> name of the column, "<full name> (<unit>)" as the files have them, of the rows of the file
-    table_file, for the warnings."""
+    table_file of a table of the curves or of the columns (see table_suffix), for the warnings."""
     rows = table[table["file"] == table_file]
-    return {row.column_id: f"{row.full_name} ({row.unit})" for row in rows.itertuples()}
+    full_names = rows[f"full_name{table_suffix(table)}"]
+    return {column_id: f"{full_name} ({unit})" for column_id, full_name, unit in zip(rows["column_id"], full_names,
+                                                                                      rows["unit"])}
 
 
 def find_free_x_pairs(x_columns, columns, y_columns, warn, labels):
@@ -596,7 +598,7 @@ def free_name_and_unit(cfg, columns_table, table_file, column):
         raise ValueError(f"{column} of {table_file} is not in the table of the folder")
     row = rows.iloc[0]
     unit = row["user_unit"]
-    return row["name"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
+    return row[f"name{COLUMN}"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
 
 
 def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
@@ -604,12 +606,12 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
     find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
 
     The columns of each y axis come from columns_table (see axis_columns; table_file: the name of the file in it),
-    and data_raw was read with column_ids. The x columns of the config are (full_name, unit): each one is found in
-    the file by its row of columns_table. Returns the lines, for the legend. Raises ValueError when none of the chosen
-    columns is in the file.
+    and data_raw was read with column_ids. The x columns of the config are (full_name_column, unit): each one is
+    found in the file by its row of columns_table. Returns the lines, for the legend. Raises ValueError when none of
+    the chosen columns is in the file.
     """
     rows = columns_table[columns_table["file"] == table_file]
-    column_ids = {(row.full_name, row.unit): row.column_id for row in rows.itertuples()}
+    column_ids = dict(zip(zip(rows[f"full_name{COLUMN}"], rows["unit"]), rows["column_id"]))
     # A column not in the file keeps its name, for the warning; one not chosen is "".
     x_columns = [column_ids.get(curve, f"{curve[0]} ({curve[1]})") if curve else ""
                  for curve in (cfg.x1_column, cfg.x2_column, cfg.x3_column)]
@@ -670,7 +672,8 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
                 warn(f"{column_names[column]} is in {unit}, not {elution_unit}")
                 continue
             corrected = row["x_unit"] != NO_UNIT and row["user_x_unit"] != row["x_unit"]
-            found.append((row["full_name"] if corrected else row["name"], volume, column, row["user_unit"]))
+            found.append((row[f"full_name{CURVE}"] if corrected else row[f"name{CURVE}"], volume, column,
+                          row["user_unit"]))
         axes_curves.append(found)
     if not any(axes_curves):
         raise ValueError(f"none of the chosen curves in {file_name}")
@@ -804,11 +807,11 @@ def table_kind_curves(table, file_name, columns, source_unit, kind):
 
 
 def table_names(table, file_name):
-    """y column (column_id) -> (user_full_name, user_unit) of the curves of a file, from the table of the curves of
-    its folder (see scan_folder), to show with raw_col_names ("Use Column Labels"), and in the legend of a UV curve
+    """y column (column_id) -> (user_full_name_curve, user_unit) of the curves of a file, from the table of the curves
+    of its folder (see scan_folder), to show with raw_col_names ("Use Column Labels"), and in the legend of a UV curve
     with no wavelength."""
-    return {row.column_id: (row.user_full_name, row.user_unit)
-            for row in table[table["file"] == file_name].itertuples()}
+    rows = table[table["file"] == file_name]
+    return dict(zip(rows["column_id"], zip(rows[f"user_full_name{CURVE}"], rows["user_unit"])))
 
 
 def convert_curves(data, curves, source_unit, target_unit, factor):
