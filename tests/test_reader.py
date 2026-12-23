@@ -658,24 +658,24 @@ def test_scan_folder_joins_every_file_and_skips_bad_ones(tmp_path):
 
 
 def test_table_wavelengths_gives_the_uv_wavelengths_once_sorted_by_number():
-    rows = [("a.asc", "UV 1_1000", "UV 1_1000", "mAU", "mAU", "UV 1_1000", "B", "UV", "1000", "ml"),
-            ("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "D", "UV", "280", "ml"),
-            ("a.asc", "UV 2_280", "UV 2_280", "mAU", "mAU", "UV 2_280", "F", "UV", "280", "ml"),
-            ("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "H", "Cond", "", "ml")]
+    rows = [("a.asc", "UV 1_1000", "UV 1_1000", "mAU", "mAU", "UV 1_1000", "B", "UV", "1000", "ml", True),
+            ("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "D", "UV", "280", "ml", True),
+            ("a.asc", "UV 2_280", "UV 2_280", "mAU", "mAU", "UV 2_280", "F", "UV", "280", "ml", True),
+            ("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "H", "Cond", "", "ml", True)]
     assert reader.table_wavelengths(reader.make_table(rows, ["name_curve", "unit"])) == ["280", "1000"]
 
 
 def test_table_wavelengths_leaves_out_the_uv_with_no_wavelength():
-    rows = [("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "B", "UV", "280", "ml"),
-            ("a.asc", "Sample", "Sample", "mAU", "mAU", "Sample", "D", "UV", "", "ml")]
+    rows = [("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "B", "UV", "280", "ml", True),
+            ("a.asc", "Sample", "Sample", "mAU", "mAU", "Sample", "D", "UV", "", "ml", True)]
     assert reader.table_wavelengths(reader.make_table(rows, ["name_curve", "unit"])) == ["280"]
 
 
 def test_table_wavelengths_reads_the_user_kind_and_the_user_wavelength():
     # The kind and the wavelength of the files do not count: a Cond made UV 300 by the user is found, and a UV 280
     # made 254 gives 254.
-    rows = [("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "B", "UV", "280", "ml"),
-            ("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "D", "Cond", "", "ml")]
+    rows = [("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "B", "UV", "280", "ml", True),
+            ("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "D", "Cond", "", "ml", True)]
     table = reader.make_table(rows, ["name_curve", "unit"])
     table.loc[table["name_curve"] == "UV 1_280", "user_wavelength"] = "254"
     table.loc[table["name_curve"] == "Cond", ["user_kind", "user_wavelength"]] = ["UV", "300"]
@@ -729,7 +729,7 @@ def test_column_pieces_of_a_value_column_with_no_unit_have_none():
 def table_row(name, unit, file="a.asc"):
     """A row (ROW_COLUMNS) of a table of the curves, with the name_column equal to the name, the header of the column
     only the unit, the full name equal to the name, the column B and the x axis in ml."""
-    return (file, name, name, unit, unit, name, "B", "", "", "ml")
+    return (file, name, name, unit, unit, name, "B", "", "", "ml", True)
 
 
 def classify(*pairs):
@@ -889,8 +889,10 @@ def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
     assert list(table.columns) == reader.TABLE_COLUMNS
     # The user_y1, user_y2 and user_y3 start False: no curve is in a custom y axis.
     assert table.values.tolist() == [
-        ["a.asc", "A", "A", "y", "y", "A", "B", "", "", "ml", "y", "ml", "", "", "A", "A", False, False, False],
-        ["a.asc", "b", "b", "x", "x", "b", "B", "", "", "ml", "x", "ml", "", "", "b", "b", False, False, False]]
+        ["a.asc", "A", "A", "y", "y", "A", "B", "", "", "ml", True, "y", "ml", "", "", "A", "A", False, False,
+         False],
+        ["a.asc", "b", "b", "x", "x", "b", "B", "", "", "ml", True, "x", "ml", "", "", "b", "b", False, False,
+         False]]
 
 
 def test_make_table_sorts_by_the_columns_it_is_told_to():
@@ -959,11 +961,11 @@ def test_scan_folder_gives_the_curves_of_every_file_in_order_of_file_and_name(tm
     # The user_ columns start as the ones of the files; the user_full_name is the name, as the x unit is not corrected.
     assert curves.values.tolist() == [
         ["a.asc", "Run:10_UV1_280nm", "Col B", "mAU", "mAU", "Run:10_UV1_280nm ml", "B", "UV", "280",
-         "ml", "mAU", "ml", "UV", "280", "Run:10_UV1_280nm", "Col B", False, False, False],
+         "ml", True, "mAU", "ml", "UV", "280", "Run:10_UV1_280nm", "Col B", False, False, False],
         ["a.asc", "Run:10_UV2_254nm", "Col D", "mAU", "mAU", "Run:10_UV2_254nm ml", "D", "UV", "254",
-         "ml", "mAU", "ml", "UV", "254", "Run:10_UV2_254nm", "Col D", False, False, False],
+         "ml", True, "mAU", "ml", "UV", "254", "Run:10_UV2_254nm", "Col D", False, False, False],
         ["b.asc", "Run:10_UV1_280nm", "Col B", "mAU", "mAU", "Run:10_UV1_280nm ml", "B", "UV", "280",
-         "ml", "mAU", "ml", "UV", "280", "Run:10_UV1_280nm", "Col B", False, False, False]]
+         "ml", True, "mAU", "ml", "UV", "280", "Run:10_UV1_280nm", "Col B", False, False, False]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_name(tmp_path):
@@ -978,18 +980,25 @@ def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_nam
     # A value column (B) has the same row as in the table of the curves: the name_curve, the full_name_curve, the kind,
     # the wavelength and the x_unit of the rule of the curves. An x axis column has none of them.
     assert columns.values.tolist() == [
-        ["a.asc", "", "Sample Text", "NaN", "Sample Text", "", "C", "", "", "", "NaN", "", "", "",
+        ["a.asc", "", "Sample Text", "NaN", "Sample Text", "", "C", "", "", "", False, "NaN", "", "", "",
          "", "Sample Text", False, False, False],
-        ["a.asc", "", "Time", "min", "Time min", "", "A", "", "", "", "min", "", "", "",
+        ["a.asc", "", "Time", "min", "Time min", "", "A", "", "", "", False, "min", "", "", "",
          "", "Time", False, False, False],
-        ["a.asc", "UV", "UV", "mAU", "UV mAU", "UV", "B", "UV", "", "min", "mAU", "min", "UV", "",
+        ["a.asc", "UV", "UV", "mAU", "UV mAU", "UV", "B", "UV", "", "min", True, "mAU", "min", "UV", "",
          "UV", "UV", False, False, False],
-        ["b.asc", "", "Cond", "mS/cm", "Cond mS/cm", "", "C", "", "", "", "mS/cm", "", "", "",
+        ["b.asc", "", "Cond", "mS/cm", "Cond mS/cm", "", "C", "", "", "", False, "mS/cm", "", "", "",
          "", "Cond", False, False, False],
-        ["b.asc", "Temp", "Temp", "C", "Temp C", "Temp", "B", "", "", "min", "C", "min", "", "",
+        ["b.asc", "Temp", "Temp", "C", "Temp C", "Temp", "B", "", "", "min", True, "C", "min", "", "",
          "Temp", "Temp", False, False, False],
-        ["b.asc", "", "Time", "min", "Time min", "", "A", "", "", "", "min", "", "", "",
+        ["b.asc", "", "Time", "min", "Time min", "", "A", "", "", "", False, "min", "", "", "",
          "", "Time", False, False, False]]
+
+
+def test_scan_folder_marks_the_curves_with_curve_true_and_the_x_axis_columns_with_false(tmp_path):
+    write_header_file(tmp_path / "a.asc", [["Time", "UV"], ["min", "mAU"]], [["1,0", "10,0"]])
+    _, _, _, curves, columns = scan_folder(tmp_path)
+    assert curves["curve"].tolist() == [True]
+    assert dict(zip(columns["column_id"], columns["curve"])) == {"A": False, "B": True}
 
 
 def write_x_unit_file(path, x_unit):
@@ -1110,14 +1119,14 @@ def test_scan_folder_gives_the_fraction_curve_with_no_unit(tmp_path):
     # "Fraction" on the units line is not a unit: it is the name of the curve, which is still found as a fraction.
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
     assert scan_folder(tmp_path)[3].values.tolist() == [
-        ["fraction.asc", "Fraction", "Fraction", "NaN", "Fraction", "Fraction", "B", "Fraction", "", "ml",
+        ["fraction.asc", "Fraction", "Fraction", "NaN", "Fraction", "Fraction", "B", "Fraction", "", "ml", True,
          "NaN", "ml", "Fraction", "", "Fraction", "Fraction", False, False, False]]
 
 
 def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
     write_header_file(tmp_path / "a.asc", [["Sample", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
     assert scan_folder(tmp_path)[3].values.tolist() == [
-        ["a.asc", "Sample", "Col B", "mAU", "mAU", "Sample ml", "B", "UV", "", "ml", "mAU", "ml", "UV", "",
+        ["a.asc", "Sample", "Col B", "mAU", "mAU", "Sample ml", "B", "UV", "", "ml", True, "mAU", "ml", "UV", "",
          "Sample", "Col B", False, False, False]]
 
 

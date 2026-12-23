@@ -495,9 +495,9 @@ CURVE, COLUMN = "_curve", "_column"
 # of the column in its file, see column_letter: the plot finds the column in the data by it, see read_unicorn_file),
 # and the kind and the wavelength of the curve (see search_columns; "" in the table of the columns), and the unit of
 # the x axis of the curve in the file (x_unit: NO_UNIT if it has none; "" in the table of the columns, which has no
-# pairs).
+# pairs), and curve: True for a value column (2nd, 4th...), the curves, and False for an x axis column.
 ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"full_name{CURVE}", "column_id", "kind",
-               "wavelength", "x_unit"]
+               "wavelength", "x_unit", "curve"]
 # Columns of the tables of the curves and of the columns of a folder: the ones of ROW_COLUMNS, then the units that the
 # plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit and which the
 # window changes. Then the kind, the wavelength and the names that the user can edit: user_kind and user_wavelength
@@ -706,7 +706,8 @@ def scan_folder(folder):
                 for position in range(1, len(columns), 2):
                     rows.append([name, curve_names[position], column_names[position],
                                  split_column_name(columns[position])[1], texts[position], full_curve_names[position],
-                                 column_letter(position), "", "", split_column_name(columns[position - 1])[1]])
+                                 column_letter(position), "", "", split_column_name(columns[position - 1])[1],
+                                 True])
                 search_columns(columns, rows)
                 curve_rows += rows
                 # A value column has in the table of the columns the same row as in the table of the curves; an x axis
@@ -719,7 +720,7 @@ def scan_folder(folder):
                     else:
                         column_rows.append((name, curve_names[position], column_names[position],
                                             split_column_name(column)[1], texts[position], full_curve_names[position],
-                                            column_letter(position), "", "", ""))
+                                            column_letter(position), "", "", "", False))
             except Exception as error:
                 unreadable.append((name, str(error)))
     return (unreadable, file_count, sort_units(units),

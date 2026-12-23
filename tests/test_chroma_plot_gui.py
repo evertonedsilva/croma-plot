@@ -175,8 +175,8 @@ def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
 
 def two_curves_table():
     """The table of a folder with two curves: Cond (mS/cm) and UV (mAU)."""
-    rows = [("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "B", "Cond", "", "ml"),
-            ("a.asc", "UV", "UV", "mAU", "mAU", "UV", "D", "", "", "ml")]
+    rows = [("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "B", "Cond", "", "ml", True),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV", "D", "", "", "ml", True)]
     return reader.make_table(rows, ["name_curve", "unit"])
 
 
@@ -263,7 +263,7 @@ def test_fill_typed_units_gives_the_typed_unit_only_to_the_files_in_the_axis():
 def kinds_table():
     """The table of a folder with a curve of each kind, each one with a unit in the file that is not the fixed one,
     and a curve with no kind (pH)."""
-    rows = [("a.asc", name, name, unit, unit, name, letter, kind, "", "ml")
+    rows = [("a.asc", name, name, unit, unit, name, letter, kind, "", "ml", True)
             for name, unit, kind, letter in (("UV", "AU", "UV", "B"), ("Cond", "uS/cm", "Cond", "D"),
                                              ("Conc", "%B", "Conc", "F"), ("Frac", "Fraction", "Fraction", "H"),
                                              ("pH", "pH", "", "J"))]
@@ -305,8 +305,8 @@ def test_fill_typed_units_keeps_the_typed_unit_whatever_use_file_units():
 
 def x_units_table():
     """The table of a folder with a curve whose x axis is in ml and one whose x axis has no unit (NaN)."""
-    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV", "B", "UV", "", "ml"),
-            ("b.asc", "UV", "UV", "mAU", "mAU", "UV", "B", "UV", "", "NaN")]
+    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV", "B", "UV", "", "ml", True),
+            ("b.asc", "UV", "UV", "mAU", "mAU", "UV", "B", "UV", "", "NaN", True)]
     return reader.make_table(rows, ["file"])
 
 
@@ -349,7 +349,7 @@ def test_fill_x_units_without_start_again_keeps_the_units_when_correct_all_x_is_
 def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_corrected():
     # The same curve, named "UV" and with the full name "UV x", in three files: in ml corrected to min (full name),
     # in min and with no unit (NaN) (name).
-    rows = [(file, "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "", x_unit)
+    rows = [(file, "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "", x_unit, True)
             for file, x_unit in (("a.asc", "ml"), ("b.asc", "min"), ("c.asc", "NaN"))]
     table = reader.make_table(rows, ["file"])
     table["user_x_unit"] = "min"
@@ -361,11 +361,11 @@ def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_
 def edit_table():
     """The table of a folder with two files: a UV 280 in both (its x axis in ml in a.asc and in min in b.asc), a Cond
     only in a.asc, and a curve that is UV_extra in a.asc and has no kind in b.asc."""
-    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
-            ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "min"),
-            ("a.asc", "Cond", "Cond", "uS/cm", "uS/cm", "Cond x", "D", "Cond", "", "ml"),
-            ("a.asc", "Extra", "Extra", "mAU", "mAU", "Extra x", "F", "UV_extra", "", "ml"),
-            ("b.asc", "Extra", "Extra", "mAU", "mAU", "Extra x", "D", "", "", "ml")]
+    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml", True),
+            ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "min", True),
+            ("a.asc", "Cond", "Cond", "uS/cm", "uS/cm", "Cond x", "D", "Cond", "", "ml", True),
+            ("a.asc", "Extra", "Extra", "mAU", "mAU", "Extra x", "F", "UV_extra", "", "ml", True),
+            ("b.asc", "Extra", "Extra", "mAU", "mAU", "Extra x", "D", "", "", "ml", True)]
     return reader.make_table(rows, ["file", "name_curve"])
 
 
@@ -395,9 +395,9 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
 def same_curve_table():
     """The table of a folder with the same full name and unit in two files (column B of a.asc and of b.asc): the same
     curve; and the same full name with another unit in one of them (column D of b.asc): another curve."""
-    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
-            ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
-            ("b.asc", "UV", "UV", "AU", "AU", "UV x", "D", "UV", "280", "ml")]
+    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml", True),
+            ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml", True),
+            ("b.asc", "UV", "UV", "AU", "AU", "UV x", "D", "UV", "280", "ml", True)]
     return reader.make_table(rows, ["file", "unit"])
 
 
