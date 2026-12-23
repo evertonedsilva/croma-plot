@@ -581,6 +581,20 @@ def test_nothing_to_plot_is_true_with_no_curve_chosen():
     assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=False, plot_cond=False, plot_frac=False))
 
 
+def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_was_changed():
+    # A column in mAU, one in min and one with no unit (NaN), with the header as it is in full_name.
+    rows = [("a.asc", "", "UV", "mAU", "UV 280 (mAU)", "", "B", "", "", "", False),
+            ("a.asc", "", "Time", "min", "Time (min)", "", "A", "", "", "", False),
+            ("a.asc", "", "Level", "NaN", "Level", "", "C", "", "", "", False)]
+    table = reader.make_table(rows, ["column_id"])
+    # The UV now in AU (e.g. by "Correct All Y1 Units To"); the one with no unit took one; Time kept its unit.
+    table["user_unit"] = ["min", "AU", "ml"]
+    chroma_plot_gui.fill_column_full_names(table)
+    # Only the UV takes its header: the word of its unit of the file stays in the name.
+    assert dict(zip(table["column_id"], table["user_full_name_column"])) == {"A": "Time", "B": "UV 280 (mAU)",
+                                                                             "C": "Level"}
+
+
 def test_uv_options_marking_one_unmarks_the_other():
     # (Plot All Unique UV, Pick Found Ones) after a click: never both marked.
     assert chroma_plot_gui.uv_options("pick", all_on=True, pick_on=True) == (False, True)

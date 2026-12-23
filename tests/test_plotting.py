@@ -1029,6 +1029,13 @@ def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     assert plotting.free_name_and_unit(PlotConfig(), table, "a.asc", "D") == ("UV", "AU")
 
 
+def test_free_name_and_unit_reads_the_user_full_name_column_of_the_row():
+    # The name is the one of the table (e.g. edited), not the name of the files.
+    table = reader.make_table([("a.asc", "", "UV", "mAU", "UV", "", "D", "", "", "", False)], ["name_column"])
+    table["user_full_name_column"] = "My UV"
+    assert plotting.free_name_and_unit(PlotConfig(), table, "a.asc", "D") == ("My UV", "mAU")
+
+
 def edited_curves_table():
     """Table of the curves of a.asc: a UV 280 that the user made Cond, a curve with no kind that the user made
     Fraction, a Cond that the user left with no kind ("") and a UV 254 whose wavelength the user erased."""
@@ -1182,6 +1189,19 @@ def test_custom_y_axes_with_the_table_find_the_curve_by_its_full_name_and_name_i
 
     assert [line.get_label() for line in figure.axes[0].get_lines()] == ["Run:10_UV1_280nm"]
     assert figure.axes[0].get_ylabel() == "Run:10_UV1_280nm (mAU)"
+
+
+def test_custom_y_axes_name_the_curve_by_the_user_full_name_curve_of_the_table(tmp_path, monkeypatch):
+    # A name edited in "Edit Curves - Manual" is the one of the plot.
+    path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
+    table = curves_table_of(path)
+    table["user_full_name_curve"] = "My UV"
+    cfg = custom_config(y1_columns=tuple(names(table)))
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["My UV"]
 
 
 def test_custom_y_axes_use_the_user_unit_of_the_table(tmp_path, monkeypatch):

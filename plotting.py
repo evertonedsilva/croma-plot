@@ -594,15 +594,16 @@ def free_name_and_unit(cfg, columns_table, table_file, column):
     """(name, unit) of a column of the free x axis, from its row in columns_table (the file table_file and the
     column_id column).
 
-    The unit is the user_unit of the row. A column with no unit (NO_UNIT) takes the unit chosen in the config
-    for the x axis, if there is one. Raises ValueError if the table has no row with that file and column_id.
+    The name is the user_full_name_column of the row (e.g. the header of a column whose unit was changed, see
+    fill_column_full_names) and the unit its user_unit. A column with no unit (NO_UNIT) takes the unit chosen in the
+    config for the x axis, if there is one. Raises ValueError if the table has no row with that file and column_id.
     """
     rows = columns_table[(columns_table["file"] == table_file) & (columns_table["column_id"] == column)]
     if rows.empty:
         raise ValueError(f"{column} of {table_file} is not in the table of the folder")
     row = rows.iloc[0]
     unit = row["user_unit"]
-    return row[f"name{COLUMN}"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
+    return row[f"user_full_name{COLUMN}"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
 
 
 def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
@@ -647,8 +648,8 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
     each curve is its user_x_unit; one with no unit (NO_UNIT) takes x_unit, as the reading gives it to the x columns
     with no unit. With the conversion, a curve in x_unit is converted to convert_to_unit (its x column divided by the
     factor, a flow, e.g. 0.5 ml/min). A curve not in the data of the file, or whose x axis is not in elution_unit, is
-    left out with a warning. The name and the unit of each curve come from the table: a curve whose x axis is
-    corrected by Correct All X (see table_names) is named by its full name.
+    left out with a warning. The name and the unit of each curve come from the table: its user_full_name_curve (e.g.
+    the full name of a curve whose x axis is corrected by Correct All X, see fill_full_names) and its user_unit.
     The axes are drawn by draw_y_axes. Returns the lines, for the legend. Raises ValueError when none
     of the chosen curves is in the file.
     """
@@ -676,9 +677,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
             if unit != elution_unit:
                 warn(f"{column_names[column]} is in {unit}, not {elution_unit}")
                 continue
-            corrected = row["x_unit"] != NO_UNIT and row["user_x_unit"] != row["x_unit"]
-            found.append((row[f"full_name{CURVE}"] if corrected else row[f"name{CURVE}"], volume, column,
-                          row["user_unit"]))
+            found.append((row[f"user_full_name{CURVE}"], volume, column, row["user_unit"]))
         axes_curves.append(found)
     if not any(axes_curves):
         raise ValueError(f"none of the chosen curves in {file_name}")

@@ -361,6 +361,15 @@ def fill_full_names(table):
     table[f"user_full_name{CURVE}"] = table[f"full_name{CURVE}"].where(corrected, table[f"name{CURVE}"])
 
 
+def fill_column_full_names(table):
+    """Write in the table of the folder (see scan_folder) the user_full_name_column that the free x axis uses, from the
+    units already written in it: the header as it is (full_name) for a column whose unit was changed (its user_unit is
+    not the unit of the file, and the file has one), so the name keeps the word of the unit of the file; else the
+    name_column."""
+    changed = (table["unit"] != NO_UNIT) & (table["user_unit"] != table["unit"])
+    table[f"user_full_name{COLUMN}"] = table[table_full_name(COLUMN)].where(changed, table[f"name{COLUMN}"])
+
+
 def copy_full_names(table):
     """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: done at the
     first click on "Edit Curves - Manual" after the folder is read, so the window shows and edits the full names."""
@@ -1360,6 +1369,9 @@ def create_interface():
                   for y_axis in y_axes_columns]
         take_file_units = use_file_units.get() or plot_mode.get() == 'custom'
         fill_typed_units(folder['table'], y_axes, take_file_units, start_again or not edit_state['edit_window_opened'])
+        # The names of the columns (free x axis) follow their units, until "Edit Curves - Manual" is opened.
+        if not edit_state['edit_window_opened']:
+            fill_column_full_names(folder['table'])
 
     def y_axis_values(y_axis):
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
