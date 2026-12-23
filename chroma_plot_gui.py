@@ -11,7 +11,8 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, table_wavelengths, empty_table, curves_of, table_full_name, NO_UNIT, CURVE, COLUMN
+from reader import (scan_folder, table_wavelengths, empty_table, curves_of, table_full_name, sort_units, NO_UNIT,
+                    CURVE, COLUMN)
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -26,8 +27,8 @@ SELECTED_MORE_TEXT = 'Selected +{} ▼'
 # "Select ..." always fits.
 CHOICE_BUTTON_WIDTH = 42
 CHOICE_NAME_MAX = 26
-# What the "Use Only X Data In" box shows when the files have no unit, and the field of "Correct All X Units To"
-# while its button is off.
+# What the "Use Only X Data In" box shows when the files have no unit (and its last option, to plot only the curves
+# with no unit), and the field of "Correct All X Units To" while its button is off.
 NO_X_UNIT = '—'
 # Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
 PREFERRED_WAVELENGTHS = ('280', '220', '254')
@@ -138,7 +139,7 @@ def first_default_wavelength(wavelengths):
 def x_unit_state(units):
     """How the fields of the x unit are after the Source folder is chosen, given its units.
 
-    units are the units of the files, as scan_folder gives them. With units, they fill
+    units are the x units of the curves of the folder, as table_x_units gives them. With units, they fill
     the "Use Only X Data In" box and the "Correct All X Units To" button is free (not marked, with its field off).
     Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
     field holding NO_UNIT ("NaN").
@@ -148,6 +149,26 @@ def x_unit_state(units):
                 "correct_all_checked": False, "correct_all_locked": False, "correct_all_text": NO_X_UNIT}
     return {"detected_units": [NO_X_UNIT], "detected_unit": NO_X_UNIT, "detected_locked": True,
             "correct_all_checked": True, "correct_all_locked": True, "correct_all_text": NO_UNIT}
+
+
+def table_x_units(table):
+    """Units of the "Use Only X Data In" box: the user_x_unit of the curves of the table of the folder (see
+    scan_folder), so a unit corrected by "Edit Curves - Manual" or "Correct All X Units To" is in it, each one once, as
+    sort_units gives them, e.g. ["ml", "min"]. When some curves have a unit and others none (NO_UNIT), NO_X_UNIT comes
+    last, to plot only the ones with no unit. No curve with a unit: an empty list."""
+    x_units = set(curves_of(table)["user_x_unit"]) - {""}
+    units = sort_units(x_units - {NO_UNIT})
+    if units and NO_UNIT in x_units:
+        units.append(NO_X_UNIT)
+    return units
+
+
+def kept_x_unit(chosen, units):
+    """Unit shown in the "Use Only X Data In" box when its list is made again: the chosen one while it is in the units,
+    else the first one; NO_X_UNIT if there is no unit."""
+    if chosen in units:
+        return chosen
+    return units[0] if units else NO_X_UNIT
 
 
 def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, convert_checked, convert_to_text, factor_text):
@@ -948,7 +969,7 @@ def create_interface():
 
     def update_wavelength_list():
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        unreadable, file_count, units, table = scan_folder(source_dir_var.get())
+        unreadable, file_count, _, table = scan_folder(source_dir_var.get())
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
@@ -961,12 +982,13 @@ def create_interface():
         # button shows "—". Only the default one is marked.
         wavelengths = table_wavelengths(curves_of(table))
         fill_wavelength_list(wavelengths, default_wavelengths(wavelengths))
-        # The units of the files fill the Use Only X Data In box (or lock the fields if there is none).
-        apply_x_unit_state(units)
-        # The curves and the columns of the files fill the lists of the custom axes, in both modes.
+        # The curves and the columns of the files fill the lists of the custom axes, in both modes. The table comes
+        # before the x unit fields: "Correct All X" writes in it (write_x_units).
         folder['table'] = table
         # A new folder: the names follow "Correct All X" again.
         edit_state['edit_window_opened'] = False
+        # The x units of the curves fill the Use Only X Data In box (or lock the fields if there is none).
+        apply_x_unit_state(table_x_units(table))
         fill_axes_lists()
 
     # Row with the curves to plot.
@@ -1086,6 +1108,15 @@ def create_interface():
         fill_x_units(folder['table'], x_unit, correct_all_x_units.get(), not edit_state['edit_window_opened'])
         if not edit_state['edit_window_opened']:
             fill_full_names(folder['table'])
+        refresh_x_units_box()
+
+    def refresh_x_units_box():
+        """Make the list of the Use Only X Data In box again from the x units of the table (table_x_units), keeping
+        the chosen unit while it is in it (kept_x_unit); with no unit, the box is locked on "—"."""
+        units = table_x_units(folder['table'])
+        detected_x_units_box.config(values=units or [NO_X_UNIT])
+        detected_x_units_box.set(kept_x_unit(detected_x_units_box.get(), units))
+        detected_x_units_box.config(state='readonly' if units else 'disabled')
 
     correct_all_x_units.trace_add('write', write_x_units)
     correct_all_x_units_text.trace_add('write', write_x_units)
@@ -1504,6 +1535,8 @@ def create_interface():
         def ok():
             write_fields()
             folder['table'] = draft
+            # The x units may have changed: the list of the Use Only X Data In box is made again.
+            refresh_x_units_box()
             # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
             # wavelengths still in it.
             wavelengths = table_wavelengths(curves_of(draft))

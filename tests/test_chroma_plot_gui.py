@@ -602,6 +602,30 @@ def test_x_unit_state_without_units_locks_the_box_and_marks_the_correct_all_butt
     assert state["correct_all_text"] == "NaN"  # no unit
 
 
+def test_table_x_units_are_the_user_x_units_of_the_curves_with_no_unit_last():
+    # A curve in ml and one with no unit (NaN): "—" comes last, to plot only the curves with no unit.
+    table = x_units_table()
+    assert chroma_plot_gui.table_x_units(table) == ["ml", chroma_plot_gui.NO_X_UNIT]
+    # A unit corrected in the table (e.g. by "Edit Curves - Manual") is in the list.
+    table["user_x_unit"] = ["min", "ml"]
+    assert chroma_plot_gui.table_x_units(table) == ["ml", "min"]
+
+
+def test_table_x_units_without_any_unit_is_empty():
+    # Only curves with no unit: no list (x_unit_state then locks the box on "—").
+    table = x_units_table()
+    table["user_x_unit"] = "NaN"
+    assert chroma_plot_gui.table_x_units(table) == []
+
+
+def test_kept_x_unit_keeps_the_chosen_unit_while_it_is_in_the_list():
+    assert chroma_plot_gui.kept_x_unit("min", ["ml", "min"]) == "min"
+    # Gone from the list: the first one.
+    assert chroma_plot_gui.kept_x_unit("CV", ["ml", "min"]) == "ml"
+    # No unit at all: "—".
+    assert chroma_plot_gui.kept_x_unit("ml", []) == chroma_plot_gui.NO_X_UNIT
+
+
 def settings(**changes):
     """Arguments of x_unit_settings with the starting values of the window; changes replace some."""
     arguments = dict(detected_unit="ml", correct_all_checked=False, correct_all_text="—", convert_checked=False,
