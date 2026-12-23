@@ -534,11 +534,12 @@ def axis_columns(table, table_file, number):
     return list(dict.fromkeys(rows["column_id"]))
 
 
-def column_labels(table, table_file):
+def column_labels(table, table_file, suffix):
     """column_id -> name of the column, "<full name> (<unit>)" as the files have them, of the rows of the file
-    table_file of a table of the curves or of the columns (see table_full_name), for the warnings."""
+    table_file of the table of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name), for the
+    warnings."""
     rows = table[table["file"] == table_file]
-    full_names = rows[table_full_name(table)]
+    full_names = rows[table_full_name(suffix)]
     return {column_id: f"{full_name} ({unit})" for column_id, full_name, unit in zip(rows["column_id"], full_names,
                                                                                       rows["unit"])}
 
@@ -617,7 +618,8 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
                  for curve in (cfg.x1_column, cfg.x2_column, cfg.x3_column)]
     y_columns = [axis_columns(columns_table, table_file, number) for number in (1, 2, 3)]
     axes_curves = []
-    pairs = find_free_x_pairs(x_columns, data_raw.columns, y_columns, warn, column_labels(columns_table, table_file))
+    pairs = find_free_x_pairs(x_columns, data_raw.columns, y_columns, warn,
+                              column_labels(columns_table, table_file, COLUMN))
     for pair in pairs:
         found = []
         if pair is not None:
@@ -649,7 +651,7 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
     """
     columns = list(data_raw.columns)
     rows = curves_table[curves_table["file"] == table_file]
-    column_names = column_labels(curves_table, table_file)
+    column_names = column_labels(curves_table, table_file, CURVE)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
     data = data_raw.copy()
     # For each axis, the chosen curves found in the file: (name, x column, y column, unit) each.

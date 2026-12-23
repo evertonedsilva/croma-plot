@@ -11,7 +11,7 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import scan_folder, table_wavelengths, empty_table, table_suffix, table_full_name, NO_UNIT, CURVE, COLUMN
+from reader import scan_folder, table_wavelengths, empty_table, table_full_name, NO_UNIT, CURVE, COLUMN
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -104,6 +104,9 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
                 "user_unit": "Y Unit", "user_x_unit": "X Unit"}
 AS_IN_FILES = "As in Files"
+# The tables of a folder that the window keeps (see scan_folder), and the end of the names of the columns that each one
+# finds its curves by (see named_rows).
+TABLE_SUFFIXES = {'curves': CURVE, 'columns': COLUMN}
 EDIT_KINDS = {NO_CHOICE: "", "Fraction": "Fraction", "Gradient": "Conc", "UV": "UV", "Conductivity": "Cond"}
 
 
@@ -301,17 +304,18 @@ def curve_rows(table, rows):
     return [pair in curve for pair in zip(table[full_name], table["unit"])]
 
 
-def named_rows(table, curve):
-    """Which rows of the table of the curves or of the columns (True or False, one for each) are the curve, (full
-    name, unit) as the files have them (see table_full_name), in all its files."""
+def named_rows(table, curve, suffix):
+    """Which rows of the table of the curves (suffix CURVE) or of the columns (COLUMN) (True or False, one for each)
+    are the curve, (full name, unit) as the files have them (see table_full_name), in all its files."""
     full_name, unit = curve
-    return (table[table_full_name(table)] == full_name) & (table["unit"] == unit)
+    return (table[table_full_name(suffix)] == full_name) & (table["unit"] == unit)
 
 
-def set_curve_axis(table, curve, number, in_axis):
-    """Put the curve, (full_name, unit) as the files have them, in the custom y axis number (1, 2 or 3) in all its
-    files (see named_rows; user_y1...), or take it out."""
-    table.loc[named_rows(table, curve), f"user_y{number}"] = in_axis
+def set_curve_axis(table, curve, number, in_axis, suffix):
+    """Put the curve, (full name, unit) as the files have them, in the custom y axis number (1, 2 or 3) in all its
+    files of the table of the curves (suffix CURVE) or of the columns (COLUMN) (see named_rows; user_y1...), or take
+    it out."""
+    table.loc[named_rows(table, curve, suffix), f"user_y{number}"] = in_axis
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -1266,9 +1270,11 @@ def create_interface():
     def axis_labels(y_axis):
         """The curves (labels of the list) of a y axis: the ones in it in at least one file of the table of the
         mode (user_y1...), in the order of the list."""
-        table = folder_tables['columns'] if free_x.get() else folder_tables['curves']
+        kind = 'columns' if free_x.get() else 'curves'
+        table = folder_tables[kind]
         marked = table[f"user_y{y_axis['number']}"].astype(bool)
-        return [label for label, curve in y_axis['columns'].items() if marked[named_rows(table, curve)].any()]
+        return [label for label, curve in y_axis['columns'].items()
+                if marked[named_rows(table, curve, TABLE_SUFFIXES[kind])].any()]
 
     def show_axis(y_axis):
         """The list and the button of a y axis show the curves in it in the table (see axis_labels)."""
@@ -1279,8 +1285,9 @@ def create_interface():
 
     def mark_curve(y_axis, label):
         # Called by a box of the list of a y axis: puts its curve in the axis in all its files, or takes it out.
-        for table in folder_tables.values():
-            set_curve_axis(table, y_axis['columns'][label], y_axis['number'], y_axis['marks'][label].get())
+        for kind, table in folder_tables.items():
+            set_curve_axis(table, y_axis['columns'][label], y_axis['number'], y_axis['marks'][label].get(),
+                           TABLE_SUFFIXES[kind])
         show_axis(y_axis)
         write_typed_units()
 
@@ -1329,7 +1336,7 @@ def create_interface():
 
     # What the Source folder has for the lists of the custom axes: its table of curves and its table of columns
     # (scan_folder).
-    folder_tables = {'curves': empty_table(CURVE), 'columns': empty_table(COLUMN)}
+    folder_tables = {'curves': empty_table(), 'columns': empty_table()}
     # After the first click on "Edit Curves - Manual", the names are the ones of that window (copy_full_names):
     # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
     edit_state = {'edit_window_opened': False}
@@ -1513,17 +1520,19 @@ def create_interface():
         Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
         Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
 
-    def list_items(table):
-        """(text, (full name, unit)) of each curve of a table of the folder (see scan_folder), for a list: the plot
-        finds the curve in each file by its full name and unit (as the files have them, see table_full_name).
+    def list_items(kind):
+        """(text, (full name, unit)) of each curve of the table of the folder of the kind ('curves' or 'columns', see
+        scan_folder), for a list: the plot finds the curve in each file by its full name and unit (as the files have
+        them, see table_full_name).
 
         The same full name and unit can have more than one row (e.g. several files): once in the list. Two curves with
         the same text (e.g. files with the x axis in ml and in min) show "<full name> (<unit>)", so they can be told
         apart."""
-        full_name_column = table_full_name(table)
-        table = table.drop_duplicates([full_name_column, 'unit'])
+        suffix = TABLE_SUFFIXES[kind]
+        full_name_column = table_full_name(suffix)
+        table = folder_tables[kind].drop_duplicates([full_name_column, 'unit'])
         items = [(curve_label(name, unit), (full_name, unit)) for name, full_name, unit
-                 in zip(table[f'name{table_suffix(table)}'], table[full_name_column], table['unit'])]
+                 in zip(table[f'name{suffix}'], table[full_name_column], table['unit'])]
         shown = [text for text, _ in items]
         return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 
@@ -1531,8 +1540,8 @@ def create_interface():
         """Fill the lists of the custom axes with what the Source folder has, with nothing marked: the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "FREE CHOOSE ANY COLUMN AS X or Y"."""
-        column_items = list_items(folder_tables['columns'])
-        curve_items = list_items(folder_tables['curves'])
+        column_items = list_items('columns')
+        curve_items = list_items('curves')
         for x_axis, y_axis in zip(x_axes_boxes, y_axes_columns):
             fill_x_column_list(x_axis, column_items)
             fill_curve_list(y_axis, column_items if free_x.get() else curve_items)

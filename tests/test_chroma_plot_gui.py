@@ -175,9 +175,9 @@ def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
 
 def two_curves_table():
     """The table of a folder with two curves: Cond (mS/cm) and UV (mAU)."""
-    rows = [("a.asc", "Cond", "mS/cm", "mS/cm", "Cond", "B", "Cond", "", "ml"),
-            ("a.asc", "UV", "mAU", "mAU", "UV", "D", "", "", "ml")]
-    return reader.make_table(rows, ["name_curve", "unit"], reader.CURVE)
+    rows = [("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "B", "Cond", "", "ml"),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV", "D", "", "", "ml")]
+    return reader.make_table(rows, ["name_curve", "unit"])
 
 
 def names(table):
@@ -187,7 +187,7 @@ def names(table):
 
 def named(table, name):
     """Which rows of the table are the curve of name, "<full name> (<unit>)", in all its files (see named_rows)."""
-    return chroma_plot_gui.named_rows(table, reader.split_column_name(name))
+    return chroma_plot_gui.named_rows(table, reader.split_column_name(name), reader.CURVE)
 
 
 def typed_units(table):
@@ -200,7 +200,7 @@ def fill_units_of_axes(table, y_axes, **options):
     fill_typed_units."""
     for number, axis in enumerate(y_axes, start=1):
         for name in axis["chosen"]:
-            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True)
+            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True, reader.CURVE)
     chroma_plot_gui.fill_typed_units(table, y_axes, **options)
 
 
@@ -263,11 +263,11 @@ def test_fill_typed_units_gives_the_typed_unit_only_to_the_files_in_the_axis():
 def kinds_table():
     """The table of a folder with a curve of each kind, each one with a unit in the file that is not the fixed one,
     and a curve with no kind (pH)."""
-    rows = [("a.asc", name, unit, unit, name, letter, kind, "", "ml")
+    rows = [("a.asc", name, name, unit, unit, name, letter, kind, "", "ml")
             for name, unit, kind, letter in (("UV", "AU", "UV", "B"), ("Cond", "uS/cm", "Cond", "D"),
                                              ("Conc", "%B", "Conc", "F"), ("Frac", "Fraction", "Fraction", "H"),
                                              ("pH", "pH", "", "J"))]
-    return reader.make_table(rows, ["name_curve"], reader.CURVE)
+    return reader.make_table(rows, ["name_curve"])
 
 
 def test_fill_typed_units_without_use_file_units_gives_the_fixed_unit_of_the_user_kind():
@@ -305,9 +305,9 @@ def test_fill_typed_units_keeps_the_typed_unit_whatever_use_file_units():
 
 def x_units_table():
     """The table of a folder with a curve whose x axis is in ml and one whose x axis has no unit (NaN)."""
-    rows = [("a.asc", "UV", "mAU", "mAU", "UV", "B", "UV", "", "ml"),
-            ("b.asc", "UV", "mAU", "mAU", "UV", "B", "UV", "", "NaN")]
-    return reader.make_table(rows, ["file"], reader.CURVE)
+    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV", "B", "UV", "", "ml"),
+            ("b.asc", "UV", "UV", "mAU", "mAU", "UV", "B", "UV", "", "NaN")]
+    return reader.make_table(rows, ["file"])
 
 
 def x_units(table):
@@ -349,9 +349,9 @@ def test_fill_x_units_without_start_again_keeps_the_units_when_correct_all_x_is_
 def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_corrected():
     # The same curve, named "UV" and with the full name "UV x", in three files: in ml corrected to min (full name),
     # in min and with no unit (NaN) (name).
-    rows = [(file, "UV", "mAU", "mAU", "UV x", "B", "UV", "", x_unit)
+    rows = [(file, "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "", x_unit)
             for file, x_unit in (("a.asc", "ml"), ("b.asc", "min"), ("c.asc", "NaN"))]
-    table = reader.make_table(rows, ["file"], reader.CURVE)
+    table = reader.make_table(rows, ["file"])
     table["user_x_unit"] = "min"
     chroma_plot_gui.fill_full_names(table)
     assert dict(zip(table["file"], table["user_full_name_curve"])) == {"a.asc": "UV x", "b.asc": "UV",
@@ -361,12 +361,12 @@ def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_
 def edit_table():
     """The table of a folder with two files: a UV 280 in both (its x axis in ml in a.asc and in min in b.asc), a Cond
     only in a.asc, and a curve that is UV_extra in a.asc and has no kind in b.asc."""
-    rows = [("a.asc", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
-            ("b.asc", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "min"),
-            ("a.asc", "Cond", "uS/cm", "uS/cm", "Cond x", "D", "Cond", "", "ml"),
-            ("a.asc", "Extra", "mAU", "mAU", "Extra x", "F", "UV_extra", "", "ml"),
-            ("b.asc", "Extra", "mAU", "mAU", "Extra x", "D", "", "", "ml")]
-    return reader.make_table(rows, ["file", "name_curve"], reader.CURVE)
+    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
+            ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "min"),
+            ("a.asc", "Cond", "Cond", "uS/cm", "uS/cm", "Cond x", "D", "Cond", "", "ml"),
+            ("a.asc", "Extra", "Extra", "mAU", "mAU", "Extra x", "F", "UV_extra", "", "ml"),
+            ("b.asc", "Extra", "Extra", "mAU", "mAU", "Extra x", "D", "", "", "ml")]
+    return reader.make_table(rows, ["file", "name_curve"])
 
 
 # The curves of edit_table, as "Edit Curves - Manual" by curve gives them: (file, column_id) of their first row.
@@ -395,10 +395,10 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
 def same_curve_table():
     """The table of a folder with the same full name and unit in two files (column B of a.asc and of b.asc): the same
     curve; and the same full name with another unit in one of them (column D of b.asc): another curve."""
-    rows = [("a.asc", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
-            ("b.asc", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
-            ("b.asc", "UV", "AU", "AU", "UV x", "D", "UV", "280", "ml")]
-    return reader.make_table(rows, ["file", "unit"], reader.CURVE)
+    rows = [("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
+            ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml"),
+            ("b.asc", "UV", "UV", "AU", "AU", "UV x", "D", "UV", "280", "ml")]
+    return reader.make_table(rows, ["file", "unit"])
 
 
 def test_file_column_is_the_row_of_the_column_of_the_file():
@@ -531,14 +531,14 @@ def test_apply_file_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_only_
 
 def test_set_curve_axis_puts_the_curve_in_the_axis_in_all_its_files():
     table = edit_table()
-    chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 2, True)
+    chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 2, True, reader.CURVE)
     assert column_of(table, "UV x (mAU)", "user_y2") == {"a.asc": True, "b.asc": True}
     assert not table.loc[~named(table, "UV x (mAU)"), "user_y2"].any()
 
 
 def test_set_curve_axis_finds_the_files_of_the_curve_by_full_name_and_unit():
     table = same_curve_table()
-    chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 1, True)
+    chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 1, True, reader.CURVE)
     assert dict(zip(zip(table["file"], table["column_id"]), table["user_y1"])) == {
         ("a.asc", "B"): True, ("b.asc", "B"): True, ("b.asc", "D"): False}
 

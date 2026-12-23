@@ -457,22 +457,25 @@ class AxesConfig(PlotConfig):
 
 def mark_axes(cfg, table):
     """Put the curves of the lists of cfg ("<full name> (<unit>)", as the files have them) in the custom y axes of the
-    table, as the window does; return the table."""
+    table (of the columns with the free x axis, else of the curves), as the window does; return the table."""
+    suffix = reader.COLUMN if cfg.free_x else reader.CURVE
     for number in (1, 2, 3):
         for name in getattr(cfg, f"y{number}_columns", ()):
-            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True)
+            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True, suffix)
     return table
 
 
-def names(table):
-    """"<full name> (<unit>)" of each row of the table, as the files have them (see mark_axes)."""
-    full_names = table[reader.table_full_name(table)]
+def names(table, suffix=reader.CURVE):
+    """"<full name> (<unit>)" of each row of the table of the curves (suffix CURVE) or of the columns (COLUMN), as
+    the files have them (see mark_axes)."""
+    full_names = table[reader.table_full_name(suffix)]
     return [f"{full_name} ({unit})" for full_name, unit in zip(full_names, table["unit"])]
 
 
-def named(table, name):
-    """Which rows of the table are the curve of name, "<full name> (<unit>)", in all its files (see named_rows)."""
-    return chroma_plot_gui.named_rows(table, reader.split_column_name(name))
+def named(table, name, suffix=reader.CURVE):
+    """Which rows of the table of the curves (suffix CURVE) or of the columns (COLUMN) are the curve of name,
+    "<full name> (<unit>)", in all its files (see named_rows)."""
+    return chroma_plot_gui.named_rows(table, reader.split_column_name(name), suffix)
 
 
 def window_table(cfg, folder, correct_all=False):
@@ -1005,7 +1008,7 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
     cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",))
     path = free_x_file(tmp_path)
     table = mark_axes(cfg, columns_table_of(path))
-    table.loc[named(table, "Time min (min)"), "user_unit"] = "h"
+    table.loc[named(table, "Time min (min)", reader.COLUMN), "user_unit"] = "h"
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
 
@@ -1014,9 +1017,9 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     # The user_unit starts as the unit of the files; a typed unit replaces it.
-    table = reader.make_table([("a.asc", "Cond", "mS/cm", "Cond", "B", "", "", ""),
-                               ("a.asc", "UV", "mAU", "UV", "D", "", "", "")], ["name_column"], reader.COLUMN)
-    table.loc[named(table, "UV (mAU)"), "user_unit"] = "AU"
+    table = reader.make_table([("a.asc", "", "Cond", "mS/cm", "Cond", "", "B", "", "", ""),
+                               ("a.asc", "", "UV", "mAU", "UV", "", "D", "", "", "")], ["name_column"])
+    table.loc[named(table, "UV (mAU)", reader.COLUMN), "user_unit"] = "AU"
     assert plotting.free_name_and_unit(PlotConfig(), table, "a.asc", "B") == ("Cond", "mS/cm")
     assert plotting.free_name_and_unit(PlotConfig(), table, "a.asc", "D") == ("UV", "AU")
 
@@ -1024,11 +1027,11 @@ def test_free_name_and_unit_reads_the_user_unit_of_the_row():
 def edited_curves_table():
     """Table of the curves of a.asc: a UV 280 that the user made Cond, a curve with no kind that the user made
     Fraction, a Cond that the user left with no kind ("") and a UV 254 whose wavelength the user erased."""
-    rows = [("a.asc", "UV 1_280", "mAU", "mAU", "UV 1_280", "B", "UV", "280", "ml"),
-            ("a.asc", "Frac", "num", "num", "Frac", "D", "", "", "ml"),
-            ("a.asc", "Cond", "mS/cm", "mS/cm", "Cond", "F", "Cond", "", "ml"),
-            ("a.asc", "UV 1_254", "mAU", "mAU", "UV 1_254", "H", "UV", "254", "ml")]
-    table = reader.make_table(rows, ["name_curve"], reader.CURVE)
+    rows = [("a.asc", "UV 1_280", "UV 1_280", "mAU", "mAU", "UV 1_280", "B", "UV", "280", "ml"),
+            ("a.asc", "Frac", "Frac", "num", "num", "Frac", "D", "", "", "ml"),
+            ("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "F", "Cond", "", "ml"),
+            ("a.asc", "UV 1_254", "UV 1_254", "mAU", "mAU", "UV 1_254", "H", "UV", "254", "ml")]
+    table = reader.make_table(rows, ["name_curve"])
     edits = {"UV 1_280 (mAU)": ("Cond", ""), "Frac (num)": ("Fraction", ""), "Cond (mS/cm)": ("", ""),
              "UV 1_254 (mAU)": ("UV", "")}
     for name, (kind, wavelength) in edits.items():
@@ -1047,8 +1050,8 @@ def test_table_curves_finds_the_curves_by_the_user_kind_and_the_user_wavelength(
 
 
 def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of_the_file():
-    table = reader.make_table([("a.asc", "UV", "mAU", "mAU", "UV x", "B", "UV", "", "ml"),
-                               ("b.asc", "UV", "mAU", "mAU", "UV x", "B", "UV", "", "ml")], ["file"], reader.CURVE)
+    table = reader.make_table([("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "", "ml"),
+                               ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "", "ml")], ["file"])
     table.loc[table["file"] == "a.asc", ["user_full_name_curve", "user_unit"]] = ["My UV", "AU"]
     assert plotting.table_names(table, "a.asc") == {"B": ("My UV", "AU")}
 
@@ -1590,10 +1593,10 @@ def test_extra_colors_go_on_after_the_absorbance_curves_in_the_order_of_the_kind
 
 
 def test_table_kind_curves_gives_every_curve_of_the_file_with_the_user_kind():
-    rows = [("a.asc", "C1", "mS/cm", "mS/cm", "C1", "B", "Cond", "", "ml"),
-            ("a.asc", "C2", "mS/cm", "mS/cm", "C2", "D", "", "", "ml"),
-            ("a.asc", "UV", "mAU", "mAU", "UV", "F", "UV", "280", "ml")]
-    table = reader.make_table(rows, ["name_curve"], reader.CURVE)
+    rows = [("a.asc", "C1", "C1", "mS/cm", "mS/cm", "C1", "B", "Cond", "", "ml"),
+            ("a.asc", "C2", "C2", "mS/cm", "mS/cm", "C2", "D", "", "", "ml"),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV", "F", "UV", "280", "ml")]
+    table = reader.make_table(rows, ["name_curve"])
     table.loc[named(table, "C2 (mS/cm)"), "user_kind"] = "Cond"
     columns = ["A", "B", "C", "D", "E", "F"]
     assert plotting.table_kind_curves(table, "a.asc", columns, "ml", "Cond") == {
