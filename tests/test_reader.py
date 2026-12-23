@@ -237,7 +237,7 @@ def test_split_x_name_and_unit_keeps_in_the_name_a_unit_found_inside_a_word(word
     ["UV", "()"],                # nothing left after cleaning
 ])
 def test_split_x_name_and_unit_without_a_unit_uses_nan_and_keeps_all_the_words_in_the_name(words):
-    # "NaN" is the text that means "no unit": the plot shows it, as "Elution (NaN)".
+    # "NaN" is the text that means "no unit": the x axis label of the plot then shows no unit ("Elution").
     assert reader.NO_UNIT == "NaN"
     assert reader.split_x_name_and_unit(words) == (" ".join(words), "NaN")
 

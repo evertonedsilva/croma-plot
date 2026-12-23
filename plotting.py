@@ -174,7 +174,10 @@ def values_range(data_raw, curves, xmin, xmax):
 
 
 def elution_axis_label(labels, elution_unit):
-    """x axis label with the unit of the file, e.g. "Elution (min)"; "ml" is shown as "mL"."""
+    """x axis label with the unit of the file, e.g. "Elution (min)"; "ml" is shown as "mL". With no unit (NO_UNIT),
+    only the name, e.g. "Elution"."""
+    if elution_unit == NO_UNIT:
+        return labels['elu']
     unit = 'mL' if elution_unit == 'ml' else elution_unit
     return f"{labels['elu']} ({unit})"
 

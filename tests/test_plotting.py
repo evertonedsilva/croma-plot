@@ -890,6 +890,12 @@ def test_elution_axis_label_uses_the_file_unit_written_as_ml_uppercase():
     assert elution_axis_label(LABEL_TRANSLATIONS['pt'], 'min') == "Eluição (min)"
 
 
+def test_elution_axis_label_without_unit_is_only_the_name():
+    # No unit (NO_UNIT): the label has no "(NaN)".
+    assert elution_axis_label(LABEL_TRANSLATIONS['en'], reader.NO_UNIT) == "Elution"
+    assert elution_axis_label(LABEL_TRANSLATIONS['pt'], reader.NO_UNIT) == "Eluição"
+
+
 def write_asc(folder, name, curves):
     """Small old-format file; curves are (curve name, x unit, value unit)."""
     header = "\t\t".join(f"Run:10_{curve}" for curve, _, _ in curves) + "\t"
@@ -1313,10 +1319,10 @@ def test_x_unit_of_the_config_is_the_unit_of_a_file_without_unit(tmp_path, monke
     plt.close(figure)
     assert figure.axes[0].get_xlabel() == "Elution (min)"
 
-    # No unit chosen and none in the file: the plot goes without unit, shown as "NaN".
+    # No unit chosen and none in the file: the plot goes without unit, and the label shows none.
     figure = plot_and_keep_figure(monkeypatch, PlotConfig(plot_pdf=False, plot_frac=False), path, tmp_path)
     plt.close(figure)
-    assert figure.axes[0].get_xlabel() == "Elution (NaN)"
+    assert figure.axes[0].get_xlabel() == "Elution"
 
 
 def test_empty_wavelength_column_is_warned_as_empty_and_still_plotted(tmp_path, monkeypatch):
