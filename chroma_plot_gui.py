@@ -104,6 +104,8 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
                 "user_unit": "Y Unit", "user_x_unit": "X Unit"}
+# With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
+FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
 # The tables of a folder that the window keeps (see scan_folder), and the end of the names of the columns that each one
 # finds its curves by (see named_rows).
@@ -313,11 +315,11 @@ def file_column(table, file, column_id):
     return (table["file"] == file) & (table["column_id"] == column_id)
 
 
-def curve_rows(table, rows):
+def curve_rows(table, rows, suffix=CURVE):
     """Which rows of the table of the curves (True or False, one for each) are the curve of the rows (True or False,
-    one for each, e.g. its row in one file) in all its files: the ones with its full_name_curve and unit (as the files
-    have them)."""
-    full_name = f"full_name{CURVE}"
+    one for each, e.g. its row in one file) in all its files: the ones with its full name and unit (as the files
+    have them), by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name)."""
+    full_name = table_full_name(suffix)
     curve = set(zip(table.loc[rows, full_name], table.loc[rows, "unit"]))
     return [pair in curve for pair in zip(table[full_name], table["unit"])]
 
@@ -383,43 +385,58 @@ def with_kind_texts(table):
     return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
 
 
-def file_rows(table):
-    """The rows of "Edit Curves - Manual" by file for the curves of the table of the folder (see scan_folder and
-    curves_of): each file, in the order of the table, as (file, [(index of the row of a curve of the file, {column of
-    EDIT_COLUMNS: text of its cell})]). Each cell has the value of its file; the kind is as with_kind_texts gives it."""
-    shown = with_kind_texts(curves_of(table))
-    return [(file, [(index, {column: shown.at[index, column] for column in EDIT_COLUMNS}) for index in curves.index])
+def edit_columns(suffix):
+    """The columns of the table that "Edit Curves - Manual" edits, with their titles: EDIT_COLUMNS for the curves
+    (suffix CURVE), FREE_EDIT_COLUMNS for the columns of the free x axis (COLUMN)."""
+    return EDIT_COLUMNS if suffix == CURVE else FREE_EDIT_COLUMNS
+
+
+def shown_rows(table, suffix):
+    """The rows of the table that "Edit Curves - Manual" shows: the curves (suffix CURVE, see curves_of), with the
+    kind as with_kind_texts gives it, or every column (COLUMN)."""
+    return with_kind_texts(curves_of(table)) if suffix == CURVE else table
+
+
+def file_rows(table, suffix=CURVE):
+    """The rows of "Edit Curves - Manual" by file for the curves (suffix CURVE) or the columns (COLUMN) of the table of
+    the folder (see scan_folder and shown_rows): each file, in the order of the table, as (file, [(index of the row of
+    a curve of the file, {column of edit_columns: text of its cell})]). Each cell has the value of its file."""
+    shown = shown_rows(table, suffix)
+    return [(file, [(index, {column: shown.at[index, column] for column in edit_columns(suffix)})
+                    for index in curves.index])
             for file, curves in shown.groupby("file", sort=False)]
 
 
-def edit_rows(table):
-    """The rows of "Edit Curves - Manual" for the curves of the table of the folder (see scan_folder and curves_of):
-    one for each curve (full_name_curve and unit, as the files have them), in the order of the table, as
-    ((file, column_id) of its first row, {column of EDIT_COLUMNS: text of its cell}).
+def edit_rows(table, suffix=CURVE):
+    """The rows of "Edit Curves - Manual" for the curves (suffix CURVE) or the columns (COLUMN) of the table of the
+    folder (see scan_folder and shown_rows): one for each curve (its full name and unit, as the files have them, see
+    table_full_name), in the order of the table, as ((file, column_id) of its first row, {column of edit_columns: text
+    of its cell}).
 
     A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
-    the user_full_name_curve; the kind is as with_kind_texts gives it.
+    the user_full_name_curve (or user_full_name_column).
     """
-    shown = with_kind_texts(curves_of(table))
+    shown = shown_rows(table, suffix)
     rows = []
-    for _, curve in shown.groupby([f"full_name{CURVE}", "unit"], sort=False):
+    for _, curve in shown.groupby([table_full_name(suffix), "unit"], sort=False):
         rows.append(((curve["file"].iloc[0], curve["column_id"].iloc[0]),
                      {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
-                      for column in EDIT_COLUMNS}))
+                      for column in edit_columns(suffix)}))
     return rows
 
 
-def apply_edits(table, initial, edited, use_file_units):
+def apply_edits(table, initial, edited, use_file_units, suffix=CURVE):
     """Write in the table of the curves of the folder what "Edit Curves - Manual" got at OK, in every file of each
-    curve. initial and edited are (file, column_id) -> {column of EDIT_COLUMNS: text}, as edit_rows gives them and as
-    they are at OK.
+    curve (suffix CURVE) or column (COLUMN). initial and edited are (file, column_id) -> {column of edit_columns: text},
+    as edit_rows gives them and as they are at OK.
 
     A cell is written only if changed, and not left as AS_IN_FILES. A kind that is not UV erases the wavelength;
     without use_file_units ("Use File Units" unmarked) the unit follows the kind (see fill_typed_units), unless a
     unit was typed too.
     """
     for curve, cells in edited.items():
-        write_cells(table, curve_rows(table, file_column(table, *curve)), initial[curve], cells, use_file_units)
+        write_cells(table, curve_rows(table, file_column(table, *curve), suffix), initial[curve], cells,
+                    use_file_units)
 
 
 def apply_file_edits(table, initial, edited, use_file_units):
@@ -443,7 +460,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
             changed.pop("user_wavelength", None)
         if not use_file_units:
             table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
-    for column in (f"user_full_name{CURVE}", "user_wavelength", "user_unit", "user_x_unit"):
+    for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit"):
         if column in changed:
             table.loc[rows, column] = changed[column]
 
@@ -1035,8 +1052,8 @@ def create_interface():
     # Plot the names of the fractions (a categorical custom axis always shows its names).
     plot_frac_names = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
-    # Row with the button of the window to edit the curves by hand (in the custom mode, off with the free x and y
-    # columns: see update_edit_curves_button).
+    # Row with the button of the window to edit the curves by hand (the columns with the free x and y columns: see
+    # open_edit_curves).
     edit_curves_row = Frame(first_rows)
     edit_curves_row.pack(anchor='w')
     edit_curves_button = Button(edit_curves_row, text="Edit Curves - Manual", command=lambda: open_edit_curves())
@@ -1408,10 +1425,14 @@ def create_interface():
         the table of the folder: changing the mode writes in it what was changed (see apply_edits and
         apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from their x units
         (see fill_full_names). In the custom mode there is no Type column and the y axes of each curve are chosen
-        too: by curve in all its files, by file only in one. OK writes what was changed and makes the copy the table
-        of the folder; Cancel closes it with no change."""
+        too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are the
+        columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
+        fill_column_full_names). OK writes what was changed and makes the copy the table of the folder; Cancel closes
+        it with no change."""
         table = folder['table']
-        if curves_of(table).empty:
+        # With "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, the window edits the columns (FREE_EDIT_COLUMNS).
+        suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
+        if shown_rows(table, suffix).empty:
             messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
             return
         if not edit_state['edit_window_opened']:
@@ -1454,12 +1475,13 @@ def create_interface():
         # The custom mode does not use the kinds: no Type column. A last column chooses the y axes of each curve, in
         # the copy of the table (user_y1...): by curve in all its files, by file only in that file.
         custom = plot_mode.get() == 'custom'
-        columns = [column for column in EDIT_COLUMNS if not (custom and column == "user_kind")]
+        titles_of = edit_columns(suffix)
+        columns = [column for column in titles_of if not (custom and column == "user_kind")]
         axis_names = ("Y1", "Y2", "Y3")
 
         def add_titles(row, first, axes):
             """Put on the grid row the titles of the columns, from the grid column first; with axes, "Y Axes" too."""
-            titles = [EDIT_COLUMNS[column] for column in columns] + (["Y Axes"] if axes else [])
+            titles = [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
             for index, title in enumerate(titles, start=first):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
@@ -1471,7 +1493,7 @@ def create_interface():
             menu = Menu(button, tearoff=0)
             button.config(menu=menu)
             button.grid(row=row, column=column, padx=2, pady=1)
-            rows = curve_rows(draft, file_column(draft, *curve)) if index is None else draft.index == index
+            rows = curve_rows(draft, file_column(draft, *curve), suffix) if index is None else draft.index == index
 
             def in_axis(number):
                 return bool(draft.loc[rows, f"user_y{number}"].any())
@@ -1495,7 +1517,7 @@ def create_interface():
         def add_row(row, values, first, curve=None, index=None):
             """Put on the grid row, from the grid column first, the fields of one row of the window, with its values,
             and the list of the y axes of the curve if given (see add_axes_box); return their texts."""
-            texts = {column: StringVar(value=values[column]) for column in EDIT_COLUMNS}
+            texts = {column: StringVar(value=values[column]) for column in titles_of}
             fields = {}
             for grid_column, column in enumerate(columns, start=first):
                 if column == "user_kind":
@@ -1503,7 +1525,7 @@ def create_interface():
                                                   state='readonly', width=12)
                 else:
                     fields[column] = Entry(rows_frame, textvariable=texts[column],
-                                           width=40 if column == f"user_full_name{CURVE}" else 10)
+                                           width=40 if column == f"user_full_name{suffix}" else 10)
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
             if curve is not None:
                 add_axes_box(row, first + len(columns), curve, index)
@@ -1512,8 +1534,10 @@ def create_interface():
                 # The nm field is on only with UV.
                 fields["user_wavelength"].config(state=NORMAL if texts["user_kind"].get() == "UV" else DISABLED)
 
-            texts["user_kind"].trace_add('write', follow_kind)
-            follow_kind()
+            # The columns (free x axis) have no kind and no nm.
+            if "user_kind" in texts:
+                texts["user_kind"].trace_add('write', follow_kind)
+                follow_kind()
             return texts
 
         def show_rows():
@@ -1525,14 +1549,14 @@ def create_interface():
                 child.destroy()
             if mode.get() == 'curve':
                 add_titles(0, 1, custom)
-                initial = dict(edit_rows(draft))
+                initial = dict(edit_rows(draft, suffix))
                 cells = {curve: add_row(row, values, 1, curve if custom else None)
                          for row, (curve, values) in enumerate(initial.items(), start=1)}
             else:
                 initial = {}
                 cells = {}
                 row = 0
-                for file, curves in file_rows(draft):
+                for file, curves in file_rows(draft, suffix):
                     Label(rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
                     add_titles(row, 1, custom)
                     row += 1
@@ -1548,8 +1572,10 @@ def create_interface():
             """Write in the copy of the table what was changed in the rows shown."""
             edited = {key: {column: text.get() for column, text in texts.items()}
                       for key, texts in shown['cells'].items()}
-            apply = apply_edits if shown['mode'] == 'curve' else apply_file_edits
-            apply(draft, shown['initial'], edited, use_file_units.get())
+            if shown['mode'] == 'curve':
+                apply_edits(draft, shown['initial'], edited, use_file_units.get(), suffix)
+            else:
+                apply_file_edits(draft, shown['initial'], edited, use_file_units.get())
 
         def change_mode():
             if mode.get() != shown['mode']:
@@ -1557,9 +1583,13 @@ def create_interface():
                 show_rows()
 
         def suggest_names():
-            """Give every curve the name of fill_full_names, from the x units of the window."""
+            """Give every curve the name of fill_full_names, from the x units of the window; every column (free x
+            axis) the name of fill_column_full_names, from the units of the window."""
             write_fields()
-            fill_full_names(draft)
+            if suffix == COLUMN:
+                fill_column_full_names(draft)
+            else:
+                fill_full_names(draft)
             show_rows()
 
         show_rows()
@@ -1622,13 +1652,6 @@ def create_interface():
             else:
                 x_axis['frame'].pack_forget()
         fill_axes_lists()
-        update_edit_curves_button()
-
-    def update_edit_curves_button():
-        """The button "Edit Curves - Manual" is off in the custom mode with "FREE CHOOSE ANY COLUMN AS X or Y": it
-        edits the curves, not the columns."""
-        free_columns = plot_mode.get() == 'custom' and free_x.get()
-        edit_curves_button.config(state=DISABLED if free_columns else NORMAL)
 
     # Block of the custom axes, under the unit of the x axis: the button of the free x and y columns, then one
     # column for each pair of axes (X1 above Y1...). It is shown only in the custom mode (apply_plot_mode).
@@ -1694,7 +1717,6 @@ def create_interface():
             plot_options.grid_remove()
             y_limits.pack_forget()
             axes_block(True)
-        update_edit_curves_button()
         # The units follow the mode, unless "Edit Curves - Manual" was opened: its units stay (see write_typed_units).
         write_typed_units()
 

@@ -529,6 +529,49 @@ def test_apply_file_edits_writes_a_changed_cell_only_in_its_file():
     assert column_of(table, "UV x (mAU)", "user_full_name_curve") == {"a.asc": "UV", "b.asc": "UV of b"}
 
 
+def columns_edit_table():
+    """The table of a folder with two files: a Time column (x axis) in both and a UV curve only in a.asc."""
+    rows = [("a.asc", "", "Time", "min", "Time (min)", "", "A", "", "", "", False),
+            ("a.asc", "UV", "UV", "mAU", "UV 280 (mAU)", "UV x", "B", "UV", "280", "min", True),
+            ("b.asc", "", "Time", "min", "Time (min)", "", "A", "", "", "", False)]
+    return reader.make_table(rows, ["file", "column_id"])
+
+
+# The columns of columns_edit_table, as "Edit Curves - Manual" by column gives them: (file, column_id) of their first
+# row.
+TIME, UV = ("a.asc", "A"), ("a.asc", "B")
+
+
+def test_edit_rows_of_the_columns_give_one_row_for_each_column_with_its_name_and_unit():
+    # Free x axis: every column, the x axis ones too, grouped by the header as it is (full_name) and unit.
+    rows = dict(chroma_plot_gui.edit_rows(columns_edit_table(), reader.COLUMN))
+    assert list(rows) == [TIME, UV]
+    assert rows[TIME] == {"user_full_name_column": "Time", "user_unit": "min"}
+
+
+def test_file_rows_of_the_columns_give_each_file_with_one_row_for_each_of_its_columns():
+    files = dict(chroma_plot_gui.file_rows(columns_edit_table(), reader.COLUMN))
+    assert [[index for index, _ in rows] for rows in files.values()] == [[0, 1], [2]]
+    assert dict(files["b.asc"])[2] == {"user_full_name_column": "Time", "user_unit": "min"}
+
+
+def test_apply_edits_of_the_columns_writes_the_name_and_the_unit_in_every_file_of_the_column():
+    table = columns_edit_table()
+    initial = dict(chroma_plot_gui.edit_rows(table, reader.COLUMN))
+    edited = {**initial, TIME: {"user_full_name_column": "Elapsed", "user_unit": "h"}}
+    chroma_plot_gui.apply_edits(table, initial, edited, use_file_units=False, suffix=reader.COLUMN)
+    assert list(table["user_full_name_column"]) == ["Elapsed", "UV", "Elapsed"]
+    assert list(table["user_unit"]) == ["h", "mAU", "h"]
+
+
+def test_apply_file_edits_of_the_columns_writes_the_name_only_in_its_file():
+    table = columns_edit_table()
+    initial = {index: cells for _, rows in chroma_plot_gui.file_rows(table, reader.COLUMN) for index, cells in rows}
+    edited = {**initial, 2: {"user_full_name_column": "Time of b", "user_unit": "min"}}
+    chroma_plot_gui.apply_file_edits(table, initial, edited, use_file_units=False)
+    assert list(table["user_full_name_column"]) == ["Time", "UV", "Time of b"]
+
+
 def test_apply_file_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_only_in_its_file():
     table = edit_table()
     file_edit_and_apply(table, {4: {"user_kind": "Conductivity"}})
