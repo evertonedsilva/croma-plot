@@ -607,8 +607,9 @@ def test_table_x_units_are_the_user_x_units_of_the_curves_with_no_unit_last():
     table = x_units_table()
     assert chroma_plot_gui.table_x_units(table) == ["ml", chroma_plot_gui.NO_X_UNIT]
     # A unit corrected in the table (e.g. by "Edit Curves - Manual") is in the list.
+    # "—" is always the last option, even when every curve has a unit.
     table["user_x_unit"] = ["min", "ml"]
-    assert chroma_plot_gui.table_x_units(table) == ["ml", "min"]
+    assert chroma_plot_gui.table_x_units(table) == ["ml", "min", chroma_plot_gui.NO_X_UNIT]
 
 
 def test_table_x_units_without_any_unit_is_empty():

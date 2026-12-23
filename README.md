@@ -83,7 +83,7 @@ The window has these groups of options:
 
 1. **Use Only X Data In**: the x units of the curves of the Source folder, with the ones corrected by
    **Correct All X Units To** or **Edit Curves - Manual**. Only the curves whose x axis is in the chosen unit
-   are plotted. When some curves have no unit, the last option, **—**, plots only those.
+   are plotted. The last option, **—**, plots only the curves with no unit.
 2. **Correct All X Units To**: type a unit; it replaces the one of the files (or sets one when the files
    have none).
 3. **Convert X Unit**: the files in the unit above are plotted in the unit of **Convert To**.

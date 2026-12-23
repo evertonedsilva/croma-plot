@@ -154,13 +154,10 @@ def x_unit_state(units):
 def table_x_units(table):
     """Units of the "Use Only X Data In" box: the user_x_unit of the curves of the table of the folder (see
     scan_folder), so a unit corrected by "Edit Curves - Manual" or "Correct All X Units To" is in it, each one once, as
-    sort_units gives them, e.g. ["ml", "min"]. When some curves have a unit and others none (NO_UNIT), NO_X_UNIT comes
-    last, to plot only the ones with no unit. No curve with a unit: an empty list."""
-    x_units = set(curves_of(table)["user_x_unit"]) - {""}
-    units = sort_units(x_units - {NO_UNIT})
-    if units and NO_UNIT in x_units:
-        units.append(NO_X_UNIT)
-    return units
+    sort_units gives them, with NO_X_UNIT always last, to plot only the curves with no unit (NO_UNIT), e.g.
+    ["ml", "min", "—"]. No curve with a unit: an empty list."""
+    units = sort_units(set(curves_of(table)["user_x_unit"]) - {"", NO_UNIT})
+    return units + [NO_X_UNIT] if units else []
 
 
 def kept_x_unit(chosen, units):
