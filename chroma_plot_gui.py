@@ -1616,7 +1616,8 @@ def create_interface():
         table = folder['table']
         table[f"user_x{x_axis['number']}"] = False
         label = x_axis['chosen'].get()
-        if label:
+        # "—" is not a column: Tkinter gives its text here, as its value is empty.
+        if label in x_axis['columns']:
             rows = named_rows(table, x_axis['columns'][label], COLUMN)
             set_x_column(table, rows, x_axis['number'])
             turn_on(rows)
@@ -1849,9 +1850,15 @@ def create_interface():
                 for show in on_off_boxes:
                     show()
 
+            def clear_axes():
+                # Called by "—": takes the curve out of all the axes of the list.
+                draft.loc[rows, [f"user_{letter}{number}" for number in (1, 2, 3)]] = False
+                show_axes()
+
             # Kept with the button: a mark that Python lets go loses its check.
             button.marks = {name: BooleanVar(button, value=in_axis(number))
                             for number, name in enumerate(axis_names, start=1)}
+            menu.add_command(label=NO_CHOICE, command=clear_axes)
             for number, name in enumerate(axis_names, start=1):
                 menu.add_checkbutton(label=name, variable=button.marks[name],
                                      command=lambda number=number: mark_axis(number))
