@@ -1474,51 +1474,27 @@ def create_interface():
     y_limits = Frame(axes_limits)
     y_limits.pack(side=LEFT, padx=(40, 0))
 
-    # Minimum of the x axis.
-    Label(x_limits, text="X min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
-    x_min_aut = BooleanVar(value=True)
-    # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(x_limits, text="Automatic", variable=x_min_aut, value=True, command=lambda: set_enabled(False, [x_min_user_field])).grid(column=1, row=0, sticky="we")
-    Radiobutton(x_limits, text="Custom:", variable=x_min_aut, value=False, command=lambda: set_enabled(True, [x_min_user_field])).grid(column=2, row=0, sticky="we")
-    # user input field
-    x_min_user = DoubleVar(value=DEFAULT_X_MIN)
-    x_min_user_field = Entry(x_limits, state=DISABLED, textvariable=x_min_user, width=5)
-    x_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
+    def make_limit(parent, row, name, default):
+        """Put on the row the limit of an axis (name, e.g. "X min"), "Automatic" or "Custom" (typed). Returns the variable
+        of Automatic/Custom, the one of the typed value and its field."""
+        auto = BooleanVar(value=True)
+        value = DoubleVar(value=default)
+        Label(parent, text=f"{name}:").grid(column=0, row=row, padx=(5, 2), pady=1, sticky='e')
+        Radiobutton(parent, text="Automatic", variable=auto, value=True,
+                    command=lambda: set_enabled(False, [field])).grid(column=1, row=row, sticky="we")
+        Radiobutton(parent, text="Custom:", variable=auto, value=False,
+                    command=lambda: set_enabled(True, [field])).grid(column=2, row=row, sticky="we")
+        field = Entry(parent, state=DISABLED, textvariable=value, width=5)
+        field.grid(column=3, row=row, padx=(2, 5), pady=1, sticky='w')
+        return auto, value, field
 
-    # Maximum of the x axis, under its minimum.
-    Label(x_limits, text="X max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
-    x_max_aut = BooleanVar(value=True)
-    # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(x_limits, text="Automatic", variable=x_max_aut, value=True, command=lambda: set_enabled(False, [x_max_user_field])).grid(column=1, row=1, sticky="we")
-    Radiobutton(x_limits, text="Custom:", variable=x_max_aut, value=False, command=lambda: set_enabled(True, [x_max_user_field])).grid(column=2, row=1, sticky="we")
-    # user input field
-    x_max_user = DoubleVar(value=DEFAULT_X_MAX)
-    x_max_user_field = Entry(x_limits, state=DISABLED, textvariable=x_max_user, width=5)
-    x_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
+    x_min_aut, x_min_user, x_min_user_field = make_limit(x_limits, 0, "X min", DEFAULT_X_MIN)
+    x_max_aut, x_max_user, x_max_user_field = make_limit(x_limits, 1, "X max", DEFAULT_X_MAX)
     balloon_for_limits("X", (x_min_user_field, x_min_user, DEFAULT_X_MIN, x_min_aut),
                        (x_max_user_field, x_max_user, DEFAULT_X_MAX, x_max_aut))
 
-    # Minimum of the y axis.
-    Label(y_limits, text="Y min:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
-    y_min_aut = BooleanVar(value=True)
-    # "Automatic" or "Custom" (typed) minimum.
-    Radiobutton(y_limits, text="Automatic", variable=y_min_aut, value=True, command=lambda: set_enabled(False, [y_min_user_field])).grid(column=1, row=0, sticky="we")
-    Radiobutton(y_limits, text="Custom:", variable=y_min_aut, value=False, command=lambda: set_enabled(True, [y_min_user_field])).grid(column=2, row=0, sticky="we")
-    # user input field
-    y_min_user = DoubleVar(value=DEFAULT_Y_MIN)
-    y_min_user_field = Entry(y_limits, state=DISABLED, textvariable=y_min_user, width=5)
-    y_min_user_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
-
-    # Maximum of the y axis, under its minimum.
-    Label(y_limits, text="Y max:").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
-    y_max_aut = BooleanVar(value=True)
-    # "Automatic" or "Custom" (typed) maximum.
-    Radiobutton(y_limits, text="Automatic", variable=y_max_aut, value=True, command=lambda: set_enabled(False, [y_max_user_field])).grid(column=1, row=1, sticky="we")
-    Radiobutton(y_limits, text="Custom:", variable=y_max_aut, value=False, command=lambda: set_enabled(True, [y_max_user_field])).grid(column=2, row=1, sticky="we")
-    # user input field
-    y_max_user = DoubleVar(value=DEFAULT_Y_MAX)
-    y_max_user_field = Entry(y_limits, state=DISABLED, textvariable=y_max_user, width=5)
-    y_max_user_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
+    y_min_aut, y_min_user, y_min_user_field = make_limit(y_limits, 0, "Y min", DEFAULT_Y_MIN)
+    y_max_aut, y_max_user, y_max_user_field = make_limit(y_limits, 1, "Y max", DEFAULT_Y_MAX)
     balloon_for_limits("Y", (y_min_user_field, y_min_user, DEFAULT_Y_MIN, y_min_aut),
                        (y_max_user_field, y_max_user, DEFAULT_Y_MAX, y_max_aut))
     row_interface +=1
@@ -1810,11 +1786,11 @@ def create_interface():
         # The show function of each box "Enable" shown: marking an axis changes what the main window chooses.
         on_off_boxes = []
 
-        def add_titles(row, axes):
+        def add_titles(row):
             """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the
-            fields; with axes, "Y Axes" too, and "X Axes" with the free x axis."""
-            titles = ["Enable"] + [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
-            titles += ["X Axes"] if axes and free_columns else []
+            fields; in the custom mode, "Y Axes" too, and "X Axes" with the free x axis."""
+            titles = ["Enable"] + [titles_of[column] for column in columns] + (["Y Axes"] if custom else [])
+            titles += ["X Axes"] if free_columns else []
             for index, title in enumerate(titles, start=1):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
@@ -1869,7 +1845,7 @@ def create_interface():
                 x_boxes.append(show_axes)
             show_axes()
 
-        def add_on_off_box(row, column, curve, index, lock_fields):
+        def add_on_off_box(row, curve, index, lock_fields):
             """Put on the grid the box "Enable" of the curve ((file, column_id) of one of its rows), in all its files, or
             only in the row index if given: marked while it is on (user_enabled, which the options of the main window
             turn on and off too, see sync_enabled). A click turns it on or off in the copy of the table; in the custom
@@ -1887,7 +1863,7 @@ def create_interface():
                 show()
 
             box = Checkbutton(rows_frame, variable=on, command=turn)
-            box.grid(row=row, column=column, padx=2, pady=1)
+            box.grid(row=row, column=1, padx=2, pady=1)
             # Kept with the box: a mark that Python lets go loses its check.
             box.on = on
             on_off_boxes.append(show)
@@ -1931,7 +1907,7 @@ def create_interface():
             # The columns (free x axis) have no kind and no nm.
             if "user_kind" in texts:
                 texts["user_kind"].trace_add('write', follow_kind)
-            add_on_off_box(row, 1, curve, index, lock_fields)
+            add_on_off_box(row, curve, index, lock_fields)
             return texts
 
         def show_rows():
@@ -1944,7 +1920,7 @@ def create_interface():
             x_boxes.clear()
             on_off_boxes.clear()
             if mode.get() == 'curve':
-                add_titles(0, custom)
+                add_titles(0)
                 initial = dict(edit_rows(draft, suffix))
                 cells = {curve: add_row(row, values, curve)
                          for row, (curve, values) in enumerate(initial.items(), start=1)}
@@ -1954,7 +1930,7 @@ def create_interface():
                 row = 0
                 for file, curves in file_rows(draft, suffix):
                     Label(rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
-                    add_titles(row, custom)
+                    add_titles(row)
                     row += 1
                     for index, values in curves:
                         initial[index] = values
@@ -2060,23 +2036,14 @@ def create_interface():
         no_style = PhotoImage(width=STYLE_SAMPLE_SIZE[0], height=STYLE_SAMPLE_SIZE[1])
 
         def name_field(rows):
-            """The name of the rows (their index) of a curve, written while it is typed, and its unit. With the text
-            that the field had at the start, the rows have their names of the start again (e.g. AS_IN_FILES)."""
+            """The name of the rows (their index) of a curve, written while it is typed, and its unit."""
             column = f"user_full_name{suffix}"
             field = Frame(rows_frame)
-            start_text = drawing_text(draft, rows, column)
-            start_names = draft.loc[rows, [column, f"user_named{suffix}"]].copy()
-            text = StringVar(value=start_text)
+            text = StringVar(value=drawing_text(draft, rows, column))
             Entry(field, textvariable=text, width=40).pack(side=LEFT)
             Label(field, text=f"({draft.at[rows[0], 'user_unit']})").pack(side=LEFT)
 
-            def write_name(*_):
-                if text.get() == start_text:
-                    draft.loc[rows, start_names.columns] = start_names
-                else:
-                    set_drawing(draft, rows, column, text.get().strip())
-
-            text.trace_add('write', write_name)
+            text.trace_add('write', lambda *_: set_drawing(draft, rows, column, text.get().strip()))
             return field
 
         def choice_field(rows, column):
@@ -2822,17 +2789,10 @@ def create_interface():
     for i in range(3):
         content_frame.grid_columnconfigure(i, weight=1)
 
-    # The size of the content, to size the window (the scroll area follows it, see the <Configure> above).
-    # It is measured with the blocks open, so the window has its full width and it stays the same when
-    # they open or close; they are closed again right after.
+    main_window.geometry("1080x600")
     for show in blocks:
         show(True)
     content_frame.update_idletasks()
-    # The window is as wide as its content (and the vertical scroll bar), up to the width of the screen.
-    window_width = content_frame.winfo_reqwidth() + scrollbar_y.winfo_reqwidth()
-    window_height = 500  # pixels: enough for what is open at the start; the scroll bar shows the rest
-    main_window.geometry(f"{min(window_width, main_window.winfo_screenwidth())}x"
-                         f"{min(window_height, main_window.winfo_screenheight())}")
     # Every column keeps the width it has with all the blocks open, so opening or closing a block does not
     # move the rest of the window sideways.
     for column in range(content_frame.grid_size()[0]):
