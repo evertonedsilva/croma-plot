@@ -567,9 +567,12 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         if cfg.selected_dot_percent if is_point else cfg.selected_line_percent:
             size = interval_size(size, cfg.selected_draw_as)
         selected = in_range[is_selected]
-        draw_heights(selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size), cfg.selected_bar_height,
-                     mark_widths(selected, cfg.selected_bar_width, not cfg.selected_bar_percent),
-                     cfg.selected_bar_opacity)
+        selected_marks = draw_heights(
+            selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size), cfg.selected_bar_height,
+            mark_widths(selected, cfg.selected_bar_width, not cfg.selected_bar_percent), cfg.selected_bar_opacity)
+        # With the marks of all the fractions, the legend has theirs.
+        if legend_bars is None:
+            legend_bars = selected_marks
 
     named = in_range[(in_range['in_all'] & cfg.fraction_names_auto) | (is_selected & cfg.frac_names_selected)]
     if cfg.plot_frac_names and not named.empty:

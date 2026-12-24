@@ -585,6 +585,16 @@ def test_the_dots_and_the_line_of_the_selected_fractions_in_percentage_are_a_par
     assert axes.get_lines()[0].get_linewidth() == pytest.approx(0.5 * axes_points / 4)
 
 
+@pytest.mark.parametrize("marks_all, bars_in_legend", [(False, 1), (True, 3)])
+def test_the_selected_fractions_are_in_the_legend_without_the_marks_of_all(marks_all, bars_in_legend):
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["1", "2", "3"]})
+    axes = plt.figure().gca()
+    cfg = PlotConfig(frac_marks_all=marks_all, frac_marks_selected=True, selected_fractions='2')
+    bars = plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes)
+    plt.close()
+    assert (bars.get_label(), len(bars)) == ("Fractions", bars_in_legend)
+
+
 @pytest.mark.parametrize("selected, x_values", [("2", [1, 1.5]), ("3", [2, 3])])
 def test_the_line_of_one_selected_fraction_is_as_wide_as_its_bar(selected, x_values):
     # The fraction 3 is the last one, with no width: its line has the mean interval.
