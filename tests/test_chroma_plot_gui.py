@@ -360,9 +360,9 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     rows = dict(gui_rules.edit_rows(table))
     assert list(rows) == [COND_X, EXTRA_X, UV_X]
     assert rows[UV_X] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_wavelength": "280",
-                          "user_unit": "mAU", "user_x_unit": "As in Files"}
-    assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity",
-                            "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml"}
+                          "user_unit": "mAU", "user_x_unit": "As in Files", "user_selected_fractions": ""}
+    assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity", "user_wavelength": "",
+                            "user_unit": "uS/cm", "user_x_unit": "ml", "user_selected_fractions": ""}
     assert rows[EXTRA_X]["user_kind"] == ""
 
 
@@ -498,7 +498,8 @@ def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
     assert list(files) == ["a.asc", "b.asc"]
     assert [table.at[index, "name_curve"] for index, _ in files["a.asc"]] == ["Cond", "Extra", "UV"]
     assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV",
-                                       "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "min"}
+                                       "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "min",
+                                       "user_selected_fractions": ""}
     assert dict(files["b.asc"])[3]["user_kind"] == ""
 
 
@@ -799,6 +800,33 @@ def test_fill_selected_fractions_writes_only_in_the_fraction_curves():
     table.loc[5, "user_kind"] = "Fraction"
     gui_rules.fill_selected_fractions(table, "2,3")
     assert list(table["user_selected_fractions"]) == ["", "", "", "", "", "2,3"]
+
+
+def test_the_selected_fractions_of_a_file_are_written_only_in_it_and_the_main_window_keeps_them():
+    table = edit_table()
+    edit_and_apply(table, {UV_X: {"user_kind": "Fraction"}})
+    gui_rules.fill_selected_fractions(table, "2,3")
+    assert gui_rules.selected_fractions_text(table) == "2,3"
+    file_edit_and_apply(table, {4: {"user_selected_fractions": "5"}})
+    assert column_of(table, "UV x (mAU)", "user_selected_fractions") == {"a.asc": "2,3", "b.asc": "5"}
+    assert gui_rules.selected_fractions_text(table) == "As in Files"
+    # What the main window shows then is not a choice.
+    gui_rules.fill_selected_fractions(table, "As in Files")
+    assert column_of(table, "UV x (mAU)", "user_selected_fractions") == {"a.asc": "2,3", "b.asc": "5"}
+    # Not a fraction any more: it has none.
+    file_edit_and_apply(table, {4: {"user_kind": "UV"}})
+    assert column_of(table, "UV x (mAU)", "user_selected_fractions") == {"a.asc": "2,3", "b.asc": ""}
+
+
+def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves_that_became_fractions():
+    old_table = edit_table()
+    old_table.loc[0, "user_kind"] = "Fraction"
+    table = old_table.copy()
+    # The row 0 was a fraction already: its fractions were erased on purpose.
+    table.loc[[1, 2], "user_kind"] = "Fraction"
+    table.loc[2, "user_selected_fractions"] = "7"
+    gui_rules.fill_new_fractions(old_table, table, "2,3")
+    assert list(table["user_selected_fractions"]) == ["", "2,3", "7", "", ""]
 
 
 @pytest.mark.parametrize("name, non_fraction", [("12", False), ("A1", False), ("1.A.12", False), ("Waste", True),

@@ -169,6 +169,26 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
     use_window(text, steps)
 
 
+def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_window):
+    text = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
+        f"{i},0\t{i * 10},0\t{i},0\t{i + 1}" for i in range(5))
+
+    def steps(window):
+        main_field = next(widget for widget in named(window, tkinter.Button, "Pick Fractions").master.winfo_children()
+                          if isinstance(widget, tkinter.Entry))
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        # Only the fraction curve has its field on, with the fractions of the main window.
+        field = next(entry for entry in widgets(manual, tkinter.Entry) if entry.get() == "2,3,4,5")
+        assert str(field["state"]) == "normal"
+        field.delete(0, "end")
+        field.insert(0, "1,2")
+        named(manual, tkinter.Button, "OK").invoke()
+        assert main_field.get() == "1,2"
+
+    use_window(text, steps)
+
+
 def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_window):
     def steps(window):
         mark_selected(window, "Marks Format")

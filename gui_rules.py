@@ -51,7 +51,7 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
-                "user_unit": "Y Unit", "user_x_unit": "X Unit"}
+                "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_selected_fractions": "Fractions"}
 # With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
@@ -382,9 +382,29 @@ def fill_bar_sizes(table, text):
 
 def fill_selected_fractions(table, text):
     """Write in the table of the folder the fractions typed in "Selected Fractions" (user_selected_fractions), only in
-    the fraction curves."""
+    the fraction curves, in all the files. AS_IN_FILES changes nothing: each file has its own (see
+    selected_fractions_text)."""
+    if text == AS_IN_FILES:
+        return
     table["user_selected_fractions"] = ""
     table.loc[table["user_kind"] == "Fraction", "user_selected_fractions"] = text
+
+
+def fill_new_fractions(old_table, table, text):
+    """Give the fractions of the main window (text) to the curves that became fractions in "Manual Edit" (old_table: the
+    table before it) and got none there. The other ones keep theirs, also with none ("")."""
+    became = (table["user_kind"] == "Fraction") & (old_table["user_kind"] != "Fraction")
+    if text != AS_IN_FILES:
+        table.loc[became & (table["user_selected_fractions"] == ""), "user_selected_fractions"] = text
+
+
+def selected_fractions_text(table):
+    """What "Selected Fractions" shows after "Manual Edit": the selected fractions of the fraction curves of the table,
+    or AS_IN_FILES if they are not the same in all of them; None with no fraction curve."""
+    texts = table.loc[table["user_kind"] == "Fraction", "user_selected_fractions"].unique()
+    if len(texts) == 0:
+        return None
+    return texts[0] if len(texts) == 1 else AS_IN_FILES
 
 
 def folder_fractions(table, folder):
@@ -643,9 +663,13 @@ def write_cells(table, rows, initial, cells, use_file_units):
         if kind != "UV":
             table.loc[rows, "user_wavelength"] = ""
             changed.pop("user_wavelength", None)
+        if kind != "Fraction":
+            table.loc[rows, "user_selected_fractions"] = ""
+            changed.pop("user_selected_fractions", None)
         if not use_file_units:
             table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
-    for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit"):
+    for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit",
+                   "user_selected_fractions"):
         if column in changed:
             table.loc[rows, column] = changed[column]
 

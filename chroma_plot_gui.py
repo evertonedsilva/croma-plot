@@ -8,9 +8,10 @@ from tkinter import ttk
 from config import PlotConfig
 from plotting import check_and_process_files_to_plot, parse_selected_fractions
 from reader import COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, scan_folder, table_wavelengths
-from gui_rules import (bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
+from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
-                       fill_column_full_names, fill_full_names, fill_line_sizes, fill_selected_fractions,
+                       fill_column_full_names, fill_full_names, fill_line_sizes, fill_new_fractions,
+                       fill_selected_fractions,
                        fill_typed_units, fill_x_units,
                        folder_fractions, folder_message, folders_missing, font_sizes_problem,
                        forget_drawings_of_axis, fractions_list_problem,
@@ -18,7 +19,8 @@ from gui_rules import (bars_problem, choice_button_text, copy_full_names, curve_
                        line_size_problem, named_rows, NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem,
                        options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
                        SELECTED_FORMAT_DEFAULTS, selected_format_settings,
-                       selected_fractions_problem, set_curve_axis, set_x_column, shown_rows, single_choice_button_text,
+                       selected_fractions_problem, selected_fractions_text, set_curve_axis, set_x_column, shown_rows,
+                       single_choice_button_text,
                        standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
                        without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
 from manual_windows import ChooseFractions, ManualEdit, ManualFormat, MarksFormat, NamesFormat
@@ -490,9 +492,14 @@ class PlotOptions:
         self.choose_fractions_button.pack(side=LEFT, padx=5)
 
     def write_selected_fractions(self, *_):
-        # "Selected Fractions" writes in the table of the folder when it is typed, a folder is chosen or "Manual Edit"
-        # changes the kinds of the curves.
+        # "Selected Fractions" writes in the table of the folder, in all the files, when it is typed or a folder is chosen.
         fill_selected_fractions(self.window.folder['table'], self.fraction_names_user.get())
+
+    def show_selected_fractions(self):
+        """The field shows the fractions of the table after "Manual Edit", which can have others in each file."""
+        text = selected_fractions_text(self.window.folder['table'])
+        if text is not None:
+            self.fraction_names_user.set(text)
 
     def has_selected(self):
         """True while the names or the marks are of the selected fractions."""
@@ -1372,6 +1379,9 @@ class MainWindow:
         # Only the curves that the options choose are on (sync_enabled).
         self.options.sync_enabled()
         self.options.found_fractions = None
+        if self.options.fraction_names_user.get() == AS_IN_FILES:
+            # The fractions of each file were of the other folder.
+            self.options.fraction_names_user.set(DEFAULT_SELECTED_FRACTIONS)
         self.options.write_selected_fractions()
         self.format.write_line_sizes()
 
@@ -1396,11 +1406,12 @@ class MainWindow:
 
     def use_edited_table(self, table):
         """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""
+        fill_new_fractions(self.folder['table'], table, self.options.fraction_names_user.get())
         self.folder['table'] = table
         # A curve that became a fraction, or stopped being one, has the other bar size of the main window.
         self.format.write_bar_sizes()
         self.options.found_fractions = None
-        self.options.write_selected_fractions()
+        self.options.show_selected_fractions()
         # The x units may have changed: the list of the Use Only X Data In box is made again.
         self.x_unit.refresh_x_units_box()
         # The kinds and the wavelengths may have changed: the list is made again, keeping marked the

@@ -118,10 +118,12 @@ class ManualEdit(ManualWindow):
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
         # cells) and their fields.
         self.shown = {'mode': None, 'initial': {}, 'cells': {}}
-        # The custom mode does not use the kinds: no Type column. A last column chooses the y axes of each curve, in
-        # the copy of the table (user_y1...): by curve in all its files, by file only in that file.
+        # The custom mode does not use the kinds nor the selected fractions: no Type and no Fractions column. A last column
+        # chooses the y axes of each curve, in the copy of the table (user_y1...): by curve in all its files, by file only
+        # in that file.
         self.titles_of = edit_columns(suffix)
-        self.columns = [column for column in self.titles_of if not (custom and column == "user_kind")]
+        self.columns = [column for column in self.titles_of
+                        if not (custom and column in ("user_kind", "user_selected_fractions"))]
         # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
         # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
         # shown, to show them all again.
@@ -216,8 +218,10 @@ class ManualEdit(ManualWindow):
                 self.add_axes_box(row, 3 + len(self.columns), curve, index, letter="x")
 
         def follow_kind(*_):
-            # The nm field is on only with UV.
-            fields["user_wavelength"].config(state=NORMAL if texts["user_kind"].get() == "UV" else DISABLED)
+            # The nm field is on only with UV, and the selected fractions only with Fraction.
+            for column, kind in (("user_wavelength", "UV"), ("user_selected_fractions", "Fraction")):
+                if column in fields:
+                    fields[column].config(state=NORMAL if texts["user_kind"].get() == kind else DISABLED)
 
         def lock_fields(plotted):
             # Locked fields still show their values.
