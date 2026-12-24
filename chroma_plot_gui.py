@@ -497,20 +497,29 @@ def standard_rows(table, kind, wavelength=None):
     return rows if wavelength is None else rows & (table["user_wavelength"] == wavelength)
 
 
-def screen_choice_rows(table, custom, free_x, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
-    """Which rows of the table of the folder (True or False, one for each) the main window chooses to plot, as the
-    plot finds them: in the custom mode the ones in a y axis (user_y1...), and in an x axis too with the free x axis
-    (user_x1...); in the standard mode the UV curves of the wavelengths (as plotted_wavelengths gives them), every UV
-    curve with "Plot All Unique UV" (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the
-    fractions with their options. The unit of the x axis is not looked at."""
-    if custom:
-        axes = ["user_y1", "user_y2", "user_y3"] + (["user_x1", "user_x2", "user_x3"] if free_x else [])
-        return table[axes].astype(bool).any(axis=1)
+def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
+    """Which rows of the table of the folder (True or False, one for each) the options of the standard mode choose: the
+    UV curves of the wavelengths (as plotted_wavelengths gives them), every UV curve with "Plot All Unique UV"
+    (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the fractions with their options. The unit
+    of the x axis is not looked at."""
     uv = standard_rows(table, "UV")
     chosen = uv & (all_wavelengths | table["user_wavelength"].isin(wavelengths))
     for kind, plotted in (("Conc", plot_grad), ("Cond", plot_cond), ("Fraction", plot_frac)):
         chosen |= standard_rows(table, kind) & plotted
     return chosen
+
+
+def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
+    """The options of the standard mode after OK in "Edit Curves - Manual": an option whose curves are all off
+    (user_enabled) is unmarked, so the main window does not show a choice that will not be plotted. Returns them as a
+    dict: wavelengths (the ones that keep a UV curve on, in their order), all_wavelengths, plot_grad, plot_cond and
+    plot_frac."""
+    def any_on(kind, wavelength=None):
+        return bool((standard_rows(table, kind, wavelength) & table["user_enabled"].astype(bool)).any())
+
+    return {"wavelengths": [wavelength for wavelength in wavelengths if any_on("UV", wavelength)],
+            "all_wavelengths": all_wavelengths and any_on("UV"), "plot_grad": plot_grad and any_on("Conc"),
+            "plot_cond": plot_cond and any_on("Cond"), "plot_frac": plot_frac and any_on("Fraction")}
 
 
 def uv_options(clicked, all_on, pick_on):
@@ -528,10 +537,12 @@ def plotted_wavelengths(pick_on, chosen):
     return tuple(chosen) if pick_on else ()
 
 
-def nothing_to_plot(wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
-    """True when no curve is chosen: no wavelength, "Plot All Unique UV" off and the gradient, the
-    conductivity and the fractions off. A plot with no absorbance is fine (e.g. only the fractions)."""
-    return not (wavelengths or all_wavelengths or plot_grad or plot_cond or plot_frac)
+def nothing_to_plot(table):
+    """True when the table of the folder has curves but none that the standard mode plots: on (user_enabled) and of a
+    kind that it draws. A plot with no absorbance is fine (e.g. only the fractions)."""
+    curves = curves_of(table)
+    plotted = curves["user_enabled"].astype(bool) & curves["user_kind"].isin(["UV", "Conc", "Cond", "Fraction"])
+    return not curves.empty and not plotted.any()
 
 
 def folders_missing(source_chosen, destination_chosen):
@@ -1035,36 +1046,48 @@ def create_interface():
             mark.set(False)
         button.config(text=choice_button_text(chosen))
 
+    def sync_enabled(rows=None):
+        """The options of the standard mode turn on (user_enabled) the curves they choose and off the others (see
+        screen_choice_rows), in all their files: only in the rows given (the ones of the option clicked), else in
+        every row (a new folder). Edit Curves - Manual can then turn each one on or off. The two modes have the same
+        curves on, as they have the same names and units: changing the mode does not change them."""
+        table = folder['table']
+        chosen = screen_choice_rows(table, plotted_wavelengths(pick_wavelengths.get(), chosen_wavelengths),
+                                    all_wavelengths.get(), plot_grad.get(), plot_cond.get(), plot_frac.get())
+        if rows is None:
+            table["user_enabled"] = chosen
+        else:
+            table.loc[rows, "user_enabled"] = chosen[rows]
+
     def turn_on(rows):
-        # A curve chosen in the main window is on again (user_enabled), if "On/Off" of Edit Curves - Manual turned it
-        # off: in all its files.
+        # A curve put in a custom axis is on, so it is plotted; taken out, it stays as it is (with no axis, the custom
+        # mode does not plot it).
         folder['table'].loc[rows, "user_enabled"] = True
 
     def toggle_uv_options(clicked):
         # Called by "Plot All Unique UV" ("all") and "Pick Found Ones" ("pick"): never both marked. The UV curves
-        # they choose are on again (turn_on).
+        # follow them (sync_enabled).
         all_on, pick_on = uv_options(clicked, all_wavelengths.get(), pick_wavelengths.get())
         all_wavelengths.set(all_on)
         pick_wavelengths.set(pick_on)
         wavelength_button.config(state=NORMAL if pick_on else DISABLED)
-        if all_on:
-            turn_on(standard_rows(folder['table'], "UV"))
-        if pick_on:
-            for wavelength in chosen_wavelengths:
-                turn_on(standard_rows(folder['table'], "UV", wavelength))
+        sync_enabled(standard_rows(folder['table'], "UV"))
 
     def mark_wavelength(wavelength):
-        # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button. A marked
-        # wavelength is on again (turn_on).
+        # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button. Its UV
+        # curves follow it (sync_enabled).
         chosen_wavelengths[:] = toggle_choice(chosen_wavelengths, wavelength)
         wavelength_button.config(text=choice_button_text(chosen_wavelengths))
-        if wavelength in chosen_wavelengths:
-            turn_on(standard_rows(folder['table'], "UV", wavelength))
+        sync_enabled(standard_rows(folder['table'], "UV", wavelength))
 
-    def turn_on_kind(plotted, kind):
-        # Called by "Plot Gradient", "Plot Conductivity" and "Plot Fractions": marked, their curves are on again.
-        if plotted.get():
-            turn_on(standard_rows(folder['table'], kind))
+    def clear_wavelengths():
+        # Called by "—" in the list of the wavelengths: unmarks them all, and their UV curves follow (sync_enabled).
+        clear_choices(chosen_wavelengths, wavelength_marks, wavelength_button)
+        sync_enabled(standard_rows(folder['table'], "UV"))
+
+    def sync_kind(kind):
+        # Called by "Plot Gradient", "Plot Conductivity" and "Plot Fractions": their curves follow them.
+        sync_enabled(standard_rows(folder['table'], kind))
 
     def fill_wavelength_list(wavelengths, chosen):
         """Put the wavelengths of the folder in the list, with the chosen ones marked, after "—" (none)."""
@@ -1072,8 +1095,7 @@ def create_interface():
         wavelength_menu.delete(0, END)
         wavelength_marks.clear()
         if wavelengths:
-            wavelength_menu.add_command(label=NO_CHOICE, command=lambda: clear_choices(
-                chosen_wavelengths, wavelength_marks, wavelength_button))
+            wavelength_menu.add_command(label=NO_CHOICE, command=lambda: clear_wavelengths())
         for wavelength in wavelengths:
             wavelength_marks[wavelength] = BooleanVar(value=wavelength in chosen_wavelengths)
             wavelength_menu.add_checkbutton(label=wavelength, variable=wavelength_marks[wavelength],
@@ -1103,6 +1125,8 @@ def create_interface():
         # The x units of the curves fill the Use Only X Data In box (or lock the fields if there is none).
         apply_x_unit_state(table_x_units(table))
         fill_axes_lists()
+        # Only the curves that the options choose are on (sync_enabled).
+        sync_enabled()
 
     # Row with the curves to plot.
     curves_row = Frame(first_rows)
@@ -1110,15 +1134,15 @@ def create_interface():
     # Plot the gradient (Conc) curve.
     plot_grad = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Gradient", variable=plot_grad,
-                command=lambda: turn_on_kind(plot_grad, "Conc")).pack(side=LEFT, padx=(0, 60))
+                command=lambda: sync_kind("Conc")).pack(side=LEFT, padx=(0, 60))
     # Plot the conductivity curve.
     plot_cond = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Conductivity", variable=plot_cond,
-                command=lambda: turn_on_kind(plot_cond, "Cond")).pack(side=LEFT, padx=(0, 60))
+                command=lambda: sync_kind("Cond")).pack(side=LEFT, padx=(0, 60))
     # Plot the bars of the fractions.
     plot_frac = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac,
-                command=lambda: turn_on_kind(plot_frac, "Fraction")).pack(side=LEFT, padx=(0, 60))
+                command=lambda: sync_kind("Fraction")).pack(side=LEFT, padx=(0, 60))
     # Plot the names of the fractions (a categorical custom axis always shows its names).
     plot_frac_names = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
@@ -1412,7 +1436,7 @@ def create_interface():
 
     def choose_x_column(x_axis):
         # Called by an item of the list of a free x axis: its column is the x axis in all its files, and no other
-        # column is in any file ("—": none). The chosen column is on again (turn_on).
+        # column is in any file ("—": none).
         table = folder['table']
         table[f"user_x{x_axis['number']}"] = False
         label = x_axis['chosen'].get()
@@ -1457,8 +1481,7 @@ def create_interface():
         y_axis['button'].config(text=choice_button_text(labels))
 
     def mark_curve(y_axis, label):
-        # Called by a box of the list of a y axis: puts its curve in the axis in all its files, or takes it out. Put
-        # in, it is on again (turn_on).
+        # Called by a box of the list of a y axis: puts its curve in the axis in all its files, or takes it out.
         in_axis = y_axis['marks'][label].get()
         set_curve_axis(folder['table'], y_axis['columns'][label], y_axis['number'], in_axis,
                        TABLE_SUFFIXES[list_kind()])
@@ -1524,8 +1547,8 @@ def create_interface():
         (see fill_full_names). In the custom mode there is no Type column and the y axes of each curve are chosen
         too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are the
         columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
-        fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The last column,
-        "On/Off", turns each curve on or off for the plot (user_enabled, see add_on_off_box). OK writes what was
+        fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
+        "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). OK writes what was
         changed and makes the copy the table of the folder; Cancel closes it with no change."""
         table = folder['table']
         # With "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, the window edits the columns (FREE_EDIT_COLUMNS).
@@ -1580,15 +1603,14 @@ def create_interface():
         # shown, to show them all again.
         free_columns = suffix == COLUMN
         x_boxes = []
-        # The show function of each box "On/Off" shown: marking an axis changes what the main window chooses.
+        # The show function of each box "Enable" shown: marking an axis changes what the main window chooses.
         on_off_boxes = []
 
         def add_titles(row, first, axes):
-            """Put on the grid row the titles of the columns, from the grid column first; with axes, "Y Axes" too, and
-            "X Axes" with the free x axis; last "On/Off"."""
-            titles = [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
+            """Put on the grid row the titles of the columns, from the grid column first: "Enable" first, then the
+            fields; with axes, "Y Axes" too, and "X Axes" with the free x axis."""
+            titles = ["Enable"] + [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
             titles += ["X Axes"] if axes and free_columns else []
-            titles += ["On/Off"]
             for index, title in enumerate(titles, start=first):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
@@ -1637,44 +1659,39 @@ def create_interface():
                 x_boxes.append(show_axes)
             show_axes()
 
-        def chosen_rows():
-            """Which rows of the copy of the table the main window chooses to plot now (see screen_choice_rows)."""
-            return screen_choice_rows(draft, custom, free_columns,
-                                      plotted_wavelengths(pick_wavelengths.get(), chosen_wavelengths),
-                                      all_wavelengths.get(), plot_grad.get(), plot_cond.get(), plot_frac.get())
-
-        def add_on_off_box(row, column, curve, index=None):
-            """Put on the grid the box "On/Off" of the curve ((file, column_id) of one of its rows), in all its files, or
-            only in the row index if given: marked while the main window chooses it (chosen_rows) and it is on
-            (user_enabled); locked while the main window does not choose it, as it would have no axis to be in. A
-            click turns it on or off in the copy of the table."""
+        def add_on_off_box(row, column, curve, index, lock_fields):
+            """Put on the grid the box "Enable" of the curve ((file, column_id) of one of its rows), in all its files, or
+            only in the row index if given: marked while it is on (user_enabled, which the options of the main window
+            turn on and off too, see sync_enabled). A click turns it on or off in the copy of the table; in the custom
+            mode a curve on that is in no axis is still not plotted. lock_fields(on) locks the fields of the row while
+            it is off, and frees them while it is on."""
             rows = curve_rows(draft, file_column(draft, *curve), suffix) if index is None else draft.index == index
             on = BooleanVar(rows_frame)
 
+            def show():
+                on.set(bool(draft.loc[rows, "user_enabled"].any()))
+                lock_fields(on.get())
+
             def turn():
                 draft.loc[rows, "user_enabled"] = on.get()
+                show()
 
             box = Checkbutton(rows_frame, variable=on, command=turn)
             box.grid(row=row, column=column, padx=2, pady=1)
             # Kept with the box: a mark that Python lets go loses its check.
             box.on = on
-
-            def show():
-                chosen = bool(chosen_rows().loc[rows].any())
-                on.set(chosen and bool(draft.loc[rows, "user_enabled"].any()))
-                box.config(state=NORMAL if chosen else DISABLED)
-
             on_off_boxes.append(show)
             show()
 
         def add_row(row, values, first, curve, index=None):
-            """Put on the grid row, from the grid column first, the fields of one row of the window, with its values,
-            in the custom mode the list of the y axes of the curve ((file, column_id) of one of its rows, see
-            add_axes_box), and of its x axes with the free x axis, and last its box "On/Off" (see add_on_off_box);
-            return their texts."""
+            """Put on the grid row, from the grid column first, the box "Enable" of the curve ((file, column_id) of one
+            of its rows, see add_on_off_box), the fields of one row of the window, with its values, and in the custom
+            mode the list of the y axes of the curve (see add_axes_box), and of its x axes with the free x axis; return
+            their texts. The fields can be changed only while the box is marked; the lists of the axes always, so a
+            curve can be put in an axis."""
             texts = {column: StringVar(value=values[column]) for column in titles_of}
             fields = {}
-            for grid_column, column in enumerate(columns, start=first):
+            for grid_column, column in enumerate(columns, start=first + 1):
                 if column == "user_kind":
                     fields[column] = ttk.Combobox(rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
                                                   state='readonly', width=12)
@@ -1682,23 +1699,29 @@ def create_interface():
                     fields[column] = Entry(rows_frame, textvariable=texts[column],
                                            width=40 if column == f"user_full_name{suffix}" else 10)
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
-            next_column = first + len(columns)
             if custom:
-                add_axes_box(row, next_column, curve, index)
-                next_column += 1
+                add_axes_box(row, first + 1 + len(columns), curve, index)
                 if free_columns:
-                    add_axes_box(row, next_column, curve, index, letter="x")
-                    next_column += 1
-            add_on_off_box(row, next_column, curve, index)
+                    add_axes_box(row, first + 2 + len(columns), curve, index, letter="x")
 
             def follow_kind(*_):
                 # The nm field is on only with UV.
                 fields["user_wavelength"].config(state=NORMAL if texts["user_kind"].get() == "UV" else DISABLED)
 
+            def lock_fields(plotted):
+                # Locked fields still show their values.
+                for column, field in fields.items():
+                    if not plotted:
+                        field.config(state=DISABLED)
+                    else:
+                        field.config(state='readonly' if column == "user_kind" else NORMAL)
+                if plotted and "user_wavelength" in fields:
+                    follow_kind()
+
             # The columns (free x axis) have no kind and no nm.
             if "user_kind" in texts:
                 texts["user_kind"].trace_add('write', follow_kind)
-                follow_kind()
+            add_on_off_box(row, first, curve, index, lock_fields)
             return texts
 
         def show_rows():
@@ -1765,7 +1788,14 @@ def create_interface():
             # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
             # wavelengths still in it.
             wavelengths = table_wavelengths(curves_of(draft))
-            fill_wavelength_list(wavelengths, kept_wavelengths(chosen_wavelengths, wavelengths))
+            chosen = kept_wavelengths(chosen_wavelengths, wavelengths)
+            # An option of the standard mode with all its curves turned off here is unmarked in the main window.
+            still_on = options_still_on(draft, chosen, all_wavelengths.get(), plot_grad.get(), plot_cond.get(),
+                                        plot_frac.get())
+            for option, name in ((all_wavelengths, "all_wavelengths"), (plot_grad, "plot_grad"),
+                                 (plot_cond, "plot_cond"), (plot_frac, "plot_frac")):
+                option.set(still_on[name])
+            fill_wavelength_list(wavelengths, still_on["wavelengths"])
             if custom:
                 # The lists of the y axes show the curves marked in the window, now in the table, and the lists of
                 # the x axes the columns.
@@ -2227,8 +2257,7 @@ def create_interface():
 
         parameters['wavelengths'] = plotted_wavelengths(pick_wavelengths.get(), chosen_wavelengths)
         parameters['all_wavelengths']=all_wavelengths.get()
-        if not custom and nothing_to_plot(parameters['wavelengths'], parameters['all_wavelengths'],
-                                          plot_grad.get(), plot_cond.get(), plot_frac.get()):
+        if not custom and nothing_to_plot(folder['table']):
             messagebox.showwarning("Nothing to plot", "Choose a wavelength, Plot All Unique UV or another curve")
             return
 

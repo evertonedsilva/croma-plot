@@ -113,16 +113,19 @@ def set_ticks(axes, x_ticks, y_ticks, cfg):
     plt.setp(axes.get_xticklabels() + axes.get_yticklabels(), **tick_style(cfg))
 
 
-def wavelengths_to_plot(cfg, curves):
-    """Wavelengths to plot, e.g. ['280', '260'].
+def wavelengths_to_plot(curves):
+    """Wavelengths to plot, e.g. ['260', '280']: every wavelength of the UV curves of the file (as table_curves gives
+    them: only the curves on, user_enabled, which the options of the window turn on), sorted by number."""
+    return sorted({wavelength for kind, wavelength in curves if kind == "UV" and wavelength}, key=int)
 
-    With "All", every wavelength of the curves of the file (as table_curves gives them), sorted by number: the same
-    ones as the list of the window. Otherwise the chosen ones, digits only ("280 nm" -> "280") and without repeats.
-    """
+
+def missing_wavelengths(cfg, present):
+    """The wavelengths chosen in the window (digits only, "280 nm" -> "280", each one once) that are not in present,
+    the wavelengths of the UV curves of the file, on or off: for the warnings. None with "Plot All Unique UV"."""
     if cfg.all_wavelengths:
-        return sorted({wavelength for kind, wavelength in curves if kind == "UV" and wavelength}, key=int)
-    chosen = [''.join(re.findall(r'\d+', wavelength)) for wavelength in cfg.wavelengths]
-    return list(dict.fromkeys(wavelength for wavelength in chosen if wavelength))
+        return []
+    chosen = dict.fromkeys(''.join(re.findall(r'\d+', wavelength)) for wavelength in cfg.wavelengths)
+    return [wavelength for wavelength in chosen if wavelength and wavelength not in present]
 
 
 def y_axis_label(curves):
@@ -912,9 +915,15 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                                                   cfg.conversion_factor)
     find = partial(find_table_curve, table_found, elution_unit=elution_unit)
 
-    requested = wavelengths_to_plot(cfg, table_found)
+    # The curves plotted are the ones on (user_enabled): the options of the window turn them on, and Edit Curves -
+    # Manual can turn each one on or off. The warnings of what is missing are only for the options: a curve turned
+    # off in this file is not missing (file_rows has them all, on or off).
+    file_rows = table[table["file"] == os.path.basename(file_path)]
+    for wavelength in missing_wavelengths(cfg, set(file_rows.loc[file_rows["user_kind"] == "UV", "user_wavelength"])):
+        warn(f"{wavelength} nm missing")
+    requested = wavelengths_to_plot(table_found)
 
-    # One (wavelength, volume, absorbance) per chosen wavelength found in the file.
+    # One (wavelength, volume, absorbance) per wavelength on in the file.
     curves = []
     empty_wavelengths = []
     for wavelength in requested:
@@ -926,27 +935,27 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                 warn(f"{wavelength} nm empty")
                 empty_wavelengths.append(wavelength)
 
-    # "Plot All Unique UV": the UV curves with no wavelength too, after the others, each one with its name.
-    if cfg.all_wavelengths:
-        uv_curves = table_uv_without_wavelength(table, os.path.basename(file_path), df_data_raw.columns,
-                                                cfg.x_unit or NO_UNIT)
-        if converting:
-            df_data_raw, uv_curves = convert_curves(df_data_raw, uv_curves, cfg.x_unit, cfg.convert_to_unit,
-                                                    cfg.conversion_factor)
+    # The UV curves with no wavelength that are on ("Plot All Unique UV" turns them on), after the others, each one
+    # with its name.
+    uv_curves = table_uv_without_wavelength(table, os.path.basename(file_path), df_data_raw.columns,
+                                            cfg.x_unit or NO_UNIT)
+    if converting:
+        df_data_raw, uv_curves = convert_curves(df_data_raw, uv_curves, cfg.x_unit, cfg.convert_to_unit,
+                                                cfg.conversion_factor)
     names = table_names(table, os.path.basename(file_path))
-    if cfg.all_wavelengths:
-        for column in uv_curves:
-            name = names[column][0]
-            volume, absorbance = find_table_curve(uv_curves, column, name, "", elution_unit, warn)
-            if volume is not None:
-                curves.append(("", volume, absorbance))
-                if df_data_raw[absorbance].isna().all():
-                    warn(f"{name} empty")
-                    empty_wavelengths.append("")
+    for column in uv_curves:
+        name = names[column][0]
+        volume, absorbance = find_table_curve(uv_curves, column, name, "", elution_unit, warn)
+        if volume is not None:
+            curves.append(("", volume, absorbance))
+            if df_data_raw[absorbance].isna().all():
+                warn(f"{name} empty")
+                empty_wavelengths.append("")
 
-    # Every curve of the fractions, the conductivity and the gradient, as (x column, y column): a file can have more
-    # than one of a kind. The ones not chosen are looked for with no warning. With one curve of a kind, the warnings
-    # name it by its kind (e.g. "conductivity empty"); with more, by its name, so they can be told apart.
+    # Every curve of the fractions, the conductivity and the gradient that is on, as (x column, y column): a file can
+    # have more than one of a kind. "no ... data" is only for a kind chosen in the window that the file does not have.
+    # With one curve of a kind, the warnings name it by its kind (e.g. "conductivity empty"); with more, by its name,
+    # so they can be told apart.
     kind_curves = {}
     for curve, kind, label, chosen in (('frac', "Fraction", "fraction", cfg.plot_frac),
                                        ('cond', "Cond", "conductivity", cfg.plot_cond),
@@ -956,13 +965,12 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         if converting:
             df_data_raw, found = convert_curves(df_data_raw, found, cfg.x_unit, cfg.convert_to_unit,
                                                 cfg.conversion_factor)
-        kind_warn = warn if chosen else None
-        if not found and kind_warn:
-            kind_warn(f"no {label} data")
+        if chosen and not (file_rows["user_kind"] == kind).any():
+            warn(f"no {label} data")
         kind_curves[curve] = []
         for column in found:
             name = label if len(found) == 1 else names[column][0]
-            volume, values = find_table_curve(found, column, name, "", elution_unit, kind_warn)
+            volume, values = find_table_curve(found, column, name, "", elution_unit, warn)
             if volume is not None:
                 kind_curves[curve].append((volume, values))
 
@@ -971,20 +979,18 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
 
     frac_curves = kind_curves['frac']
     cond_curves = kind_curves['cond']
-    if cfg.plot_cond:
-        for _, column in cond_curves:
-            # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
-            if df_data_raw[column].isna().all():
-                warn(f"{curve_name('conductivity', cond_curves, column)} empty")
+    for _, column in cond_curves:
+        # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
+        if df_data_raw[column].isna().all():
+            warn(f"{curve_name('conductivity', cond_curves, column)} empty")
     # A flat gradient is not plotted.
     flat = [(volume, column) for volume, column in kind_curves['grad'] if not gradient_leaves_zero(df_data_raw, column)]
     grad_curves = [grad for grad in kind_curves['grad'] if grad not in flat]
-    if cfg.plot_grad:
-        for _, column in flat:
-            warn(f"{curve_name('gradient', kind_curves['grad'], column)} never leaves 0 %")
-    plot_frac = cfg.plot_frac and bool(frac_curves)
-    plot_cond = cfg.plot_cond and bool(cond_curves)
-    plot_grad = cfg.plot_grad and bool(grad_curves)
+    for _, column in flat:
+        warn(f"{curve_name('gradient', kind_curves['grad'], column)} never leaves 0 %")
+    plot_frac = bool(frac_curves)
+    plot_cond = bool(cond_curves)
+    plot_grad = bool(grad_curves)
 
     # Curve of each y axis: Y1 (left), then Y2 and Y3 (right). None of the chosen curves
     # is in the file: nothing to plot.

@@ -229,16 +229,17 @@ UV_CURVES = {("UV", "280"): ("UV 1_280 (ml)", "UV 1_280 (mAU)", "ml"),
              ("Cond", ""): ("Cond (ml)", "Cond (mS/cm)", "ml")}
 
 
-def test_wavelengths_to_plot_keeps_chosen_order_without_repeats():
-    # The same wavelength given twice is plotted only once.
-    cfg = PlotConfig(wavelengths=('280', '260', '280'), all_wavelengths=False)
-    assert wavelengths_to_plot(cfg, UV_CURVES) == ['280', '260']
+def test_wavelengths_to_plot_are_every_wavelength_of_the_curves_sorted_by_number():
+    # The curves are the ones on (user_enabled, see file_curves): the options of the window turned them on.
+    assert wavelengths_to_plot(UV_CURVES) == ['260', '280']
 
 
-def test_wavelengths_to_plot_with_all_uses_every_wavelength_of_the_file():
-    # "Plot All Unique UV" ignores the chosen wavelengths.
-    cfg = PlotConfig(wavelengths=('254',), all_wavelengths=True)
-    assert wavelengths_to_plot(cfg, UV_CURVES) == ['260', '280']
+def test_missing_wavelengths_are_the_chosen_ones_that_the_file_does_not_have():
+    # Digits only ("254 nm" -> "254"), each one once. A wavelength turned off in the file is not missing.
+    cfg = PlotConfig(wavelengths=('280', '254 nm', '254'), all_wavelengths=False)
+    assert plotting.missing_wavelengths(cfg, {'280', '260'}) == ['254']
+    # "Plot All Unique UV" does not choose any wavelength.
+    assert plotting.missing_wavelengths(dataclasses.replace(cfg, all_wavelengths=True), {'280'}) == []
 
 
 def test_plot_all_found_plots_the_wavelengths_of_the_list_of_the_window(tmp_path, monkeypatch):
@@ -424,8 +425,9 @@ def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path
     plt.close(figure)
 
     assert len(figure.axes) == 1
-    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["280 nm", "254 nm"]
-    assert figure.axes[0].get_ylabel() == "Abs. 280/254nm (mAU)"
+    # Sorted by number, whatever the order they were chosen in.
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["254 nm", "280 nm"]
+    assert figure.axes[0].get_ylabel() == "Abs. 254/280nm (mAU)"
 
 
 def test_absorbance_axis_label_shows_wavelengths_not_found():
@@ -489,15 +491,26 @@ def window_table(cfg, folder, correct_all=False):
     """The table that the window gives to the plot for the folder: every column with the free x axis, else only the
     curves, with the user_x_unit of the x unit chosen and the names that go with it, as the window writes them (see
     write_x_units), and the units of "Use File Units" unmarked, as when the folder is chosen (see
-    write_typed_units), and the curves of the custom y axes (see mark_axes). correct_all: "Correct All X Units To" is
-    marked."""
+    write_typed_units), and the curves of the custom y axes (see mark_axes), and only the curves chosen by the options
+    on (see enable_by_options). correct_all: "Correct All X Units To" is marked."""
     table = reader.scan_folder(folder)[3]
     chroma_plot_gui.fill_typed_units(table, [], use_file_units=False)
     if cfg.free_x:
         return mark_axes(cfg, table)
     chroma_plot_gui.fill_x_units(table, cfg.x_unit, correct_all)
     chroma_plot_gui.fill_full_names(table)
-    return reader.curves_of(mark_axes(cfg, table))
+    return reader.curves_of(enable_by_options(cfg, mark_axes(cfg, table)))
+
+
+def enable_by_options(cfg, table):
+    """Turn on (user_enabled) only the curves that the options of cfg choose, as the window does (see
+    screen_choice_rows); return the table. In the custom mode every curve is on: the axes choose them."""
+    if cfg.custom_y_axes:
+        return table
+    wavelengths = [re.sub(r'\D', '', wavelength) for wavelength in cfg.wavelengths]
+    table["user_enabled"] = chroma_plot_gui.screen_choice_rows(table, wavelengths, cfg.all_wavelengths, cfg.plot_grad,
+                                                               cfg.plot_cond, cfg.plot_frac)
+    return table
 
 
 def plot_file(cfg, path, destination, table=None, correct_all=False):
@@ -1050,7 +1063,7 @@ def test_column_labels_of_the_columns_name_a_value_column_by_the_full_name_of_it
 
 
 def test_a_row_turned_off_is_not_used_in_any_axis():
-    # user_enabled False ("On/Off" of Edit Curves - Manual): the row is left out of the y axes and of the x axes.
+    # user_enabled False ("Enable" of Edit Curves - Manual): the row is left out of the y axes and of the x axes.
     table = reader.make_table([("a.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
                                ("a.asc", "UV", "UV", "mAU", "UV", "UV", "B", "UV", "", "min", True)], ["column_id"])
     table[["user_y1", "user_x1"]] = True
@@ -1243,6 +1256,22 @@ def test_custom_y_axes_name_the_curve_by_the_user_full_name_curve_of_the_table(t
     plt.close(figure)
 
     assert [line.get_label() for line in figure.axes[0].get_lines()] == ["My UV"]
+
+
+def test_the_standard_plot_draws_the_curves_on_whatever_the_options(tmp_path, monkeypatch):
+    # Only 280 nm is picked, but Edit Curves - Manual turned the 254 on and the 280 off: only the 254 is plotted.
+    path = write_asc(tmp_path, "two_uv.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU")])
+    cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="ml",
+                     wavelengths=('280',), all_wavelengths=False)
+    table = window_table(cfg, tmp_path)
+    table["user_enabled"] = table["user_wavelength"] == "254"
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert figure.axes[0].get_ylabel() == "Absorbance 254nm (mAU)"
+    # The 280 is off, not missing.
+    assert plot_file(cfg, path, tmp_path, table) == []
 
 
 def test_custom_y_axes_use_the_user_unit_of_the_table(tmp_path, monkeypatch):
@@ -1632,9 +1661,9 @@ def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_pat
 
     # Y1 has the absorbance, Y2 the gradient and Y3 the conductivity.
     assert [axes.get_ylabel() for axes in figure.axes] == [
-        "Run:10_UV1_280nm / Run:10_UV2_260nm (mAU)", "Run:10_Conc (%)", "Run:10_Cond (mS/cm)"]
+        "Run:10_UV2_260nm / Run:10_UV1_280nm (mAU)", "Run:10_Conc (%)", "Run:10_Cond (mS/cm)"]
     assert [line.get_label() for axes in figure.axes for line in axes.get_lines()] == [
-        "Run:10_UV1_280nm", "Run:10_UV2_260nm", "Run:10_Conc", "Run:10_Cond"]
+        "Run:10_UV2_260nm", "Run:10_UV1_280nm", "Run:10_Conc", "Run:10_Cond"]
 
 
 def test_raw_col_names_name_a_curve_corrected_by_correct_all_x_by_its_full_name(tmp_path, monkeypatch):
@@ -1682,9 +1711,9 @@ def two_of_a_kind_file(folder, unit, second_values):
 
 def table_with_kind(cfg, path, name, kind):
     """The table that the window gives for the folder of the file, with the curve of name ("<full name> (<unit>)")
-    made of kind by the user."""
+    made of kind by the user, who has to turn it on first (its Type is locked while "Enable" is unmarked)."""
     table = window_table(cfg, path.parent)
-    table.loc[named(table, name), "user_kind"] = kind
+    table.loc[named(table, name), ["user_enabled", "user_kind"]] = [True, kind]
     return table
 
 
@@ -1711,7 +1740,7 @@ def test_one_of_two_gradients_that_never_leaves_zero_is_warned_by_its_name(tmp_p
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, wavelengths=('280',),
                      all_wavelengths=False)
     table = table_with_kind(cfg, path, "Run:10_Cond ml (mS/cm)", "Conc")
-    table.loc[named(table, "Run:10_Other ml (%)"), "user_kind"] = "Conc"
+    table.loc[named(table, "Run:10_Other ml (%)"), ["user_enabled", "user_kind"]] = [True, "Conc"]
 
     assert plot_file(cfg, path, tmp_path, table) == ["Run:10_Other never leaves 0 %"]
 

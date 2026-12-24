@@ -504,9 +504,9 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # window changes. Then the kind, the wavelength and the names that the user can edit: user_kind and user_wavelength
 # start as kind and wavelength, and user_full_name_curve and user_full_name_column as name_curve and name_column.
 # Then user_y1, user_y2 and user_y3: the curve is in the custom y axis in this file (True or False, False at the
-# start). Last, user_x1, user_x2 and user_x3: the column is the x axis of the pair of the free x axis in this file (at
+# start). Then user_x1, user_x2 and user_x3: the column is the x axis of the pair of the free x axis in this file (at
 # most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
-# at the start; "On/Off" of "Edit Curves - Manual" turns it off). The columns with no user_ keep what came from the
+# at the start; "Enable" of "Edit Curves - Manual" turns it off). The columns with no user_ keep what came from the
 # files and are never edited.
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",

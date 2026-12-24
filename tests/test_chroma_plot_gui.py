@@ -641,29 +641,26 @@ def test_custom_axes_settings_without_any_curve_say_what_is_missing():
     assert problem == "choose a curve for Y1, Y2 or Y3"
 
 
-def window_choices(**changes):
-    """Arguments of nothing_to_plot: no wavelength, "Plot All Unique UV" off (the window starts with it on) and
-    the three curves on; changes replace some."""
-    choices = dict(wavelengths=(), all_wavelengths=False, plot_grad=True, plot_cond=True, plot_frac=True)
-    choices.update(changes)
-    return choices
+@pytest.mark.parametrize("column_id", ["B", "F", "H", "J"])
+def test_nothing_to_plot_is_false_with_any_curve_on_even_without_wavelength(column_id):
+    # The user may want only a UV (with or without wavelength), or a plot with no absorbance (Cond, Conc).
+    table = screen_table()
+    table["user_enabled"] = table["column_id"] == column_id
+    assert not chroma_plot_gui.nothing_to_plot(table)
 
 
-@pytest.mark.parametrize("changes", [
-    dict(plot_cond=False, plot_frac=False),                # only the gradient
-    dict(plot_grad=False, plot_frac=False),                # only the conductivity
-    dict(plot_grad=False, plot_cond=False),                # only the fractions (e.g. a folder with no wavelength)
-    dict(wavelengths=('280',), plot_grad=False, plot_cond=False, plot_frac=False),  # only a wavelength
-    dict(all_wavelengths=True, plot_grad=False, plot_cond=False, plot_frac=False),     # only "Plot All Unique UV"
-])
-def test_nothing_to_plot_is_false_with_any_curve_chosen_even_without_wavelength(changes):
-    # The user may want a plot with no absorbance: only the gradient, the conductivity or the fractions.
-    assert not chroma_plot_gui.nothing_to_plot(**window_choices(**changes))
+def test_nothing_to_plot_is_true_with_no_curve_with_a_kind_on():
+    # PLOT warns instead of making empty plots. A curve on with no kind is not plotted in the standard mode.
+    table = screen_table()
+    table["user_enabled"] = False
+    assert chroma_plot_gui.nothing_to_plot(table)
+    table.loc[table["column_id"] == "B", ["user_enabled", "user_kind"]] = [True, ""]
+    assert chroma_plot_gui.nothing_to_plot(table)
 
 
-def test_nothing_to_plot_is_true_with_no_curve_chosen():
-    # No wavelength, "Plot All Unique UV" off and the three curves off: PLOT warns instead of making empty plots.
-    assert chroma_plot_gui.nothing_to_plot(**window_choices(plot_grad=False, plot_cond=False, plot_frac=False))
+def test_nothing_to_plot_is_false_in_a_folder_with_no_curve():
+    # The report of the plot says what is wrong with the folder.
+    assert not chroma_plot_gui.nothing_to_plot(reader.empty_table())
 
 
 def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_was_changed():
@@ -692,15 +689,15 @@ def screen_table():
 
 
 def screen(table, **changes):
-    """The column_id of the rows that the main window chooses (screen_choice_rows), in the standard mode with only
-    the 280 nm picked; changes replace some options."""
-    options = dict(custom=False, free_x=False, wavelengths=('280',), all_wavelengths=False, plot_grad=False,
+    """The column_id of the rows that the main window chooses (screen_choice_rows), with only the 280 nm
+    picked; changes replace some options."""
+    options = dict(wavelengths=('280',), all_wavelengths=False, plot_grad=False,
                    plot_cond=False, plot_frac=False)
     options.update(changes)
     return list(table.loc[chroma_plot_gui.screen_choice_rows(table, **options), "column_id"])
 
 
-def test_screen_choice_rows_in_the_standard_mode_follow_the_options_of_the_window():
+def test_screen_choice_rows_follow_the_options_of_the_window():
     table = screen_table()
     assert screen(table) == ["B"]
     # "Plot All Unique UV": every UV, the one with no wavelength too.
@@ -708,13 +705,16 @@ def test_screen_choice_rows_in_the_standard_mode_follow_the_options_of_the_windo
     assert screen(table, wavelengths=(), plot_cond=True, plot_grad=True) == ["H", "J"]
 
 
-def test_screen_choice_rows_in_the_custom_mode_are_the_rows_in_an_axis():
+def test_options_still_on_unmark_an_option_with_all_its_curves_off():
+    # Edit Curves - Manual turned off the UV 280 and the Cond: "280" and "Plot Conductivity" are unmarked; "254"
+    # and "Plot Gradient" keep a curve on.
     table = screen_table()
-    table.loc[table["column_id"] == "D", "user_y2"] = True
-    table.loc[table["column_id"] == "A", "user_x1"] = True
-    assert screen(table, custom=True) == ["D"]
-    # With the free x axis, the x columns too.
-    assert screen(table, custom=True, free_x=True) == ["A", "D"]
+    table["user_enabled"] = ~table["column_id"].isin(["B", "H"])
+    assert chroma_plot_gui.options_still_on(table, ['280', '254'], all_wavelengths=False, plot_grad=True,
+                                            plot_cond=True, plot_frac=False) == {
+        "wavelengths": ['254'], "all_wavelengths": False, "plot_grad": True, "plot_cond": False, "plot_frac": False}
+    # "Plot All Unique UV" stays while any UV is on.
+    assert chroma_plot_gui.options_still_on(table, [], True, False, False, False)["all_wavelengths"] is True
 
 
 def test_standard_rows_are_the_rows_of_a_kind_and_of_a_wavelength():
