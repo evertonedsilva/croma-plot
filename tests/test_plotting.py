@@ -1713,7 +1713,8 @@ def table_with_kind(cfg, path, name, kind):
     """The table that the window gives for the folder of the file, with the curve of name ("<full name> (<unit>)")
     made of kind by the user, who has to turn it on first (its Type is locked while "Enable" is unmarked)."""
     table = window_table(cfg, path.parent)
-    table.loc[named(table, name), ["user_enabled", "user_kind"]] = [True, kind]
+    table.loc[named(table, name), ["user_enabled", "user_kind", "user_data_type", "user_draw_as"]] = [
+        True, kind, *reader.drawing_of_kind(kind)]
     return table
 
 
@@ -1743,6 +1744,92 @@ def test_one_of_two_gradients_that_never_leaves_zero_is_warned_by_its_name(tmp_p
     table.loc[named(table, "Run:10_Other ml (%)"), ["user_enabled", "user_kind"]] = [True, "Conc"]
 
     assert plot_file(cfg, path, tmp_path, table) == ["Run:10_Other never leaves 0 %"]
+
+
+def drawn_table(cfg, path, name, data_type, draw_as):
+    """The table that the window gives for the folder of the file, with the curve of name drawn as the user chose."""
+    table = window_table(cfg, path.parent)
+    table.loc[named(table, name), ["user_data_type", "user_draw_as"]] = [data_type, draw_as]
+    return table
+
+
+UV_ONLY = dict(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="ml")
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_a_numeric_curve_is_drawn_as_the_table_says(tmp_path, monkeypatch, custom):
+    # The same in the standard and in the custom mode.
+    path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
+    name = "Run:10_UV1_280nm ml (mAU)"
+    cfg = custom_config(y1_columns=(name,)) if custom else PlotConfig(**UV_ONLY)
+
+    def axes_with(draw_as):
+        figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, drawn_table(cfg, path, name, "numeric", draw_as))
+        plt.close(figure)
+        return figure.axes[0]
+
+    line, = axes_with("line").get_lines()
+    assert (line.get_linestyle(), line.get_marker()) == ('-', 'None')
+    points, = axes_with("point").get_lines()
+    assert (points.get_linestyle(), points.get_marker()) == ('None', 'o')
+    assert list(points.get_ydata()) == list(line.get_ydata())
+
+    axes = axes_with("bar")
+    bars, = axes.collections
+    # A bar for each value, from 0 to it and around its x; the bars are in the legend.
+    assert [bar.vertices[:, 1].max() for bar in bars.get_paths()] == list(line.get_ydata())
+    assert [bar.vertices[:, 0].min() + 0.4 for bar in bars.get_paths()] == pytest.approx(list(line.get_xdata()))
+    assert axes.get_lines() == [] and axes.get_legend().get_texts()
+
+
+def test_the_bars_of_a_curve_with_many_values_touch_each_other():
+    # With a space between them, bars thinner than a pixel would show white stripes.
+    x_values = pd.Series(range(plotting.MAX_SPACED_BARS + 1), dtype=float)
+    bars = plotting.plot_value_bars(x_values, x_values + 1, plt.figure().gca(), 'r', "UV").get_paths()
+    plt.close()
+    assert len(bars) == len(x_values)
+    assert all(bar.vertices[:, 0].max() == after.vertices[:, 0].min() for bar, after in zip(bars, bars[1:]))
+
+
+@pytest.mark.parametrize("draw_as, linestyle", [("point", 'None'), ("line", '-')])
+def test_fractions_as_points_or_a_line_are_at_the_height_of_their_bars_with_their_names(draw_as, linestyle):
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["A1", "A2", "A3"]})
+    axes = plt.figure().gca()
+    plot_fractions(PlotConfig(only_selected_frac_bars=False, emphasize_selected_frac_bars=False, cat_bar_height=0.2,
+                              cat_bar_width=1), data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes,
+                   draw_as=draw_as)
+    plt.close()
+    drawn, = axes.get_lines()
+    assert drawn.get_linestyle() == linestyle
+    assert list(drawn.get_ydata()) == [2, 2, 2]
+    assert list(drawn.get_xdata()) == [0.5, 1.5, 2]
+    assert [text.get_text() for text in axes.texts] == ["A1", "A2", "A3"]
+    assert not axes.patches
+
+
+def test_a_numeric_curve_with_only_names_is_left_out_with_a_warning(tmp_path):
+    path = write_asc(tmp_path, "frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    path.write_text(re.sub(r"\t[^\t\n]*$", "\tA1", path.read_text(encoding="latin-1"), flags=re.M).replace(
+        "\tA1", "\tFraction", 1).replace("\tA1", "\tFraction", 1), encoding="latin-1")
+    cfg = PlotConfig(plot_pdf=False, plot_cond=False, plot_grad=False, x_unit="ml")
+    table = window_table(cfg, tmp_path)
+    fraction = table["user_kind"] == "Fraction"
+    assert list(table.loc[fraction, "user_data_type"]) == ["categorical"]
+    table.loc[fraction, "user_data_type"] = "numeric"
+    assert [warning.split(" has ")[1] for warning in plot_file(cfg, path, tmp_path, table)] == ["no numbers to plot"]
+
+
+def test_an_axis_can_have_a_numeric_and_a_categorical_curve(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "two.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU")])
+    uv, other = "Run:10_UV1_280nm ml (mAU)", "Run:10_UV2_254nm ml (mAU)"
+    cfg = custom_config(y1_columns=(uv, other))
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path,
+                                  mark_axes(cfg, drawn_table(cfg, path, other, "categorical", "bar")))
+    plt.close(figure)
+    axes = figure.axes[0]
+    # The axis is the one of the numeric curve; the other one has its bars and its names.
+    assert len(axes.get_lines()) == 1 and axes.patches and axes.texts
+    assert axes.get_ylim()[1] > 1
 
 
 def test_two_fractions_are_drawn_on_y1_the_second_one_with_the_next_color(tmp_path, monkeypatch):

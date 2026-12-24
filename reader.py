@@ -506,11 +506,19 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # Then user_y1, user_y2 and user_y3: the curve is in the custom y axis in this file (True or False, False at the
 # start). Then user_x1, user_x2 and user_x3: the column is the x axis of the pair of the free x axis in this file (at
 # most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
-# at the start; "Enable" of "Edit Curves - Manual" turns it off). The columns with no user_ keep what came from the
+# at the start; "Enable" of "Edit Curves - Manual" turns it off). Then data_type ("numeric", or "categorical" for a
+# column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
+# drawing_of_kind); user_data_type and user_draw_as start as them. The columns with no user_ keep what came from the
 # files and are never edited.
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",
-                               "user_x3", "user_enabled"]
+                               "user_x3", "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as"]
+
+
+def drawing_of_kind(kind):
+    """(data_type, draw_as) of a curve of the kind: the values of the fractions are names, drawn as bars; the other
+    curves are numbers, drawn as a line."""
+    return ("categorical", "bar") if kind == "Fraction" else ("numeric", "line")
 
 
 def table_full_name(suffix):
@@ -649,13 +657,16 @@ def make_table(rows, sort_by):
     the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
     the user_full_name_curve and the user_full_name_column are the name_curve and the name_column (the x unit is not
     corrected yet), the user_y1, user_y2, user_y3, user_x1, user_x2 and user_x3 are False, and the user_enabled is
-    True."""
+    True. The data_type and the draw_as come from the kind (drawing_of_kind), and so do the user_ ones."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
                                                                  f"user_full_name{COLUMN}": table[f"name{COLUMN}"]},
                          user_y1=False, user_y2=False, user_y3=False, user_x1=False, user_x2=False, user_x3=False,
                          user_enabled=True)
+    data_types = [drawing_of_kind(kind)[0] for kind in table["kind"]]
+    drawings = [drawing_of_kind(kind)[1] for kind in table["kind"]]
+    table = table.assign(data_type=data_types, draw_as=drawings, user_data_type=data_types, user_draw_as=drawings)
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 

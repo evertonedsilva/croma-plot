@@ -473,6 +473,20 @@ def test_apply_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_and_gives_
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mS/cm", "b.asc": "mS/cm"}
 
 
+def test_apply_edits_changes_how_a_curve_is_drawn_only_when_it_becomes_a_fraction_or_stops_being_one():
+    def drawing(table):
+        return [set(column_of(table, "UV x (mAU)", column).values()) for column in ("user_data_type", "user_draw_as")]
+
+    table = edit_table()
+    table["user_draw_as"] = "point"
+    edit_and_apply(table, {UV_X: {"user_kind": "Conductivity"}})
+    assert drawing(table) == [{"numeric"}, {"point"}]
+    edit_and_apply(table, {UV_X: {"user_kind": "Fraction"}}, copy=False)
+    assert drawing(table) == [{"categorical"}, {"bar"}]
+    edit_and_apply(table, {UV_X: {"user_kind": "UV"}}, copy=False)
+    assert drawing(table) == [{"numeric"}, {"line"}]
+
+
 def test_apply_edits_with_use_file_units_keeps_the_unit_when_the_kind_changes():
     table = edit_table()
     edit_and_apply(table, {UV_X: {"user_kind": "Conductivity"}}, use_file_units=True)

@@ -12,7 +12,7 @@ from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
 from reader import (scan_folder, table_wavelengths, empty_table, curves_of, table_full_name, column_key, sort_units,
-                    NO_UNIT, CURVE, COLUMN)
+                    drawing_of_kind, NO_UNIT, CURVE, COLUMN)
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -479,6 +479,10 @@ def write_cells(table, rows, initial, cells, use_file_units):
                if text != initial[column] and text != AS_IN_FILES}
     if "user_kind" in changed:
         kind = EDIT_KINDS[changed["user_kind"]]
+        # Only a curve that becomes a fraction, or stops being one, changes how it is drawn.
+        other_drawing = (table["user_kind"] == "Fraction") != (kind == "Fraction")
+        switched = [in_curve and other for in_curve, other in zip(rows, other_drawing)]
+        table.loc[switched, ["user_data_type", "user_draw_as"]] = drawing_of_kind(kind)
         table.loc[rows, "user_kind"] = kind
         if kind != "UV":
             table.loc[rows, "user_wavelength"] = ""
