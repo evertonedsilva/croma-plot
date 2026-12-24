@@ -70,7 +70,7 @@ class PlotConfig:
     selected_bar_percent: bool = True
     selected_line_size: float = 1
     selected_line_percent: bool = False
-    selected_dot_size: float = 1  # in points, as the size of the points of a curve
+    selected_dot_size: float = 3
     selected_dot_percent: bool = False
     selected_bar_height: float = 0.2
     selected_bar_opacity: float = 0.5

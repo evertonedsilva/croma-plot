@@ -197,7 +197,7 @@ def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_wi
         # The bars, the line and the dots, in this order; an Entry that is not a Combobox (which is an Entry too).
         boxes = widgets(opened, ttk.Combobox)
         fields = [field for field in widgets(boxes[0].master, tkinter.Entry) if not isinstance(field, ttk.Combobox)]
-        assert [(field.get(), box.get()) for field, box in zip(fields, boxes)] == [("80", "%"), ("1", "pt"), ("1", "pt")]
+        assert [(field.get(), box.get()) for field, box in zip(fields, boxes)] == [("80", "%"), ("1", "pt"), ("3", "pt")]
         for box, unit in zip(boxes, ("pt", "%", "%")):
             box.set(unit)
             box.event_generate("<<ComboboxSelected>>")

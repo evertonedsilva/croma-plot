@@ -260,7 +260,9 @@ def fill_axis_types(table, y_axes):
             in_axis = table[f"user_y{number}"].astype(bool)
             data_types[in_axis], draw_as[in_axis] = "categorical", "bar"
     table["user_data_type"] = data_types.where(free, table["user_data_type"])
+    points = table["user_draw_as"] == "point"
     table["user_draw_as"] = draw_as.where(free, table["user_draw_as"])
+    give_default_sizes(table, points & (table["user_draw_as"] != "point"))
 
 
 def forget_drawings_of_axis(table, number):
@@ -279,24 +281,25 @@ def set_drawing(table, rows, column, value):
             table.loc[rows, f"user_named{suffix}"] = True
     if column in ("user_data_type", "user_draw_as"):
         table.loc[rows, "user_formatted"] = True
-    if column == "user_data_type" and value == "numeric":
-        reset_size_units(table, rows)
+    if column == "user_draw_as" or (column, value) == ("user_data_type", "numeric"):
+        give_default_sizes(table, rows)
     if column == "user_bar_size":
         table.loc[rows, "user_bar_sized"] = True
 
 
-# The columns of the table with the sizes: the column of the unit of each one, its unit at the start and its size with it.
-SIZE_UNIT_COLUMNS = {"user_bar_size": ("user_bar_unit", "%", 80), "user_line_size": ("user_line_unit", "pt", 1)}
+def default_size(drawing, unit):
+    """The default size of a drawing (user_draw_as) in the unit, the same as in "Marks Format"."""
+    return SELECTED_SIZE_UNITS[SIZE_OF_DRAWING[drawing]][2][unit]
 
 
-def reset_size_units(table, rows):
-    """The rows (their index, or True or False for each one) are no longer drawn as fractions: the sizes with the other
-    unit (see SIZE_UNIT_COLUMNS) go back to the start."""
-    for size, (unit, first_unit, first_size) in SIZE_UNIT_COLUMNS.items():
-        units = table.loc[rows, unit]
-        changed = units.index[units != first_unit]
-        table.loc[changed, size] = first_size
-        table.loc[changed, unit] = first_unit
+def give_default_sizes(table, rows):
+    """The rows (their index, or True or False for each one) got another drawing: the size of their line or points is the
+    default one, and so is the one of their bars if it was in points."""
+    chosen = table.loc[rows]
+    table.loc[chosen.index, ["user_line_size", "user_line_unit"]] = [default_size("line", "pt"), "pt"]
+    table.loc[chosen.index[chosen["user_draw_as"] == "point"], "user_line_size"] = default_size("point", "pt")
+    table.loc[chosen.index[chosen["user_bar_unit"] == "pt"], ["user_bar_size", "user_bar_unit"]] = [
+        default_size("bar", "%"), "%"]
 
 
 def has_size_units(table, rows):
@@ -312,7 +315,7 @@ def size_unit(table, rows):
     column = size_column(table, rows)
     if column is None:
         return ""
-    units = table.loc[rows, SIZE_UNIT_COLUMNS[column][0]].unique()
+    units = table.loc[rows, column.replace("_size", "_unit")].unique()
     return units[0] if len(units) == 1 else AS_IN_FILES
 
 
@@ -320,14 +323,13 @@ def set_size_unit(table, rows, unit):
     """Write the unit chosen in "Manual Format" for the size of the rows (their index) of a curve, and the default size
     of the unit, the same as in "Marks Format"."""
     column = size_column(table, rows)
-    setting = SIZE_OF_DRAWING[table.at[rows[0], "user_draw_as"]]
-    table.loc[rows, SIZE_UNIT_COLUMNS[column][0]] = unit
-    set_drawing(table, rows, column, SELECTED_SIZE_UNITS[setting][2][unit])
+    table.loc[rows, column.replace("_size", "_unit")] = unit
+    set_drawing(table, rows, column, default_size(table.at[rows[0], "user_draw_as"], unit))
 
 
 def curve_size_problem(table, rows, text):
     """Reason why the size typed in "Manual Format" for the rows (their index) of a curve is not accepted, or None."""
-    in_points = size_column(table, rows) == "user_line_size" and size_unit(table, rows) == "pt"
+    in_points = size_column(table, rows) != "user_bar_size" and size_unit(table, rows) == "pt"
     return (line_size_problem if in_points else bar_size_problem)(text)
 
 
@@ -455,7 +457,7 @@ def drawing_text(table, rows, column):
         return values[0] or AUTO_COLOR
     if column in ("user_line_style", "user_marker", f"user_full_name{CURVE}", f"user_full_name{COLUMN}"):
         return values[0]
-    return f"{values[0]:g}" if column in ("user_line_size", "user_bar_size") else values[0].capitalize()
+    return f"{values[0]:g}" if column.endswith("_size") else values[0].capitalize()
 
 
 def format_rows(table, suffix):
@@ -658,7 +660,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
         switched = [in_curve and other for in_curve, other in zip(rows, other_drawing)]
         table.loc[switched, ["user_data_type", "user_draw_as"]] = drawing_of_kind(kind)
         table.loc[switched, "user_formatted"] = False
-        reset_size_units(table, switched)
+        give_default_sizes(table, switched)
         table.loc[rows, "user_kind"] = kind
         if kind != "UV":
             table.loc[rows, "user_wavelength"] = ""
@@ -825,7 +827,7 @@ def folder_message(unreadable, file_count):
 SELECTED_FORMAT_FIELDS = {
     "selected_bar_width": ("Width", 80, 0, MAX_BAR_PERCENT, False, 1),
     "selected_line_size": ("Line Size", 1, 0, MAX_LINE_SIZE, False, 1),
-    "selected_dot_size": ("Dot Size", 1, 0, MAX_LINE_SIZE, False, 1),
+    "selected_dot_size": ("Dot Size", 3, 0, MAX_LINE_SIZE, False, 1),
     "selected_bar_height": ("Height (Y %)", 20, 0, MAX_BAR_PERCENT, False, 100),
     "selected_bar_opacity": ("Opacity (%)", 50, 0, 100, True, 100),
     "selected_label_size": ("Size", 8, MIN_FONT_SIZE, MAX_FONT_SIZE, True, 1),
@@ -837,7 +839,7 @@ SELECTED_FORMAT_FIELDS = {
 SELECTED_SIZE_UNITS = {
     "selected_bar_width": ("bar_unit", "selected_bar_percent", {"pt": 10, "%": 80}),
     "selected_line_size": ("line_unit", "selected_line_percent", {"pt": 1, "%": 10}),
-    "selected_dot_size": ("dot_unit", "selected_dot_percent", {"pt": 1, "%": 50})}
+    "selected_dot_size": ("dot_unit", "selected_dot_percent", {"pt": 3, "%": 50})}
 # The size of each drawing (user_draw_as).
 SIZE_OF_DRAWING = {"bar": "selected_bar_width", "line": "selected_line_size", "point": "selected_dot_size"}
 # What "Names Format" and "Marks Format" have at the start: the texts of its fields, the drawing and the units of the sizes.

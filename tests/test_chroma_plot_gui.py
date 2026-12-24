@@ -771,7 +771,7 @@ def test_fill_bar_sizes_follow_bar_width_except_the_ones_of_manual_format():
 
 
 @pytest.mark.parametrize("draw_as, unit, size, too_big", [("bar", "pt", "10", "1001"), ("line", "%", "10", "1001"),
-                                                          ("point", "%", "50", "1001"), ("point", "pt", "1", "21")])
+                                                          ("point", "%", "50", "1001"), ("point", "pt", "3", "21")])
 def test_set_size_unit_of_a_fraction_writes_the_default_size_of_the_unit(draw_as, unit, size, too_big):
     table = screen_table()
     table.loc[5, ["user_kind", "user_data_type"]] = ["Fraction", "categorical"]
@@ -792,7 +792,21 @@ def test_only_a_fraction_drawn_as_names_has_size_units():
     # As numbers, it has no x interval: its size goes back to points.
     gui_rules.set_drawing(table, [5], "user_data_type", "numeric")
     assert not gui_rules.has_size_units(table, [5])
-    assert table.loc[5, ["user_line_size", "user_line_unit"]].tolist() == [1, "pt"]
+    assert table.loc[5, ["user_line_size", "user_line_unit"]].tolist() == [3, "pt"]
+
+
+def test_the_drawing_chosen_starts_with_its_default_size():
+    table = screen_table()
+    gui_rules.set_drawing(table, [1], "user_draw_as", "point")
+    assert table["user_line_size"].tolist() == [1, 3, 1, 1, 1, 1]
+    gui_rules.set_drawing(table, [1], "user_draw_as", "line")
+    assert table.at[1, "user_line_size"] == 1
+    # Back to a line by the Type of its axis: the size of the line comes back too.
+    table.loc[1, "user_y1"] = True
+    gui_rules.set_drawing(table, [1], "user_draw_as", "point")
+    gui_rules.forget_drawings_of_axis(table, 1)
+    gui_rules.fill_axis_types(table, [{"type": "num"}])
+    assert table.loc[1, ["user_draw_as", "user_line_size"]].tolist() == ["line", 1]
 
 
 def test_fill_selected_fractions_writes_only_in_the_fraction_curves():

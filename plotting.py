@@ -411,15 +411,11 @@ def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color
     return plot_line_or_points(data[volume], data[column], style, axes, color, label)
 
 
-# How many times a point is as wide as the line of the same size.
-POINT_WIDTH = 3
-
-
 def plot_line_or_points(x_values, y_values, style, axes, color, label, alpha=None):
     """Draw the values on axes in color, as a line with the size and the style of the CurveStyle, or as a point each, with
-    its shape (POINT_WIDTH times as wide as the line). Returns the line."""
+    its shape and its size. Returns the line."""
     if style.draw_as == "point":
-        look = {"linestyle": 'None', "marker": style.marker, "markersize": POINT_WIDTH * style.line_size}
+        look = {"linestyle": 'None', "marker": style.marker, "markersize": style.line_size}
     else:
         look = {"linestyle": LINE_STYLES[style.line_style]}
     line, = axes.plot(x_values, y_values, color=color, linewidth=style.line_size, label=label, alpha=alpha, **look)
@@ -542,9 +538,9 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         intervals = in_range.loc[in_range['in_all'] & (in_range['bar_width'] > 0), 'bar_width']
         return 0 if intervals.empty else mean_fraction_width(intervals)
 
-    def interval_size(part, draw_as):
+    def interval_size(part):
         """The size (points) of a line or of the points that is a part of the mean x interval of the fractions."""
-        return part * mean_interval() * points_per_x / (POINT_WIDTH if draw_as == "point" else 1)
+        return part * mean_interval() * points_per_x
 
     def mark_widths(rows, width, in_points):
         """The width of the bars; the lines and the dots go in the middle of it. In points, it is the same for all the
@@ -557,7 +553,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         in_points = style.bar_unit == "pt"
         look = style
         if style.line_unit == "%":
-            look = replace(style, line_size=interval_size(style.line_size / 100, style.draw_as))
+            look = replace(style, line_size=interval_size(style.line_size / 100))
         widths = mark_widths(in_all, style.bar_size if in_points else cfg.cat_bar_width, in_points)
         legend_bars = draw_heights(in_all, look, cfg.cat_bar_height, widths, cfg.cat_bar_opacity)
 
@@ -565,7 +561,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         is_point = cfg.selected_draw_as == "point"
         size = cfg.selected_dot_size if is_point else cfg.selected_line_size
         if cfg.selected_dot_percent if is_point else cfg.selected_line_percent:
-            size = interval_size(size, cfg.selected_draw_as)
+            size = interval_size(size)
         selected = in_range[is_selected]
         selected_marks = draw_heights(
             selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size), cfg.selected_bar_height,

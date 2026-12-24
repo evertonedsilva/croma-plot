@@ -547,7 +547,7 @@ def test_the_selected_fractions_have_their_own_marks_and_names():
     plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes)
     plt.close()
     dots, = axes.get_lines()
-    assert (dots.get_markersize(), list(dots.get_ydata())) == (4 * plotting.POINT_WIDTH, [5])
+    assert (dots.get_markersize(), list(dots.get_ydata())) == (pytest.approx(4), [5])
     assert {bar.get_height() for bar in axes.patches} == {2}
     assert [text.get_fontsize() for text in axes.texts] == [3, 5, 3]
     # The name is above its own mark.
@@ -1844,6 +1844,8 @@ def test_the_sizes_of_all_the_fractions_are_in_points_or_in_percentage_of_the_in
 
     axes, axes_points = draw(draw_as="bar", bar_size=10, bar_unit="pt")
     assert [bar.get_width() for bar in axes.patches] == pytest.approx([10 * 4 / axes_points] * 2 + [0])
+    # In points, the point has the size typed.
+    assert draw(draw_as="point", line_size=5)[0].get_lines()[0].get_markersize() == 5
     axes, axes_points = draw(draw_as="point", line_size=50, line_unit="%")
     assert axes.get_lines()[0].get_markersize() == pytest.approx(0.5 * axes_points / 4)
     axes, axes_points = draw(draw_as="line", line_size=50, line_unit="%")
