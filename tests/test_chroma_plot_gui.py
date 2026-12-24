@@ -727,6 +727,35 @@ def test_drawing_text_is_the_value_of_the_rows_or_as_in_files_when_they_differ()
     assert chroma_plot_gui.drawing_text(table, [2], "user_draw_as") == "Bar"
 
 
+def test_a_name_typed_in_manual_format_is_kept_when_the_names_are_written_again():
+    # The UV of a.asc only: the others still get their names.
+    table = edit_table()
+    row = table.index[(table["file"] == "a.asc") & (table["name_curve"] == "UV")][0]
+    for suffix in (reader.CURVE, reader.COLUMN):
+        chroma_plot_gui.set_drawing(table, [row], f"user_full_name{suffix}", "my UV")
+        # As it was typed: not changed to a capital letter.
+        assert chroma_plot_gui.drawing_text(table, [row], f"user_full_name{suffix}") == "my UV"
+    table["user_x_unit"] = "h"
+    others = table.index != row
+    chroma_plot_gui.fill_full_names(table)
+    assert table.loc[row, "user_full_name_curve"] == "my UV"
+    assert list(table.loc[others, "user_full_name_curve"]) == list(table.loc[others, "full_name_curve"])
+    chroma_plot_gui.copy_full_names(table)
+    chroma_plot_gui.fill_column_full_names(table)
+    assert table.loc[row, ["user_full_name_curve", "user_full_name_column"]].tolist() == ["my UV", "my UV"]
+    assert list(table.loc[others, "user_full_name_column"]) == list(table.loc[others, "name_column"])
+
+
+@pytest.mark.parametrize("suffix", [reader.CURVE, reader.COLUMN])
+def test_suggest_table_names_changes_the_names_typed_in_manual_format_too(suffix):
+    # No unit was changed: the suggested name is the one of the files.
+    table = edit_table()
+    chroma_plot_gui.set_drawing(table, [0], f"user_full_name{suffix}", "my UV")
+    chroma_plot_gui.suggest_table_names(table, suffix)
+    assert list(table[f"user_full_name{suffix}"]) == list(table[f"name{suffix}"])
+    assert not table[f"user_named{suffix}"].any()
+
+
 def test_a_color_or_a_line_chosen_does_not_stop_the_type_of_the_axis_from_drawing_the_curve():
     table = screen_table()
     table.loc[1, "user_y1"] = True

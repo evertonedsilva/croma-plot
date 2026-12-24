@@ -358,8 +358,12 @@ def forget_drawings_of_axis(table, number):
 
 def set_drawing(table, rows, column, value):
     """Write what was chosen in "Manual Format" for the rows (their index): value in the column (one of
-    FORMAT_COLUMNS). The two that the Type of an axis writes are then kept by fill_axis_types (user_formatted)."""
+    FORMAT_COLUMNS, or a user_full_name). The two that the Type of an axis writes are then kept by fill_axis_types
+    (user_formatted), and a name by write_names (user_named_curve or user_named_column)."""
     table.loc[rows, column] = value
+    for suffix in (CURVE, COLUMN):
+        if column == f"user_full_name{suffix}":
+            table.loc[rows, f"user_named{suffix}"] = True
     if column in ("user_data_type", "user_draw_as"):
         table.loc[rows, "user_formatted"] = True
     if column == "user_bar_size":
@@ -435,14 +439,14 @@ def fill_line_sizes(table, text):
 
 
 def drawing_text(table, rows, column):
-    """Text of a field of "Manual Format" for the rows (their index): the value of the column (one of FORMAT_COLUMNS)
-    if it is the same in all of them, else AS_IN_FILES."""
+    """Text of a field of "Manual Format" for the rows (their index): the value of the column (one of FORMAT_COLUMNS,
+    or a user_full_name) if it is the same in all of them, else AS_IN_FILES."""
     values = table.loc[rows, column].unique()
     if len(values) > 1:
         return AS_IN_FILES
     if column == "user_color":
         return values[0] or AUTO_COLOR
-    if column in ("user_line_style", "user_marker"):
+    if column in ("user_line_style", "user_marker", f"user_full_name{CURVE}", f"user_full_name{COLUMN}"):
         return values[0]
     return f"{values[0]:g}" if column in ("user_line_size", "user_bar_size") else values[0].capitalize()
 
@@ -525,12 +529,19 @@ def fill_x_units(table, x_unit, correct_all, start_again=True):
         table["user_x_unit"] = table["x_unit"]
 
 
+def write_names(table, names, suffix):
+    """Write the names (one for each row) in the user_full_name_curve (suffix CURVE) or the user_full_name_column
+    (COLUMN) of the table, except in the rows whose name was typed in "Manual Format" (user_named)."""
+    column = f"user_full_name{suffix}"
+    table[column] = table[column].where(table[f"user_named{suffix}"].astype(bool), names)
+
+
 def fill_full_names(table):
     """Write in the table of the curves of the folder (see scan_folder) the user_full_name_curve, from the units
     already written in it: the full name for a curve whose x unit is corrected (its user_x_unit is not the unit of the
     file, and the file has one), so the name keeps the word of the unit of the file; else the name."""
     corrected = (table["x_unit"] != NO_UNIT) & (table["user_x_unit"] != table["x_unit"])
-    table[f"user_full_name{CURVE}"] = table[f"full_name{CURVE}"].where(corrected, table[f"name{CURVE}"])
+    write_names(table, table[f"full_name{CURVE}"].where(corrected, table[f"name{CURVE}"]), CURVE)
 
 
 def fill_column_full_names(table):
@@ -539,13 +550,24 @@ def fill_column_full_names(table):
     not the unit of the file, and the file has one), so the name keeps the word of the unit of the file; else the
     name_column."""
     changed = (table["unit"] != NO_UNIT) & (table["user_unit"] != table["unit"])
-    table[f"user_full_name{COLUMN}"] = table[table_full_name(COLUMN)].where(changed, table[f"name{COLUMN}"])
+    write_names(table, table[table_full_name(COLUMN)].where(changed, table[f"name{COLUMN}"]), COLUMN)
+
+
+def suggest_table_names(table, suffix):
+    """"Suggest Names": give every curve (suffix CURVE) the name of fill_full_names, from the x units of the table, or
+    every column (COLUMN) the name of fill_column_full_names, from its units. The names typed in "Manual Format" change
+    too."""
+    table[f"user_named{suffix}"] = False
+    if suffix == COLUMN:
+        fill_column_full_names(table)
+    else:
+        fill_full_names(table)
 
 
 def copy_full_names(table):
     """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: done at the
     first click on "Edit Curves - Manual" after the folder is read, so the window shows and edits the full names."""
-    table[f"user_full_name{CURVE}"] = table[f"full_name{CURVE}"]
+    write_names(table, table[f"full_name{CURVE}"], CURVE)
 
 
 def with_kind_texts(table):
@@ -1947,13 +1969,9 @@ def create_interface():
                 show_rows()
 
         def suggest_names():
-            """Give every curve the name of fill_full_names, from the x units of the window; every column (free x
-            axis) the name of fill_column_full_names, from the units of the window."""
+            """Name every row from the units of the window (see suggest_table_names)."""
             write_fields()
-            if suffix == COLUMN:
-                fill_column_full_names(draft)
-            else:
-                fill_full_names(draft)
+            suggest_table_names(draft, suffix)
             show_rows()
 
         show_rows()
@@ -1990,10 +2008,10 @@ def create_interface():
         Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
 
     def open_manual_format():
-        """Window "Manual Format", with a scroll bar: how each curve is drawn (FORMAT_COLUMNS), "By Curve" in all its
-        files or "By File" only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, each column. A
-        choice is written in a copy of the table of the folder (set_drawing): OK makes the copy the table of the
-        folder, Cancel closes the window with no change."""
+        """Window "Manual Format", with a scroll bar: the name of each curve and how it is drawn (FORMAT_COLUMNS), "By
+        Curve" in all its files or "By File" only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode,
+        each column. A choice is written in a copy of the table of the folder (set_drawing): OK makes the copy the
+        table of the folder, Cancel closes the window with no change."""
         suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
         draft = folder['table'].copy()
         if shown_rows(draft, suffix).empty:
@@ -2012,6 +2030,7 @@ def create_interface():
         for text, value in (("By Curve", 'curve'), ("By File", 'file')):
             Radiobutton(mode_row, text=text, variable=mode, value=value,
                         command=lambda: show_rows()).pack(side=LEFT, padx=5)
+        Button(mode_row, text="Suggest Names", command=lambda: suggest_names()).pack(side=LEFT, padx=(20, 5))
         canvas = Canvas(window, height=400, highlightthickness=0)
         scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
         canvas.configure(yscrollcommand=scroll_bar.set)
@@ -2023,12 +2042,32 @@ def create_interface():
         rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
                                                                        width=rows_frame.winfo_reqwidth()))
 
-        # The name of each curve shown and the function that tells what is wrong with its size (None if fine), for OK.
+        # The rows of each curve shown and the function that tells what is wrong with its size (None if fine), for OK.
         size_fields = []
         # The samples of the styles, kept while the window is open: a picture that Python lets go disappears. no_style
         # is an empty one, so a button with a text is as big as the others.
         style_images = {}
         no_style = PhotoImage(width=STYLE_SAMPLE_SIZE[0], height=STYLE_SAMPLE_SIZE[1])
+
+        def name_field(rows):
+            """The name of the rows (their index) of a curve, written while it is typed, and its unit. With the text
+            that the field had at the start, the rows have their names of the start again (e.g. AS_IN_FILES)."""
+            column = f"user_full_name{suffix}"
+            field = Frame(rows_frame)
+            start_text = drawing_text(draft, rows, column)
+            start_names = draft.loc[rows, [column, f"user_named{suffix}"]].copy()
+            text = StringVar(value=start_text)
+            Entry(field, textvariable=text, width=40).pack(side=LEFT)
+            Label(field, text=f"({draft.at[rows[0], 'user_unit']})").pack(side=LEFT)
+
+            def write_name(*_):
+                if text.get() == start_text:
+                    draft.loc[rows, start_names.columns] = start_names
+                else:
+                    set_drawing(draft, rows, column, text.get().strip())
+
+            text.trace_add('write', write_name)
+            return field
 
         def choice_field(rows, column):
             """The list of choices of one column for the rows (their index) of a curve."""
@@ -2113,7 +2152,7 @@ def create_interface():
             show_color()
             return field
 
-        def size_field(name, rows):
+        def size_field(rows):
             """The size of the rows of a curve: of its lines or points (pt), or of its bars (%), see size_column. It is
             written while it is typed, if it is a size (OK checks it). Returns the field and the function that shows
             the size again; with bars and lines in the same curve, the field is off."""
@@ -2143,7 +2182,7 @@ def create_interface():
                 unit.config(text={"user_bar_size": "%", "user_line_size": "pt"}.get(column, ""))
 
             text.trace_add('write', write_size)
-            size_fields.append((name, problem))
+            size_fields.append((rows, problem))
             return field, show_size
 
         def show_rows():
@@ -2158,14 +2197,14 @@ def create_interface():
                 Label(rows_frame, text=title).grid(row=grid_row, column=0, sticky='w', padx=2, pady=(6, 1))
                 for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=1):
                     Label(rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
-                for grid_row, (name, rows) in enumerate(curves, start=grid_row + 1):
-                    Label(rows_frame, text=name).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
+                for grid_row, (_, rows) in enumerate(curves, start=grid_row + 1):
+                    name_field(rows).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
                     fields = {}
                     for grid_column, column in enumerate(FORMAT_COLUMNS, start=1):
                         if column == "user_color":
                             field = color_field(rows)
                         elif column == "user_line_size":
-                            field, show_size = size_field(name, rows)
+                            field, show_size = size_field(rows)
                         elif column == "user_line_style":
                             field, show_style = style_field(rows)
                         else:
@@ -2176,9 +2215,16 @@ def create_interface():
                 grid_row += 1
             canvas.yview_moveto(0)
 
+        def suggest_names():
+            """Name every row from the units of the table (see suggest_table_names)."""
+            suggest_table_names(draft, suffix)
+            show_rows()
+
         def ok():
-            for name, problem in size_fields:
+            for rows, problem in size_fields:
                 if problem():
+                    # The name as it is now: it may have been typed in this window.
+                    name = format_rows(draft.loc[rows], suffix)[0][0]
                     messagebox.showwarning("Manual Format", f"{name}: {problem()}", parent=window)
                     return
             folder['table'] = draft
