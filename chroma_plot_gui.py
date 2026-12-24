@@ -7,7 +7,6 @@ from tkinter import colorchooser
 from tkinter import filedialog
 from tkinter import messagebox
 from tkinter import scrolledtext
-from tkinter import font as tk_font
 from tkinter import ttk
 
 import pandas as pd
@@ -20,8 +19,6 @@ from reader import (scan_folder, table_wavelengths, empty_table, curves_of, tabl
                     drawing_of_kind, NO_UNIT, CURVE, COLUMN)
 from config import PlotConfig
 
-# Default wavelength when the folder has none.
-NO_WAVELENGTH = '—'
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
 NO_CHOICE = '—'
 # Text after the first marked item, on the button that opens a list: none, one, or more marked.
@@ -145,29 +142,6 @@ def default_font(fonts):
     return fonts[0]
 
 
-def first_default_wavelength(wavelengths):
-    """Wavelength marked by default, e.g. '280'; NO_WAVELENGTH if there is no wavelength."""
-    for wavelength in PREFERRED_WAVELENGTHS:
-        if wavelength in wavelengths:
-            return wavelength
-    return min(wavelengths, key=int) if wavelengths else NO_WAVELENGTH
-
-
-def x_unit_state(units):
-    """How the fields of the x unit are after the Source folder is chosen, given its units.
-
-    units are the x units of the curves of the folder, as table_x_units gives them. With units, they fill
-    the "Use Only X Data In" box and the "Correct All X Units To" button is free (not marked, with its field off).
-    Without any, the box is locked on NO_X_UNIT, and the button is locked and marked, with its
-    field holding NO_UNIT ("NaN").
-    """
-    if units:
-        return {"detected_units": list(units), "detected_unit": units[0], "detected_locked": False,
-                "correct_all_checked": False, "correct_all_locked": False, "correct_all_text": NO_X_UNIT}
-    return {"detected_units": [NO_X_UNIT], "detected_unit": NO_X_UNIT, "detected_locked": True,
-            "correct_all_checked": True, "correct_all_locked": True, "correct_all_text": NO_UNIT}
-
-
 def table_x_units(table):
     """Units of the "Use Only X Data In" box: the user_x_unit of the curves of the table of the folder (see
     scan_folder), so a unit corrected by "Manual Edit" or "Correct All X Units To" is in it, each one once, as
@@ -219,9 +193,10 @@ def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, conver
 
 
 def default_wavelengths(wavelengths):
-    """Wavelengths marked when the Source folder is chosen: only first_default_wavelength, e.g. ['280'];
-    none if the folder has no wavelength."""
-    return [first_default_wavelength(wavelengths)] if wavelengths else []
+    """Wavelengths marked when the Source folder is chosen: only the first of PREFERRED_WAVELENGTHS in it, else its
+    lowest one, e.g. ['280']; none if the folder has no wavelength."""
+    preferred = [wavelength for wavelength in PREFERRED_WAVELENGTHS if wavelength in wavelengths]
+    return (preferred or sorted(wavelengths, key=int))[:1]
 
 
 def kept_wavelengths(chosen, wavelengths):
@@ -1008,7 +983,6 @@ def create_interface():
 
     main_window.bind_all("<MouseWheel>", scroll_with_mouse_wheel)
 
-    content_frame.columnconfigure(0, weight=2)
     content_frame.columnconfigure((0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20), weight=1)
     for column, width in CONTENT_COLUMN_WIDTHS.items():
         content_frame.columnconfigure(column, minsize=width)
@@ -1447,15 +1421,14 @@ def create_interface():
         conversion_factor_field.config(state=state)
 
     def apply_x_unit_state(units):
-        """Put the fields of the x unit in the state that x_unit_state gives for the units of the folder."""
-        state = x_unit_state(units)
-        detected_x_units_box.config(values=state['detected_units'])
-        detected_x_units_box.set(state['detected_unit'])
-        detected_x_units_box.config(state='disabled' if state['detected_locked'] else 'readonly')
-        correct_all_x_units.set(state['correct_all_checked'])
-        correct_all_x_units_button.config(state=DISABLED if state['correct_all_locked'] else NORMAL)
-        correct_all_x_units_text.set(state['correct_all_text'])
-        correct_all_x_units_field.config(state=NORMAL if state['correct_all_checked'] else DISABLED)
+        """The fields of the x unit for the units of a new folder (see table_x_units): with units, the first one is
+        chosen and "Correct All X Units To" is free; without any, it is marked and locked, with NO_UNIT in its field.
+        The list of the box is made by write_x_units, called when the variables below change."""
+        detected_x_units_box.set(units[0] if units else NO_X_UNIT)
+        correct_all_x_units.set(not units)
+        correct_all_x_units_button.config(state=NORMAL if units else DISABLED)
+        correct_all_x_units_text.set(NO_X_UNIT if units else NO_UNIT)
+        correct_all_x_units_field.config(state=DISABLED if units else NORMAL)
     row_interface +=1
 
     # The blocks GRAPHIC AXES, FORMAT and TEXT VALUES open and close with the button that is their title
@@ -1540,26 +1513,12 @@ def create_interface():
         Radiobutton(type_row, text="Text Values", variable=axis_type, value='cat',
                     command=lambda: click_axis_type(int(axis[1:]))).pack(side=LEFT)
         # Limits of the axis: automatic, or typed by the user (the field is on only with "Custom:").
-        limits = {}
-        limit_fields = {}
-        balloon_limits = {}  # what balloon_for_limits wants of each limit
-        for row, limit, default in ((5, 'min', 0), (6, 'max', 100)):
-            auto = BooleanVar(value=True)
-            value = DoubleVar(value=default)
-            field = Entry(column, textvariable=value, width=5, state=DISABLED)
-            Label(column, text=f"{axis} {limit}:").grid(column=0, row=row, sticky='e')
-            Radiobutton(column, text="Automatic", variable=auto, value=True,
-                        command=lambda field=field: set_enabled(False, [field])).grid(column=1, row=row, sticky='w')
-            Radiobutton(column, text="Custom:", variable=auto, value=False,
-                        command=lambda field=field: set_enabled(True, [field])).grid(column=2, row=row, sticky='w')
-            field.grid(column=3, row=row, sticky='w')
-            limits[limit] = (auto, value)
-            limit_fields[limit] = field
-            balloon_limits[limit] = (field, value, default, auto)
-        balloon_for_limits(axis, balloon_limits['min'], balloon_limits['max'])
+        min_auto, min_value, min_field = make_limit(column, 5, f"{axis} min", 0)
+        max_auto, max_value, max_field = make_limit(column, 6, f"{axis} max", 100)
+        balloon_for_limits(axis, (min_field, min_value, 0, min_auto), (max_field, max_value, 100, max_auto))
         return {'frame': column, 'number': int(axis[1:]), 'button': button, 'menu': menu, 'marks': {}, 'columns': {},
-                'correct_all_unit': correct_all_unit, 'unit': unit_text, 'type': axis_type, 'limits': limits,
-                'limit_fields': limit_fields}
+                'correct_all_unit': correct_all_unit, 'unit': unit_text, 'type': axis_type,
+                'limits': {'min': (min_auto, min_value, min_field), 'max': (max_auto, max_value, max_field)}}
 
     def make_x_axis_box(parent, axis):
         """Make the box of one free x axis ("X1", "X2" or "X3"), not shown yet, and return its variables: the
@@ -1695,7 +1654,7 @@ def create_interface():
     def y_axis_values(y_axis):
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
         return {"chosen": [y_axis['columns'][label] for label in axis_labels(y_axis)],
-                "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
+                "limits": {limit: (auto.get(), value.get()) for limit, (auto, value, _) in y_axis['limits'].items()}}
 
     def fill_curve_list(y_axis, items):
         """Put the curves (or the columns) of the folder in the list of a y axis, with none marked: the custom
@@ -1719,6 +1678,37 @@ def create_interface():
     # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
     edit_state = {'edit_window_opened': False}
 
+    def make_manual_window(title, change_mode, suggest_names, ok):
+        """Make the window "Manual Edit" or "Manual Format" (title), with no rows yet: "By Curve" and "By File" call
+        change_mode, "Suggest Names" suggest_names and OK ok; Cancel closes it. Returns the window, the variable of the
+        mode ('curve' or 'file'), the canvas that scrolls and the frame of the rows."""
+        window = Toplevel()
+        window.title(title)
+        # While it is open, the main window waits: nothing changes the table under it.
+        window.grab_set()
+        buttons = Frame(window)
+        buttons.pack(side=BOTTOM, pady=5)
+        Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
+        Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
+        mode = StringVar(value='curve')
+        mode_row = Frame(window)
+        mode_row.pack(side=TOP, pady=5)
+        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
+        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
+            Radiobutton(mode_row, text=text, variable=mode, value=value, command=change_mode).pack(side=LEFT, padx=5)
+        Button(mode_row, text="Suggest Names", command=suggest_names).pack(side=LEFT, padx=(20, 5))
+        canvas = Canvas(window, height=400, highlightthickness=0)
+        scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll_bar.set)
+        scroll_bar.pack(side=RIGHT, fill=Y)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        rows_frame = Frame(canvas)
+        canvas.create_window((0, 0), window=rows_frame, anchor='nw')
+        # The canvas is as wide as the rows, and scrolls over all of them.
+        rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
+                                                                       width=rows_frame.winfo_reqwidth()))
+        return window, mode, canvas, rows_frame
+
     def open_edit_curves():
         """Window "Manual Edit", with a scroll bar: "By Curve" shows a row for each curve of the folder (see
         edit_rows), "By File" each file with a row for each of its curves (see file_rows). The window edits a copy of
@@ -1740,36 +1730,10 @@ def create_interface():
             copy_full_names(table)
             edit_state['edit_window_opened'] = True
         draft = table.copy()
-        window = Toplevel()
-        window.title("Manual Edit")
-        # While it is open, the main window waits: nothing changes the table under it.
-        window.grab_set()
-        buttons = Frame(window)
-        buttons.pack(side=BOTTOM, pady=5)
-        mode = StringVar(value='curve')
-        mode_row = Frame(window)
-        mode_row.pack(side=TOP, pady=5)
-        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
-        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
-            Radiobutton(mode_row, text=text, variable=mode, value=value,
-                        command=lambda: change_mode()).pack(side=LEFT, padx=5)
-        Button(mode_row, text="Suggest Names", command=lambda: suggest_names()).pack(side=LEFT, padx=(20, 5))
-        canvas = Canvas(window, height=400, highlightthickness=0)
-        scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll_bar.set)
-        scroll_bar.pack(side=RIGHT, fill=Y)
-        canvas.pack(side=LEFT, fill=BOTH, expand=True)
-        rows_frame = Frame(canvas)
-        canvas.create_window((0, 0), window=rows_frame, anchor='nw')
-        # The canvas is as wide as the rows, and scrolls over all of them.
-        rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
-                                                                       width=rows_frame.winfo_reqwidth()))
-        # The first grid column is as wide as the longest name of a file, in both modes (see show_rows).
-        widest_name = Label(rows_frame, text=max((f"File: {file}" for file in draft["file"]),
-                                                 key=tk_font.nametofont('TkDefaultFont').measure))
-        # The label itself, plus its padx on the grid (see show_rows).
-        rows_frame.grid_columnconfigure(0, minsize=widest_name.winfo_reqwidth() + 4)
-        widest_name.destroy()
+        window, mode, canvas, rows_frame = make_manual_window("Manual Edit", lambda: change_mode(),
+                                                              lambda: suggest_names(), lambda: ok())
+        # The first grid column has the names of the files: the same width in both modes (see show_rows).
+        rows_frame.grid_columnconfigure(0, minsize=200)
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
         # cells) and their fields.
         shown = {'mode': None, 'initial': {}, 'cells': {}}
@@ -1990,9 +1954,6 @@ def create_interface():
                 write_typed_units()
             window.destroy()
 
-        Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
-        Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
-
     def open_manual_format():
         """Window "Manual Format", with a scroll bar: the name of each curve and how it is drawn (FORMAT_COLUMNS), "By
         Curve" in all its files or "By File" only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode,
@@ -2003,30 +1964,8 @@ def create_interface():
         if shown_rows(draft, suffix).empty:
             messagebox.showwarning("Manual Format", "Choose a Source folder with curves first")
             return
-        window = Toplevel()
-        window.title("Manual Format")
-        # While it is open, the main window waits: nothing changes the table under it.
-        window.grab_set()
-        buttons = Frame(window)
-        buttons.pack(side=BOTTOM, pady=5)
-        mode = StringVar(value='curve')
-        mode_row = Frame(window)
-        mode_row.pack(side=TOP, pady=5)
-        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
-        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
-            Radiobutton(mode_row, text=text, variable=mode, value=value,
-                        command=lambda: show_rows()).pack(side=LEFT, padx=5)
-        Button(mode_row, text="Suggest Names", command=lambda: suggest_names()).pack(side=LEFT, padx=(20, 5))
-        canvas = Canvas(window, height=400, highlightthickness=0)
-        scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll_bar.set)
-        scroll_bar.pack(side=RIGHT, fill=Y)
-        canvas.pack(side=LEFT, fill=BOTH, expand=True)
-        rows_frame = Frame(canvas)
-        canvas.create_window((0, 0), window=rows_frame, anchor='nw')
-        # The canvas is as wide as the rows, and scrolls over all of them.
-        rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
-                                                                       width=rows_frame.winfo_reqwidth()))
+        window, mode, canvas, rows_frame = make_manual_window("Manual Format", lambda: show_rows(),
+                                                              lambda: suggest_names(), lambda: ok())
 
         # The rows of each curve shown and the function that tells what is wrong with its size (None if fine), for OK.
         size_fields = []
@@ -2208,8 +2147,6 @@ def create_interface():
             window.destroy()
 
         show_rows()
-        Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
-        Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
 
     def list_items(kind):
         """(text, (full name, unit)) of each curve of the table of the folder of the kind ('curves': only the curves,
@@ -2585,54 +2522,33 @@ def create_interface():
         if folders_missing(source_chosen.get(), destination_chosen.get()):
             messagebox.showwarning("No folder", "Choose the Source and Destination folders")
             return
-        size_problem = figure_size_problem(dpi_field.get(), fig_width_cm_field.get(), fig_height_cm_field.get())
-        if size_problem:
-            messagebox.showwarning("Figure size", size_problem)
-            return
-        percent_bars_problem = bar_percent_problem()
-        if percent_bars_problem:
-            messagebox.showwarning("Bars", percent_bars_problem)
-            return
-        limits_problem = number_problem([("X min", x_min_user_field.get()), ("X max", x_max_user_field.get()),
-                                         ("Y min", y_min_user_field.get()), ("Y max", y_max_user_field.get())])
-        if limits_problem:
-            messagebox.showwarning("Axis limits", limits_problem)
-            return
         # The Y limits of this row are used only in the standard mode.
         typed_axes = [("X", x_min_aut.get(), x_min_user_field.get(), x_max_aut.get(), x_max_user_field.get())]
         if plot_mode.get() == 'standard':
             typed_axes.append(("Y", y_min_aut.get(), y_min_user_field.get(), y_max_aut.get(), y_max_user_field.get()))
-        order_problem = limits_order_problem(typed_axes)
-        if order_problem:
-            messagebox.showwarning("Axis limits", order_problem)
-            return
-        distance_problem = y_axes_distance_problem(second_y_axes_dist_field.get())
-        if distance_problem:
-            messagebox.showwarning("Y axes distance", distance_problem)
-            return
-        font_problem = font_sizes_problem([
-            ("Title Font Size", size_title_field.get(), True), ("Label XY Size", graphic_font_size_field.get(), True),
-            ("Ticks Size", tick_label_size_field.get(), False), ("Legend Font Size", legend_font_size_field.get(), True),
-            ("Name Label Size", cat_label_size_field.get(), False)])
-        if font_problem:
-            messagebox.showwarning("Font sizes", font_problem)
-            return
-        title_problem = title_distance_problem(title_distance_field.get())
-        if title_problem:
-            messagebox.showwarning("Title distance", title_problem)
-            return
-        line_problem = line_size_problem(line_size.get()) if set_line_sizes.get() else None
-        if line_problem:
-            messagebox.showwarning("Line size", line_problem)
-            return
-        legend_problem = legend_columns_problem(legcol_field.get())
-        if legend_problem:
-            messagebox.showwarning("Legend columns", legend_problem)
-            return
-        if not fraction_names_aut.get():  # the typed list is used only with "Selected:"
-            fractions_problem = selected_fractions_problem(fraction_names_field.get())
-            if fractions_problem:
-                messagebox.showwarning("Selected fractions", fractions_problem)
+        # Title of the warning and the problem (None if fine), in the order of the window: the first problem is told.
+        for title, problem in (
+                ("Figure size", figure_size_problem(dpi_field.get(), fig_width_cm_field.get(),
+                                                    fig_height_cm_field.get())),
+                ("Bars", bar_percent_problem()),
+                ("Axis limits", number_problem([("X min", x_min_user_field.get()), ("X max", x_max_user_field.get()),
+                                                ("Y min", y_min_user_field.get()), ("Y max", y_max_user_field.get())])
+                 or limits_order_problem(typed_axes)),
+                ("Y axes distance", y_axes_distance_problem(second_y_axes_dist_field.get())),
+                ("Font sizes", font_sizes_problem([
+                    ("Title Font Size", size_title_field.get(), True),
+                    ("Label XY Size", graphic_font_size_field.get(), True),
+                    ("Ticks Size", tick_label_size_field.get(), False),
+                    ("Legend Font Size", legend_font_size_field.get(), True),
+                    ("Name Label Size", cat_label_size_field.get(), False)])),
+                ("Title distance", title_distance_problem(title_distance_field.get())),
+                ("Line size", line_size_problem(line_size.get()) if set_line_sizes.get() else None),
+                ("Legend columns", legend_columns_problem(legcol_field.get())),
+                # The typed list is used only with "Selected:".
+                ("Selected fractions", None if fraction_names_aut.get() else
+                 selected_fractions_problem(fraction_names_field.get()))):
+            if problem:
+                messagebox.showwarning(title, problem)
                 return
         parameters = {}
         source_dir = source_dir_var.get()
@@ -2652,17 +2568,14 @@ def create_interface():
         custom = plot_mode.get() == 'custom'
         if custom:
             y_limits_problem = number_problem(
-                [(f"Y{number} {limit}", y_axis['limit_fields'][limit].get())
-                 for number, y_axis in enumerate(y_axes_columns, start=1) for limit in ('min', 'max')])
+                [(f"Y{number} {limit}", y_axis['limits'][limit][2].get())
+                 for number, y_axis in enumerate(y_axes_columns, start=1) for limit in ('min', 'max')]
+            ) or limits_order_problem(
+                [(f"Y{number}", y_axis['limits']['min'][0].get(), y_axis['limits']['min'][2].get(),
+                  y_axis['limits']['max'][0].get(), y_axis['limits']['max'][2].get())
+                 for number, y_axis in enumerate(y_axes_columns, start=1)])
             if y_limits_problem:
                 messagebox.showwarning("Y axes limits", y_limits_problem)
-                return
-            y_order_problem = limits_order_problem(
-                [(f"Y{number}", y_axis['limits']['min'][0].get(), y_axis['limit_fields']['min'].get(),
-                  y_axis['limits']['max'][0].get(), y_axis['limit_fields']['max'].get())
-                 for number, y_axis in enumerate(y_axes_columns, start=1)])
-            if y_order_problem:
-                messagebox.showwarning("Y axes limits", y_order_problem)
                 return
         # The columns of X1, X2 and X3 are in the table, for each file (user_x1...): only if each one has any.
         x_chosen = [bool(folder['table'][f"user_x{number}"].astype(bool).any()) for number in (1, 2, 3)]
@@ -2784,10 +2697,6 @@ def create_interface():
     plot_button.grid(column=1, row=row_interface, columnspan=20)
     row_interface +=1
 
-
-    # The first three columns grow when there is extra width.
-    for i in range(3):
-        content_frame.grid_columnconfigure(i, weight=1)
 
     main_window.geometry("1080x600")
     for show in blocks:

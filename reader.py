@@ -277,36 +277,6 @@ def all_x_column_names(columns, default_unit=NO_UNIT):
     return new_columns
 
 
-def full_column_names(columns, default_unit=NO_UNIT):
-    """Names "<full name> (<unit>)" of the columns, each one a tuple with a cell per header line.
-
-    As new_column_names, but the name of an x axis column keeps all the words of its header, the word of the unit
-    that was found too ("UV 1_280 ml (ml)"), and a value column with no name of its own takes it (see column_pieces).
-    """
-    new_columns = []
-    untitled_counts = Counter()
-    x_pieces = ('', '')  # (full name, name) that the x axis column leaves for the value column right after it
-    for i, col in enumerate(columns):
-        words = ' '.join(col).split()
-        if i % 2 == 1:
-            full_name, name, unit = column_pieces(words, x_pieces)
-            x_pieces = ('', '')
-        else:
-            full_name, name, unit = column_pieces(words, default_unit=default_unit)
-            x_pieces = (full_name, name)
-        # A column with no name of its own (e.g. only the unit "ml") is "Untitled", as without full names: otherwise
-        # the names would repeat ("ml (ml)", "ml (ml)").
-        if not name:
-            full_name = ''
-        if not full_name and unit is None:
-            column = UNTITLED_COLUMN
-        else:
-            full_name = full_name or UNTITLED_NAME
-            column = full_name if unit is None else f"{full_name} ({unit})"
-        new_columns.append(number_untitled(column, untitled_counts))
-    return new_columns
-
-
 def number_untitled(column, counts):
     """The column, with a number when it is an "Untitled" name that already came: the 2nd "Untitled (mAU)" is
     "Untitled 2 (mAU)", the 3rd "Untitled 3 (mAU)"... so every name stays different. counts (a Counter) keeps how many
@@ -325,8 +295,8 @@ def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=Fals
     default_unit is the unit of an x axis column whose header has no unit.
     all_x: every column is named by the rule of the x axis, with no pairs (see all_x_column_names); full_names is
     then not used.
-    full_names: the names keep all the words of the header, as if the unit found were wrong (see
-    full_column_names).
+    full_names: the name of an x axis column keeps all the words of its header, the word of the unit that was found
+    too ("UV 1_280 ml (ml)"), and a value column with no name of its own takes it (see column_pieces).
 
     The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
     column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
@@ -337,22 +307,19 @@ def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=Fals
     """
     if all_x:
         return all_x_column_names(columns, default_unit)
-    if full_names:
-        return full_column_names(columns, default_unit)
     new_columns = []
     untitled_counts = Counter()
-    ref_x = ''  # name that the x axis column leaves for the value column; forgotten right after
     for i, col in enumerate(columns):
-        borrowed_name, ref_x = ref_x, ''
         words = ' '.join(col).split()
-        unit = None
         if i % 2 == 1:
-            name, unit = split_value_name_and_unit(words, borrowed_name)
-        elif words:
-            name, unit = split_x_name_and_unit(words, default_unit)
-            ref_x = name
+            full_name, name, unit = column_pieces(words, x_pieces)
         else:
-            name = ''
+            full_name, name, unit = column_pieces(words, default_unit=default_unit)
+            x_pieces = (full_name, name)  # what the x axis column leaves for the value column right after it
+        # A column with no name of its own (e.g. only the unit "ml") is "Untitled" with the full names too: otherwise
+        # the names would repeat ("ml (ml)", "ml (ml)").
+        if full_names and name:
+            name = full_name
         if not name and unit is None:
             column = UNTITLED_COLUMN
         else:

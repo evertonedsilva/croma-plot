@@ -12,17 +12,6 @@ def test_interface_lives_in_gui_module():
     assert not hasattr(plotting, "create_interface")
 
 
-def test_first_box_default_follows_280_220_254_then_lowest():
-    # 280 first; if missing, 220; then 254; if none of them, the lowest wavelength;
-    # with no wavelength at all (e.g. no folder chosen yet), the empty option "—".
-    first_default_wavelength = chroma_plot_gui.first_default_wavelength
-    assert first_default_wavelength(['220', '254', '280']) == '280'
-    assert first_default_wavelength(['220', '254', '260']) == '220'
-    assert first_default_wavelength(['254', '260']) == '254'
-    assert first_default_wavelength(['300', '260']) == '260'
-    assert first_default_wavelength([]) == chroma_plot_gui.NO_WAVELENGTH
-
-
 def test_font_choices_lists_each_font_once_in_alphabetical_order():
     # Upper or lower case does not change the order: "calibri" comes between "Arial" and "Times".
     assert chroma_plot_gui.font_choices(["Times New Roman", "Arial", "calibri", "Arial"]) == [
@@ -46,8 +35,11 @@ def test_default_font_is_arial_when_it_is_installed_else_the_first_font():
 
 def test_default_wavelengths_marks_only_the_preferred_wavelength():
     # When the Source folder is chosen only one wavelength is marked; the user marks the others.
+    # 280 first; if missing, 220; then 254; if none of them, the lowest wavelength.
     default_wavelengths = chroma_plot_gui.default_wavelengths
-    assert default_wavelengths(['254', '260', '280']) == ['280']
+    assert default_wavelengths(['220', '254', '280']) == ['280']
+    assert default_wavelengths(['220', '254', '260']) == ['220']
+    assert default_wavelengths(['254', '260']) == ['254']
     assert default_wavelengths(['300', '260']) == ['260']
     assert default_wavelengths([]) == []
 
@@ -917,27 +909,6 @@ def test_plotted_wavelengths_are_the_marked_ones_only_with_pick_found_ones():
     assert chroma_plot_gui.plotted_wavelengths(False, ['280', '254']) == ()
 
 
-def test_x_unit_state_with_units_from_the_folder_fills_the_detected_x_units_box():
-    # ml first, then min: the order that scan_folder gives. The "—" option is gone.
-    state = chroma_plot_gui.x_unit_state(["ml", "min"])
-    assert state["detected_units"] == ["ml", "min"]
-    assert state["detected_unit"] == "ml"
-    assert not state["detected_locked"]
-    # The "Correct All X Units To" button stays free for the user: not marked, with its field off.
-    assert not state["correct_all_checked"]
-    assert not state["correct_all_locked"]
-    assert state["correct_all_text"] == chroma_plot_gui.NO_X_UNIT
-
-
-def test_x_unit_state_without_units_locks_the_box_and_marks_the_correct_all_button_with_nan():
-    state = chroma_plot_gui.x_unit_state([])
-    assert state["detected_units"] == [chroma_plot_gui.NO_X_UNIT]
-    assert state["detected_unit"] == chroma_plot_gui.NO_X_UNIT
-    assert state["detected_locked"]
-    assert state["correct_all_checked"] and state["correct_all_locked"]
-    assert state["correct_all_text"] == "NaN"  # no unit
-
-
 def test_table_x_units_are_the_user_x_units_of_the_curves_with_no_unit_last():
     # A curve in ml and one with no unit (NaN): "—" comes last, to plot only the curves with no unit.
     table = x_units_table()
@@ -949,7 +920,7 @@ def test_table_x_units_are_the_user_x_units_of_the_curves_with_no_unit_last():
 
 
 def test_table_x_units_without_any_unit_is_empty():
-    # Only curves with no unit: no list (x_unit_state then locks the box on "—").
+    # Only curves with no unit: no list (the window then locks the box on "—").
     table = x_units_table()
     table["user_x_unit"] = "NaN"
     assert chroma_plot_gui.table_x_units(table) == []

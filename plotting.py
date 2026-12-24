@@ -114,6 +114,14 @@ def set_ticks(axes, x_ticks, y_ticks, cfg):
     plt.setp(axes.get_xticklabels() + axes.get_yticklabels(), **tick_style(cfg))
 
 
+def set_axes(cfg, axes, y_label, x_axis, y_axis):
+    """The y label, the ticks and the limits (Axis) of axes. The limits come last: the ticks could change them."""
+    axes.set_ylabel(y_label, **axis_label_style(cfg))
+    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
+    axes.set_xlim([x_axis.min, x_axis.max])
+    axes.set_ylim([y_axis.min, y_axis.max])
+
+
 def wavelengths_to_plot(curves):
     """Wavelengths to plot, e.g. ['260', '280']: every wavelength of the UV curves of the file (as table_curves gives
     them: only the curves on, user_enabled, which the options of the window turn on), sorted by number."""
@@ -202,7 +210,7 @@ def axis_order(available):
 
 
 def absorbance_axis(abs_min, abs_max):
-    """Automatic y axis of the absorbance, like curves_axis: 10 % of the range above the highest value (a flat
+    """Automatic y axis of the absorbance, and of curves_axis: 10 % of the range above the highest value (a flat
     curve takes 1 as its range), 1 % of the axis below. Negative values stay inside too."""
     ymax = abs_max + ((abs_max - abs_min) or 1) * 0.1
     ymin = abs_min - (ymax - abs_min) * 0.01
@@ -461,10 +469,7 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     for i, (_, volume, absorbance) in enumerate(curves):
         lines.append(plot_curve(cfg, data_raw, volume, absorbance, (styles or {}).get(absorbance, NUMERIC_LINE), x_axis,
                                 y_axis, axes, ABS_COLORS[i % len(ABS_COLORS)], legends[i]))
-    axes.set_ylabel(y_label, **axis_label_style(cfg))
-    axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([y_axis.min, y_axis.max])
-    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
+    set_axes(cfg, axes, y_label, x_axis, y_axis)
     return [line for line in lines if line is not None]
 
 
@@ -578,10 +583,7 @@ def plot_kind_curves(cfg, data_raw, curves, name, colors, x_axis, y_axis, axes, 
     for (volume, column), color, legend in zip(curves, colors, legends):
         lines.append(plot_curve(cfg, data_raw, volume, column, (styles or {}).get(column, NUMERIC_LINE), x_axis, y_axis,
                                 axes, color, legend))
-    axes.set_ylabel(y_label, **axis_label_style(cfg))
-    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
-    axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([y_axis.min, y_axis.max])
+    set_axes(cfg, axes, y_label, x_axis, y_axis)
     return [line for line in lines if line is not None]
 
 
@@ -605,10 +607,7 @@ def curves_axis(data_raw, curves, x_axis):
     It covers all their values inside the x range, with 10 % of the range above (room for the legend)
     and 1 % of the axis below; a flat curve takes 1 as its range.
     """
-    low, high = values_range(data_raw, curves, x_axis.min, x_axis.max)
-    ymax = high + ((high - low) or 1) * 0.1
-    ymin = low - (ymax - low) * 0.01
-    return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
+    return absorbance_axis(*values_range(data_raw, curves, x_axis.min, x_axis.max))
 
 
 def plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes, styles=None):
@@ -619,19 +618,13 @@ def plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes,
     for (name, volume, column), color in zip(curves, colors):
         lines.append(plot_curve(cfg, data_raw, volume, column, (styles or {}).get(column, NUMERIC_LINE), x_axis, y_axis,
                                 axes, color, name))
-    axes.set_ylabel(axis_label, **axis_label_style(cfg))
-    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
-    axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([y_axis.min, y_axis.max])
+    set_axes(cfg, axes, axis_label, x_axis, y_axis)
     return [line for line in lines if line is not None]
 
 
 def set_fractions_axis(cfg, labels, x_axis, y_axis, axes):
     """Label, limits and ticks of a plot with only fractions; the bars come from plot_fractions."""
-    axes.set_ylabel(y_axis_label([(labels['frac'], 'num')]), **axis_label_style(cfg))
-    axes.set_xlim([x_axis.min, x_axis.max])
-    axes.set_ylim([y_axis.min, y_axis.max])
-    set_ticks(axes, x_axis.ticks(), y_axis.ticks(), cfg)
+    set_axes(cfg, axes, y_axis_label([(labels['frac'], 'num')]), x_axis, y_axis)
 
 
 def draw(cfg, file, labels, curve, axes, y_axis):
