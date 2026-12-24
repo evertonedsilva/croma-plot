@@ -769,6 +769,31 @@ def test_fill_bar_sizes_follow_bar_width_except_the_ones_of_manual_format():
     assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 90]
 
 
+@pytest.mark.parametrize("draw_as, unit, size, too_big", [("bar", "pt", "10", "1001"), ("line", "%", "10", "1001"),
+                                                          ("point", "%", "50", "1001"), ("point", "pt", "1", "21")])
+def test_set_size_unit_of_a_fraction_writes_the_default_size_of_the_unit(draw_as, unit, size, too_big):
+    table = screen_table()
+    table.loc[5, ["user_kind", "user_data_type"]] = ["Fraction", "categorical"]
+    gui_rules.set_drawing(table, [5], "user_draw_as", draw_as)
+    gui_rules.set_size_unit(table, [5], unit)
+    assert gui_rules.size_unit(table, [5]) == unit
+    assert gui_rules.drawing_text(table, [5], gui_rules.size_column(table, [5])) == size
+    assert gui_rules.curve_size_problem(table, [5], size) is None
+    assert gui_rules.curve_size_problem(table, [5], too_big) is not None
+
+
+def test_only_a_fraction_drawn_as_names_has_size_units():
+    table = screen_table()
+    table.loc[5, ["user_kind", "user_data_type"]] = ["Fraction", "categorical"]
+    assert gui_rules.has_size_units(table, [5]) and not gui_rules.has_size_units(table, [1])
+    gui_rules.set_drawing(table, [5], "user_draw_as", "point")
+    gui_rules.set_size_unit(table, [5], "%")
+    # As numbers, it has no x interval: its size goes back to points.
+    gui_rules.set_drawing(table, [5], "user_data_type", "numeric")
+    assert not gui_rules.has_size_units(table, [5])
+    assert table.loc[5, ["user_line_size", "user_line_unit"]].tolist() == [1, "pt"]
+
+
 def test_fill_selected_fractions_writes_only_in_the_fraction_curves():
     table = screen_table()
     table.loc[5, "user_kind"] = "Fraction"

@@ -480,14 +480,16 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # starts as it. And user_named_curve and user_named_column: the user_full_name_curve or the user_full_name_column was
 # typed in "Manual Format", so it no longer follows the units (False at the start). And user_selected_fractions: the
 # selected fractions of a fraction curve, as typed in the main window, e.g. "2,3,4,5" ("" at the start and in the other
-# curves). The columns with no user_ keep what came from the files and are never edited.
+# curves). And user_bar_unit and user_line_unit: the units of user_bar_size and of user_line_size, "%" (of the x interval
+# of the fractions) and "pt" at the start; only a fraction curve can have the other one. The columns with no user_ keep
+# what came from the files and are never edited.
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",
                                "user_x3", "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as",
                                "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
                                "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
                                "marker", "user_marker", f"user_named{CURVE}", f"user_named{COLUMN}",
-                               "user_selected_fractions"]
+                               "user_selected_fractions", "user_bar_unit", "user_line_unit"]
 
 
 def drawing_of_kind(kind):
@@ -646,7 +648,7 @@ def make_table(rows, sort_by):
     table = table.assign(user_color=table["color"], user_line_size=table["line_size"],
                          user_line_style=table["line_style"], bar_size=80.0, user_bar_size=80.0, user_bar_sized=False,
                          marker="o", user_marker="o", **{f"user_named{CURVE}": False, f"user_named{COLUMN}": False},
-                         user_selected_fractions="")
+                         user_selected_fractions="", user_bar_unit="%", user_line_unit="pt")
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 

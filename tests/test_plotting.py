@@ -1810,6 +1810,24 @@ def test_fractions_as_points_or_a_line_are_at_the_height_of_their_bars_with_thei
     assert not axes.patches
 
 
+def test_the_sizes_of_all_the_fractions_are_in_points_or_in_percentage_of_the_interval():
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["1", "2", "3"]})
+
+    def draw(**style):
+        axes = plt.figure().gca()
+        plot_fractions(PlotConfig(), data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes,
+                       style=plotting.CurveStyle("categorical", **style))
+        plt.close()
+        return axes, axes.get_window_extent().width * 72 / axes.figure.dpi
+
+    axes, axes_points = draw(draw_as="bar", bar_size=10, bar_unit="pt")
+    assert [bar.get_width() for bar in axes.patches] == pytest.approx([10 * 4 / axes_points] * 2 + [0])
+    axes, axes_points = draw(draw_as="point", line_size=50, line_unit="%")
+    assert axes.get_lines()[0].get_markersize() == pytest.approx(0.5 * axes_points / 4)
+    axes, axes_points = draw(draw_as="line", line_size=50, line_unit="%")
+    assert axes.get_lines()[0].get_linewidth() == pytest.approx(0.5 * axes_points / 4)
+
+
 def test_a_numeric_curve_with_only_names_is_left_out_with_a_warning(tmp_path):
     path = write_asc(tmp_path, "frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     path.write_text(re.sub(r"\t[^\t\n]*$", "\tA1", path.read_text(encoding="latin-1"), flags=re.M).replace(

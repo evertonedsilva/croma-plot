@@ -8,11 +8,11 @@ from tkinter import ttk
 from plotting import LINE_STYLES, MARKERS
 from reader import COLUMN
 from gui_rules import (is_non_fraction, selected_format_problem, SELECTED_FORMAT_FIELDS, selected_fractions_problem,
-                       SELECTED_SIZE_UNITS)
-from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, bar_size_problem, curve_rows,
+                       SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
+from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
-                       format_rows, line_size_problem, mark_x_column, NO_CHOICE, set_drawing, size_column, style_column,
-                       style_sample, STYLE_SAMPLE_SIZE, suggest_table_names)
+                       format_rows, has_size_units, mark_x_column, NO_CHOICE, set_drawing, set_size_unit, size_column,
+                       size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names)
 
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
 # which the window shows with a capital letter; none for the color, the size and the style, which have their own fields).
@@ -33,6 +33,8 @@ class ManualWindow:
         self.draft = table.copy()
         self.suffix = suffix
         self.when_ok = when_ok
+        # The show function of each box "Enable" shown (see add_on_off_box), to show them again.
+        self.on_off_boxes = []
         self.window = Toplevel()
         self.window.title(self.title)
         # While it is open, the main window waits: nothing changes the table under it.
@@ -67,6 +69,28 @@ class ManualWindow:
         """Name every row from the units of the copy of the table (see suggest_table_names)."""
         suggest_table_names(self.draft, self.suffix)
         self.show_rows()
+
+    def add_on_off_box(self, row, column, rows, lock_fields):
+        """Put on the grid the box "Enable" of a curve (rows: its rows in the copy of the table): marked while it is on
+        (user_enabled, which the options of the main window turn on and off too, see sync_enabled). A click turns it on
+        or off in the copy of the table; in the custom mode a curve on that is in no axis is still not plotted.
+        lock_fields(on) locks the fields of the row while it is off, and frees them while it is on."""
+        on = BooleanVar(self.rows_frame)
+
+        def show():
+            on.set(bool(self.draft.loc[rows, "user_enabled"].any()))
+            lock_fields(on.get())
+
+        def turn():
+            self.draft.loc[rows, "user_enabled"] = on.get()
+            show()
+
+        box = Checkbutton(self.rows_frame, variable=on, command=turn)
+        box.grid(row=row, column=column, padx=2, pady=1)
+        # Kept with the box: a mark that Python lets go loses its check.
+        box.on = on
+        self.on_off_boxes.append(show)
+        show()
 
     def ok(self):
         self.when_ok(self.draft)
@@ -103,8 +127,6 @@ class ManualEdit(ManualWindow):
         # shown, to show them all again.
         self.free_columns = suffix == COLUMN
         self.x_boxes = []
-        # The show function of each box "Enable" shown: marking an axis changes what the main window chooses.
-        self.on_off_boxes = []
         self.show_rows()
 
     def rows_of(self, curve, index):
@@ -173,29 +195,6 @@ class ManualEdit(ManualWindow):
             self.x_boxes.append(show_axes)
         show_axes()
 
-    def add_on_off_box(self, row, curve, index, lock_fields):
-        """Put on the grid the box "Enable" of the curve (see rows_of): marked while it is on (user_enabled, which the
-        options of the main window turn on and off too, see sync_enabled). A click turns it on or off in the copy of the
-        table; in the custom mode a curve on that is in no axis is still not plotted. lock_fields(on) locks the fields of
-        the row while it is off, and frees them while it is on."""
-        rows = self.rows_of(curve, index)
-        on = BooleanVar(self.rows_frame)
-
-        def show():
-            on.set(bool(self.draft.loc[rows, "user_enabled"].any()))
-            lock_fields(on.get())
-
-        def turn():
-            self.draft.loc[rows, "user_enabled"] = on.get()
-            show()
-
-        box = Checkbutton(self.rows_frame, variable=on, command=turn)
-        box.grid(row=row, column=1, padx=2, pady=1)
-        # Kept with the box: a mark that Python lets go loses its check.
-        box.on = on
-        self.on_off_boxes.append(show)
-        show()
-
     def add_row(self, row, values, curve, index=None):
         """Put on the grid row, from the grid column 1, the box "Enable" of the curve (see add_on_off_box and rows_of),
         the fields of one row of the window, with its values, and in the custom mode the list of the y axes of the curve
@@ -233,7 +232,7 @@ class ManualEdit(ManualWindow):
         # The columns (free x axis) have no kind and no nm.
         if "user_kind" in texts:
             texts["user_kind"].trace_add('write', follow_kind)
-        self.add_on_off_box(row, curve, index, lock_fields)
+        self.add_on_off_box(row, 1, self.rows_of(curve, index), lock_fields)
         return texts
 
     def show_rows(self):
@@ -375,8 +374,7 @@ class MarksFormat(SelectedFormat):
                         command=self.lock_sizes).pack(side=LEFT)
         row = self.make_row()
         # The size of each drawing: its field and the list of its unit.
-        self.sizes = {drawing: self.add_size_field(row, setting) for drawing, setting in (
-            ("bar", "selected_bar_width"), ("line", "selected_line_size"), ("point", "selected_dot_size"))}
+        self.sizes = {drawing: self.add_size_field(row, setting) for drawing, setting in SIZE_OF_DRAWING.items()}
         self.lock_sizes()
         row = self.make_row()
         self.add_field(row, "selected_bar_height")
@@ -445,7 +443,8 @@ class ChooseFractions:
 
 class ManualFormat(ManualWindow):
     """Window "Manual Format": the name of each curve (or column) and how it is drawn (FORMAT_COLUMNS). A choice is
-    written in the copy of the table as soon as it is made (set_drawing)."""
+    written in the copy of the table as soon as it is made (set_drawing). The first column, "Enable", turns each curve on
+    or off for the plot, as in "Manual Edit" (see add_on_off_box): the fields of a curve that is off are locked."""
     title = "Manual Format"
 
     def __init__(self, table, suffix, when_ok):
@@ -477,14 +476,14 @@ class ManualFormat(ManualWindow):
                    lambda event: set_drawing(self.draft, rows, column, field.get().lower()))
         return field
 
-    def link_to_draw_as(self, draw_field, *show_functions):
-        """What is chosen in draw_field changes other fields of its curve: show_functions show them again."""
-        def follow_draw_as(*_):
+    def link_to_choice(self, choice_field, *show_functions):
+        """What is chosen in choice_field changes other fields of its curve: show_functions show them again."""
+        def follow_choice(*_):
             for show in show_functions:
                 show()
 
-        draw_field.bind('<<ComboboxSelected>>', follow_draw_as, add='+')
-        follow_draw_as()
+        choice_field.bind('<<ComboboxSelected>>', follow_choice, add='+')
+        follow_choice()
 
     def sample_image(self, column, style):
         """The picture of a style (see style_sample), made only once: it is kept in style_images."""
@@ -553,20 +552,20 @@ class ManualFormat(ManualWindow):
 
     def size_field(self, rows):
         """The size of the rows of a curve: of its lines or points (pt), or of its bars (%), see size_column. It is
-        written while it is typed, if it is a size (OK checks it). Returns the field and the function that shows the size
-        again; with bars and lines in the same curve, the field is off."""
+        written while it is typed, if it is a size (OK checks it). The fractions have the list of the units in place of
+        the unit (see has_size_units). Returns the field and the function that shows the size again; with bars and lines
+        in the same curve, or with the two units, the field is off."""
         field = Frame(self.rows_frame)
         text = StringVar()
         entry = Entry(field, textvariable=text, width=8)
         entry.pack(side=LEFT)
-        unit = Label(field, width=2, anchor='w')
-        unit.pack(side=LEFT)
+        unit_label = Label(field, width=2, anchor='w')
+        unit_box = ttk.Combobox(field, values=["pt", "%"], state='readonly', width=3)
 
         def problem():
-            column = size_column(self.draft, rows)
-            if column is None or text.get() == AS_IN_FILES:
+            if size_column(self.draft, rows) is None or text.get() == AS_IN_FILES:
                 return None
-            return (bar_size_problem if column == "user_bar_size" else line_size_problem)(text.get())
+            return curve_size_problem(self.draft, rows, text.get())
 
         def write_size(*_):
             column = size_column(self.draft, rows)
@@ -576,30 +575,63 @@ class ManualFormat(ManualWindow):
 
         def show_size():
             column = size_column(self.draft, rows)
-            text.set(drawing_text(self.draft, rows, column) if column else AS_IN_FILES)
-            entry.config(state=NORMAL if column else DISABLED)
-            unit.config(text={"user_bar_size": "%", "user_line_size": "pt"}.get(column, ""))
+            unit = size_unit(self.draft, rows)
+            one_unit = unit in ("pt", "%")
+            text.set(drawing_text(self.draft, rows, column) if one_unit else AS_IN_FILES)
+            entry.config(state=NORMAL if one_unit else DISABLED)
+            unit_label.config(text=unit if one_unit else "")
+            unit_box.set(unit if one_unit else "")
+            with_list = column is not None and has_size_units(self.draft, rows)
+            (unit_label if with_list else unit_box).pack_forget()
+            (unit_box if with_list else unit_label).pack(side=LEFT)
 
+        def write_unit(event):
+            # The same unit chosen again keeps what was typed.
+            if unit_box.get() != size_unit(self.draft, rows):
+                set_size_unit(self.draft, rows, unit_box.get())
+                show_size()
+
+        unit_box.bind('<<ComboboxSelected>>', write_unit)
         text.trace_add('write', write_size)
         self.size_fields.append((rows, problem))
         return field, show_size
+
+    def lock_function(self, fields, *show_functions):
+        """The function that locks (False) or frees (True) the fields of a curve, for add_on_off_box. show_functions show
+        again the fields that can be off for another reason (the size and the style)."""
+        def lock_fields(on):
+            for field in fields:
+                for widget in [field, *field.winfo_children()]:
+                    # A Combobox is an Entry too.
+                    if isinstance(widget, ttk.Combobox):
+                        widget.config(state='readonly' if on else DISABLED)
+                    elif isinstance(widget, (Entry, Menubutton)):
+                        widget.config(state=NORMAL if on else DISABLED)
+            if on:
+                for show in show_functions:
+                    show()
+
+        return lock_fields
 
     def show_rows(self):
         """Make the rows of the mode chosen from the copy of the table, in place of the ones shown."""
         for child in self.rows_frame.winfo_children():
             child.destroy()
         self.size_fields.clear()
+        self.on_off_boxes.clear()
         blocks = [("Name", format_rows(self.draft, self.suffix))] if self.mode.get() == 'curve' else [
             (f"File: {file}", rows) for file, rows in format_file_rows(self.draft, self.suffix)]
         grid_row = 0
         for title, curves in blocks:
-            Label(self.rows_frame, text=title).grid(row=grid_row, column=0, sticky='w', padx=2, pady=(6, 1))
-            for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=1):
+            Label(self.rows_frame, text="Enable").grid(row=grid_row, column=0, padx=2, pady=(6, 1))
+            Label(self.rows_frame, text=title).grid(row=grid_row, column=1, sticky='w', padx=2, pady=(6, 1))
+            for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=2):
                 Label(self.rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
             for grid_row, (_, rows) in enumerate(curves, start=grid_row + 1):
-                self.name_field(rows).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
+                name_field = self.name_field(rows)
+                name_field.grid(row=grid_row, column=1, sticky='w', padx=(2, 10), pady=1)
                 fields = {}
-                for grid_column, column in enumerate(FORMAT_COLUMNS, start=1):
+                for grid_column, column in enumerate(FORMAT_COLUMNS, start=2):
                     if column == "user_color":
                         field = self.color_field(rows)
                     elif column == "user_line_size":
@@ -610,13 +642,17 @@ class ManualFormat(ManualWindow):
                         field = self.choice_field(rows, column)
                     field.grid(row=grid_row, column=grid_column, padx=2, pady=1)
                     fields[column] = field
-                self.link_to_draw_as(fields["user_draw_as"], show_size, show_style)
+                self.link_to_choice(fields["user_draw_as"], show_size, show_style)
+                self.link_to_choice(fields["user_data_type"], show_size)
+                self.add_on_off_box(grid_row, 0, rows,
+                                    self.lock_function([name_field, *fields.values()], show_size, show_style))
             grid_row += 1
         self.canvas.yview_moveto(0)
 
     def ok(self):
         for rows, problem in self.size_fields:
-            if problem():
+            # The size of a curve that is off cannot be corrected: what was typed in it was not written.
+            if self.draft.loc[rows, "user_enabled"].any() and problem():
                 # The name as it is now: it may have been typed in this window.
                 name = format_rows(self.draft.loc[rows], self.suffix)[0][0]
                 messagebox.showwarning("Manual Format", f"{name}: {problem()}", parent=self.window)

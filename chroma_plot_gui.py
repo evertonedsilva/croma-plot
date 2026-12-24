@@ -1395,7 +1395,7 @@ class MainWindow:
                    self.options.use_file_units.get())
 
     def use_edited_table(self, table):
-        """OK in "Manual Edit": its table is the one of the folder, and the main window follows it."""
+        """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""
         self.folder['table'] = table
         # A curve that became a fraction, or stopped being one, has the other bar size of the main window.
         self.format.write_bar_sizes()
@@ -1427,7 +1427,7 @@ class MainWindow:
     def open_manual_format(self):
         suffix = self.manual_suffix("Manual Format")
         if suffix is not None:
-            ManualFormat(self.folder['table'], suffix, lambda table: self.folder.update(table=table))
+            ManualFormat(self.folder['table'], suffix, self.use_edited_table)
 
     def make_blocks(self):
         """Make the four blocks open and close with their titles."""

@@ -106,6 +106,26 @@ def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title
     use_window(WITH_UNITS, steps)
 
 
+def test_enable_of_manual_format_locks_the_curve_and_unmarks_its_option(use_window):
+    def steps(window):
+        named(window, tkinter.Button, "Manual Format").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        # The UV, then the Cond.
+        uv, cond = widgets(manual, tkinter.Checkbutton)
+
+        def states(box):
+            fields = box.master.grid_slaves(row=box.grid_info()["row"])
+            return {str(field["state"]) for field in fields if isinstance(field, ttk.Combobox)}
+
+        cond.invoke()
+        assert (states(uv), states(cond)) == ({"readonly"}, {"disabled"})
+        named(manual, tkinter.Button, "OK").invoke()
+        option = named(window, tkinter.Checkbutton, "Plot Conductivity")
+        assert option.getvar(str(option["variable"])) == False
+
+    use_window(WITH_UNITS, steps)
+
+
 def mark_selected(window, title):
     """Mark the "Selected" of the row of the button title, e.g. "Marks Format"."""
     named(named(window, tkinter.Button, title).master, tkinter.Checkbutton, "Selected").invoke()

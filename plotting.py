@@ -281,7 +281,7 @@ class CurveStyle:
     """How a curve is drawn, from the table (user_data_type, user_draw_as...): its values are numbers ("numeric") or names
     ("categorical"), drawn as a "line", a "point" for each value or a "bar"; its color ("" = the automatic one), the size
     (points) and the style (one of LINE_STYLES) of its line, the size of its bars (% of their space), and the shape of
-    its points (one of MARKERS)."""
+    its points (one of MARKERS). The sizes of the fractions can have the other unit, "pt" or "%" (bar_unit, line_unit)."""
     data_type: str = "numeric"
     draw_as: str = "line"
     color: str = ""
@@ -289,6 +289,8 @@ class CurveStyle:
     line_style: str = "solid"
     bar_size: float = 80
     marker: str = "o"
+    bar_unit: str = "%"
+    line_unit: str = "pt"
 
     @property
     def is_numeric(self):
@@ -302,7 +304,8 @@ def table_styles(table, file_name):
     """column_id -> CurveStyle of the columns of a file, from the table of its folder (see scan_folder)."""
     rows = table[table["file"] == file_name]
     return {row.column_id: CurveStyle(row.user_data_type, row.user_draw_as, row.user_color, row.user_line_size,
-                                      row.user_line_style, row.user_bar_size, row.user_marker)
+                                      row.user_line_style, row.user_bar_size, row.user_marker, row.user_bar_unit,
+                                      row.user_line_unit)
             for row in rows.itertuples()}
 
 
@@ -523,32 +526,42 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         return axes.bar(rows[volume], delta_y * bar_height, color=color, label=legend_label, width=widths,
                         bottom=y_axis.min, align='edge', alpha=opacity)
 
+    in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
+    is_selected = in_range[names].isin(selected_names)
+    # Points in one x unit, with the width of the axes now (tight_layout changes it a little later).
+    points_per_x = axes.get_window_extent().width * 72 / axes.figure.dpi / delta_x
+
+    def interval_size(part, draw_as):
+        """The size (points) of a line or of the points that is a part of the mean x interval of the fractions."""
+        # The last fraction of the file has width 0 (no next one): it does not count in the mean.
+        intervals = in_range.loc[in_range['in_all'] & (in_range['bar_width'] > 0), 'bar_width']
+        interval = 0 if intervals.empty else mean_fraction_width(intervals)
+        return part * interval * points_per_x / (POINT_WIDTH if draw_as == "point" else 1)
+
+    def mark_widths(rows, width, in_points):
+        """The width of the bars; the lines and the dots go in the middle of it. In points, it is the same for all the
+        fractions, but the last one of the file still has none."""
+        return (rows['bar_width'] > 0) * width / points_per_x if in_points else rows['bar_width'] * width
+
     legend_bars = None
     if cfg.frac_marks_all:
         in_all = fraction_data[fraction_data['in_all']]
-        legend_bars = draw_heights(in_all, style, cfg.cat_bar_height, in_all['bar_width'] * cfg.cat_bar_width,
-                                   cfg.cat_bar_opacity)
+        in_points = style.bar_unit == "pt"
+        look = style
+        if style.line_unit == "%":
+            look = replace(style, line_size=interval_size(style.line_size / 100, style.draw_as))
+        widths = mark_widths(in_all, style.bar_size if in_points else cfg.cat_bar_width, in_points)
+        legend_bars = draw_heights(in_all, look, cfg.cat_bar_height, widths, cfg.cat_bar_opacity)
 
-    in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
-    is_selected = in_range[names].isin(selected_names)
     if cfg.frac_marks_selected and is_selected.any():
         is_point = cfg.selected_draw_as == "point"
         size = cfg.selected_dot_size if is_point else cfg.selected_line_size
-        # Points in one x unit, with the width of the axes now (tight_layout changes it a little later).
-        points_per_x = axes.get_window_extent().width * 72 / axes.figure.dpi / delta_x
         if cfg.selected_dot_percent if is_point else cfg.selected_line_percent:
-            # The last fraction of the file has width 0 (no next one): it does not count in the mean.
-            intervals = in_range.loc[in_range['in_all'] & (in_range['bar_width'] > 0), 'bar_width']
-            interval = 0 if intervals.empty else mean_fraction_width(intervals)
-            size *= interval * points_per_x / (POINT_WIDTH if is_point else 1)
+            size = interval_size(size, cfg.selected_draw_as)
         selected = in_range[is_selected]
-        # The width of the bars; the lines and the dots go in the middle of it. In points, it is the same for all the
-        # fractions, but the last one of the file still has none.
-        widths = selected['bar_width'] * cfg.selected_bar_width
-        if not cfg.selected_bar_percent:
-            widths = (selected['bar_width'] > 0) * cfg.selected_bar_width / points_per_x
-        draw_heights(selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size),
-                     cfg.selected_bar_height, widths, cfg.selected_bar_opacity)
+        draw_heights(selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size), cfg.selected_bar_height,
+                     mark_widths(selected, cfg.selected_bar_width, not cfg.selected_bar_percent),
+                     cfg.selected_bar_opacity)
 
     named = in_range[(in_range['in_all'] & cfg.fraction_names_auto) | (is_selected & cfg.frac_names_selected)]
     if cfg.plot_frac_names and not named.empty:

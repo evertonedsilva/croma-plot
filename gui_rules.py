@@ -279,8 +279,56 @@ def set_drawing(table, rows, column, value):
             table.loc[rows, f"user_named{suffix}"] = True
     if column in ("user_data_type", "user_draw_as"):
         table.loc[rows, "user_formatted"] = True
+    if column == "user_data_type" and value == "numeric":
+        reset_size_units(table, rows)
     if column == "user_bar_size":
         table.loc[rows, "user_bar_sized"] = True
+
+
+# The columns of the table with the sizes: the column of the unit of each one, its unit at the start and its size with it.
+SIZE_UNIT_COLUMNS = {"user_bar_size": ("user_bar_unit", "%", 80), "user_line_size": ("user_line_unit", "pt", 1)}
+
+
+def reset_size_units(table, rows):
+    """The rows (their index, or True or False for each one) are no longer drawn as fractions: the sizes with the other
+    unit (see SIZE_UNIT_COLUMNS) go back to the start."""
+    for size, (unit, first_unit, first_size) in SIZE_UNIT_COLUMNS.items():
+        units = table.loc[rows, unit]
+        changed = units.index[units != first_unit]
+        table.loc[changed, size] = first_size
+        table.loc[changed, unit] = first_unit
+
+
+def has_size_units(table, rows):
+    """True if the user can choose the unit of the size of the rows (their index) of a curve: only of the fractions, as
+    the % is of their x interval."""
+    chosen = table.loc[rows]
+    return bool(((chosen["user_kind"] == "Fraction") & (chosen["user_data_type"] == "categorical")).all())
+
+
+def size_unit(table, rows):
+    """The unit of the size of the rows (their index) of a curve, "pt" or "%" (see size_column); "" with no size, and
+    AS_IN_FILES if it is not the same in all of them."""
+    column = size_column(table, rows)
+    if column is None:
+        return ""
+    units = table.loc[rows, SIZE_UNIT_COLUMNS[column][0]].unique()
+    return units[0] if len(units) == 1 else AS_IN_FILES
+
+
+def set_size_unit(table, rows, unit):
+    """Write the unit chosen in "Manual Format" for the size of the rows (their index) of a curve, and the default size
+    of the unit, the same as in "Marks Format"."""
+    column = size_column(table, rows)
+    setting = SIZE_OF_DRAWING[table.at[rows[0], "user_draw_as"]]
+    table.loc[rows, SIZE_UNIT_COLUMNS[column][0]] = unit
+    set_drawing(table, rows, column, SELECTED_SIZE_UNITS[setting][2][unit])
+
+
+def curve_size_problem(table, rows, text):
+    """Reason why the size typed in "Manual Format" for the rows (their index) of a curve is not accepted, or None."""
+    in_points = size_column(table, rows) == "user_line_size" and size_unit(table, rows) == "pt"
+    return (line_size_problem if in_points else bar_size_problem)(text)
 
 
 def size_column(table, rows):
@@ -327,7 +375,9 @@ def fill_bar_sizes(table, text):
     did not get one in "Manual Format" (user_bar_sized). A text that is not a size, e.g. while the user is typing,
     changes nothing."""
     if bar_size_problem(text) is None:
-        table["user_bar_size"] = table["user_bar_size"].where(table["user_bar_sized"].astype(bool), float(text))
+        sized = table["user_bar_sized"].astype(bool)
+        table["user_bar_size"] = table["user_bar_size"].where(sized, float(text))
+        table["user_bar_unit"] = table["user_bar_unit"].where(sized, "%")
 
 
 def fill_selected_fractions(table, text):
@@ -372,6 +422,7 @@ def fill_line_sizes(table, text):
     not a size (see line_size_problem), e.g. while the user is typing, changes nothing."""
     if line_size_problem(text) is None:
         table["user_line_size"] = float(text)
+        table["user_line_unit"] = "pt"
 
 
 def drawing_text(table, rows, column):
@@ -587,6 +638,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
         switched = [in_curve and other for in_curve, other in zip(rows, other_drawing)]
         table.loc[switched, ["user_data_type", "user_draw_as"]] = drawing_of_kind(kind)
         table.loc[switched, "user_formatted"] = False
+        reset_size_units(table, switched)
         table.loc[rows, "user_kind"] = kind
         if kind != "UV":
             table.loc[rows, "user_wavelength"] = ""
@@ -762,6 +814,8 @@ SELECTED_SIZE_UNITS = {
     "selected_bar_width": ("bar_unit", "selected_bar_percent", {"pt": 10, "%": 80}),
     "selected_line_size": ("line_unit", "selected_line_percent", {"pt": 1, "%": 10}),
     "selected_dot_size": ("dot_unit", "selected_dot_percent", {"pt": 1, "%": 50})}
+# The size of each drawing (user_draw_as).
+SIZE_OF_DRAWING = {"bar": "selected_bar_width", "line": "selected_line_size", "point": "selected_dot_size"}
 # What "Names Format" and "Marks Format" have at the start: the texts of its fields, the drawing and the units of the sizes.
 SELECTED_FORMAT_DEFAULTS = {**{setting: str(field[1]) for setting, field in SELECTED_FORMAT_FIELDS.items()},
                             "selected_draw_as": "bar", "bar_unit": "%", "line_unit": "pt", "dot_unit": "pt"}
