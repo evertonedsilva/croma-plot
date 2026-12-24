@@ -316,11 +316,14 @@ class SelectedFormat:
 
     def add_field(self, row, setting):
         Label(row, text=f"{SELECTED_FORMAT_FIELDS[setting][0]}:").pack(side=LEFT, padx=(5, 2))
-        Entry(row, textvariable=self.texts[setting], width=5).pack(side=LEFT, padx=(2, 10))
+        field = Entry(row, textvariable=self.texts[setting], width=5)
+        field.pack(side=LEFT, padx=(2, 10))
+        return field
 
     def add_size_field(self, row, setting):
-        """A field with the list of its unit, "pt" or "%": another unit puts its default value in the field."""
-        self.add_field(row, setting)
+        """A field with the list of its unit, "pt" or "%": another unit puts its default value in the field. Returns the
+        field and the list."""
+        field = self.add_field(row, setting)
         unit_name, _, defaults = SELECTED_SIZE_UNITS[setting]
         unit = self.texts[unit_name]
         box = ttk.Combobox(row, textvariable=unit, values=list(defaults), state='readonly', width=3)
@@ -335,6 +338,7 @@ class SelectedFormat:
                 self.texts[setting].set(str(defaults[shown_unit]))
 
         box.bind('<<ComboboxSelected>>', use_default)
+        return field, box
 
     def ok(self):
         values ={name: text.get() for name, text in self.texts.items()}
@@ -367,13 +371,23 @@ class MarksFormat(SelectedFormat):
         row = self.make_row()
         Label(row, text="Draw as:").pack(side=LEFT, padx=(5, 2))
         for text, value in (("Bar", 'bar'), ("Line", 'line'), ("Dots", 'point')):
-            Radiobutton(row, text=text, variable=self.texts["selected_draw_as"], value=value).pack(side=LEFT)
+            Radiobutton(row, text=text, variable=self.texts["selected_draw_as"], value=value,
+                        command=self.lock_sizes).pack(side=LEFT)
         row = self.make_row()
-        for setting in SELECTED_SIZE_UNITS:
-            self.add_size_field(row, setting)
+        # The size of each drawing: its field and the list of its unit.
+        self.sizes = {drawing: self.add_size_field(row, setting) for drawing, setting in (
+            ("bar", "selected_bar_width"), ("line", "selected_line_size"), ("point", "selected_dot_size"))}
+        self.lock_sizes()
         row = self.make_row()
         self.add_field(row, "selected_bar_height")
         self.add_field(row, "selected_bar_opacity")
+
+    def lock_sizes(self):
+        """Only the size of the drawing chosen in "Draw as" can be changed."""
+        for drawing, (field, box) in self.sizes.items():
+            chosen = drawing == self.texts["selected_draw_as"].get()
+            field.config(state=NORMAL if chosen else DISABLED)
+            box.config(state='readonly' if chosen else DISABLED)
 
 
 class ChooseFractions:

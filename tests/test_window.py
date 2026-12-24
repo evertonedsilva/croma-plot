@@ -167,6 +167,21 @@ def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_wi
     use_window(WITH_UNITS, steps)
 
 
+def test_marks_format_locks_the_sizes_that_are_not_of_the_drawing_chosen(use_window):
+    def steps(window):
+        mark_selected(window, "Marks Format")
+        named(window, tkinter.Button, "Marks Format").invoke()
+        opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        boxes = widgets(opened, ttk.Combobox)
+        for drawing, states in (("Bar", ["readonly", "disabled", "disabled"]),
+                                ("Line", ["disabled", "readonly", "disabled"]),
+                                ("Dots", ["disabled", "disabled", "readonly"])):
+            named(opened, tkinter.Radiobutton, drawing).invoke()
+            assert [str(box["state"]) for box in boxes] == states
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("text, unit, box_state, button_state, marked", [
     (WITH_UNITS, "ml", "readonly", "normal", False),
     # With no unit in the files, the box is locked on "—" and "Correct All X Units To" is marked and locked.
