@@ -365,15 +365,11 @@ def read_header_columns(file_path):
     return columns[:kept]
 
 
-def read_export_file(file_path, nrows=None, default_unit=NO_UNIT, all_x=False, full_names=False, column_ids=False):
+def read_export_file(file_path, column_ids=False):
     """Read an exported file and return a DataFrame with single-level columns.
 
-    nrows: number of data rows to read; None reads all, 0 only the header (column names).
-    default_unit: the unit of the x axis of a column whose header has no unit.
-    all_x: every column is named by the rule of the x axis, with no pairs (see new_column_names).
-    full_names: the names keep all the words of the header (see new_column_names).
     column_ids: the columns are named by their letters ("A", "B"...: see column_letter), as the column_id of the
-    tables of scan_folder; default_unit, all_x and full_names are then not used.
+    tables of scan_folder; else by new_column_names.
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -394,12 +390,12 @@ def read_export_file(file_path, nrows=None, default_unit=NO_UNIT, all_x=False, f
     # name gets no ".1". The names come from the header cells read above.
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
     df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
-                       skipinitialspace=True, nrows=nrows)
+                       skipinitialspace=True)
     df, columns = drop_empty_columns(df, columns)
     if column_ids:
         df.columns = [column_letter(position) for position in range(len(columns))]
     else:
-        df.columns = new_column_names(columns, default_unit, all_x, full_names)
+        df.columns = new_column_names(columns)
 
     # Columns read as text may be numbers with a decimal comma ("3,679"):
     # convert them. Columns with real text (e.g. fraction names) stay as they are.

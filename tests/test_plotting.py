@@ -116,6 +116,13 @@ def test_check_and_process_files_to_plot_plots_the_files_with_the_extension_in_u
     assert sorted(path.name for path in destination.iterdir()) == ["a.TXT.png", "a.asc.png"]
 
 
+def test_the_plot_can_be_saved_only_as_pdf(tmp_path):
+    path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
+    plot_file(PlotConfig(x_unit="ml", plot_png=False), path, tmp_path)
+    assert (tmp_path / "uv.pdf").read_bytes().startswith(b"%PDF")
+    assert not (tmp_path / "uv.png").exists()
+
+
 def test_the_title_of_the_plot_is_the_name_of_the_file_without_the_extension(tmp_path, monkeypatch):
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_cond=False, plot_grad=False, plot_frac=False)
 

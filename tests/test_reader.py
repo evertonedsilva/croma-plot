@@ -278,7 +278,7 @@ def test_read_export_file_with_full_names_names_a_file_with_only_the_units_line_
     path = "examples/Superdex only unit.asc"
     expected = ["Untitled (ml)", "Fraction", "Untitled 2 (ml)", "Untitled (mAU)", "Untitled 3 (ml)", "Untitled 2 (mAU)"]
     assert list(read_export_file(path).columns) == expected
-    assert list(read_export_file(path, full_names=True).columns) == expected
+    assert new_column_names(reader.read_header_columns(path), full_names=True) == expected
 
 
 def test_read_export_file_with_column_ids_names_the_columns_by_their_letters(tmp_path):
@@ -1060,15 +1060,6 @@ def test_scan_folder_does_not_take_units_from_unreadable_files(tmp_path):
     assert scan_folder(tmp_path)[2] == ["min"]
 
 
-@pytest.mark.parametrize("path", EXAMPLE_FILES)
-def test_reading_only_the_header_gives_the_same_column_names(path):
-    # nrows=0 reads only the header (fast, used when listing the wavelengths of a folder):
-    # the column names must be the same as when the whole file is read, with no data.
-    header_only = read_export_file(path, nrows=0)
-    assert list(header_only.columns) == list(read_export_file(path).columns)
-    assert len(header_only) == 0
-
-
 def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monkeypatch):
     # Reading whole files could freeze the window when the Source folder is chosen. The four sets of names
     # (curves and free x and y columns, each one also with the full names) come from one reading of the header.
@@ -1083,13 +1074,8 @@ def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monk
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
-def test_read_header_columns_gives_the_names_that_reading_only_the_header_gives(path):
-    # The same columns, with the same names, as the three readings that scan_folder did before.
-    header = reader.read_header_columns(path)
-    for options in [{"default_unit": ""},
-                    {"default_unit": "", "full_names": True},
-                    {"all_x": True}]:
-        assert new_column_names(header, **options) == list(read_export_file(path, nrows=0, **options).columns)
+def test_read_header_columns_gives_the_same_columns_as_the_reading_of_the_whole_file(path):
+    assert new_column_names(reader.read_header_columns(path)) == list(read_export_file(path).columns)
 
 
 def test_read_header_columns_gives_the_cells_of_each_column_without_the_empty_ones(tmp_path):

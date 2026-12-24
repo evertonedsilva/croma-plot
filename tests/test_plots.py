@@ -4,7 +4,7 @@ import os
 import pytest
 from matplotlib.testing.compare import compare_images
 
-from update_reference_images import plot_example
+from update_reference_images import plot_example, CUSTOM_EXAMPLE, CUSTOM_REFERENCE_DIR
 
 REFERENCE_DIR = "tests/reference"
 EXAMPLE_PATHS = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
@@ -28,3 +28,9 @@ def test_plot_matches_reference_image(path, tmp_path):
     # compare_images returns None when the images match.
     # Small tolerance: ignores tiny pixel differences between machines.
     assert compare_images(expected, actual, tol=2) is None
+
+
+def test_custom_plot_matches_reference_image(tmp_path):
+    plot_example(CUSTOM_EXAMPLE, tmp_path, custom=True)
+    image = f"{example_name(CUSTOM_EXAMPLE)}.png"
+    assert compare_images(os.path.join(CUSTOM_REFERENCE_DIR, image), os.path.join(tmp_path, image), tol=2) is None
