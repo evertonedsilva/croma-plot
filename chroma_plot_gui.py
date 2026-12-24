@@ -974,7 +974,6 @@ def set_enabled(enabled, widgets):
 def create_interface():
     main_window = Tk()
     main_window.title('Chromatography Plot Generator')
-    main_window.geometry("1650x700")  # the size is set at the end, from the content
 
     # Outer frame that holds the canvas and the scroll bars.
     main_frame = Frame(main_window)
@@ -1110,10 +1109,16 @@ def create_interface():
     # the rows of the standard plot disappear; and a blank line after them.
     mode_row.pack(anchor='w', padx=(220, 0), pady=(0, 4))
     plot_mode = StringVar(value='standard')
-    Radiobutton(mode_row, text="STANDARD", variable=plot_mode, value='standard',
-                command=lambda: apply_plot_mode()).pack(side=LEFT)
-    Radiobutton(mode_row, text="CUSTOM", variable=plot_mode, value='custom',
-                command=lambda: apply_plot_mode()).pack(side=LEFT, padx=(10, 0))
+    # Without the circle (indicatoron), they look like buttons: the one of the chosen mode stays pressed, with the
+    # color of the window (selectcolor; it would be white) and its text in bold (see apply_plot_mode).
+    bold_font = ('Segoe UI', 9, 'bold')
+    standard_button = Radiobutton(mode_row, text="STANDARD", variable=plot_mode, value='standard', indicatoron=False,
+                                  width=12, selectcolor=mode_row.cget('background'), font=bold_font,
+                                  command=lambda: apply_plot_mode())
+    standard_button.pack(side=LEFT)
+    custom_button = Radiobutton(mode_row, text="CUSTOM XY", variable=plot_mode, value='custom', indicatoron=False,
+                                width=12, selectcolor=mode_row.cget('background'), command=lambda: apply_plot_mode())
+    custom_button.pack(side=LEFT, padx=(10, 0))
 
     # Figure size.
     size_row = Frame(first_rows)
@@ -1714,8 +1719,6 @@ def create_interface():
     def y_axis_values(y_axis):
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
         return {"chosen": [y_axis['columns'][label] for label in axis_labels(y_axis)],
-                "correct_all_checked": y_axis['correct_all_unit'].get(),
-                "unit": y_axis['unit'].get(),
                 "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
 
     def fill_curve_list(y_axis, items):
@@ -1807,12 +1810,12 @@ def create_interface():
         # The show function of each box "Enable" shown: marking an axis changes what the main window chooses.
         on_off_boxes = []
 
-        def add_titles(row, first, axes):
-            """Put on the grid row the titles of the columns, from the grid column first: "Enable" first, then the
+        def add_titles(row, axes):
+            """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the
             fields; with axes, "Y Axes" too, and "X Axes" with the free x axis."""
             titles = ["Enable"] + [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
             titles += ["X Axes"] if axes and free_columns else []
-            for index, title in enumerate(titles, start=first):
+            for index, title in enumerate(titles, start=1):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
         def add_axes_box(row, column, curve, index=None, letter="y"):
@@ -1890,15 +1893,15 @@ def create_interface():
             on_off_boxes.append(show)
             show()
 
-        def add_row(row, values, first, curve, index=None):
-            """Put on the grid row, from the grid column first, the box "Enable" of the curve ((file, column_id) of one
+        def add_row(row, values, curve, index=None):
+            """Put on the grid row, from the grid column 1, the box "Enable" of the curve ((file, column_id) of one
             of its rows, see add_on_off_box), the fields of one row of the window, with its values, and in the custom
             mode the list of the y axes of the curve (see add_axes_box), and of its x axes with the free x axis; return
             their texts. The fields can be changed only while the box is marked; the lists of the axes always, so a
             curve can be put in an axis."""
             texts = {column: StringVar(value=values[column]) for column in titles_of}
             fields = {}
-            for grid_column, column in enumerate(columns, start=first + 1):
+            for grid_column, column in enumerate(columns, start=2):
                 if column == "user_kind":
                     fields[column] = ttk.Combobox(rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
                                                   state='readonly', width=12)
@@ -1907,9 +1910,9 @@ def create_interface():
                                            width=40 if column == f"user_full_name{suffix}" else 10)
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
             if custom:
-                add_axes_box(row, first + 1 + len(columns), curve, index)
+                add_axes_box(row, 2 + len(columns), curve, index)
                 if free_columns:
-                    add_axes_box(row, first + 2 + len(columns), curve, index, letter="x")
+                    add_axes_box(row, 3 + len(columns), curve, index, letter="x")
 
             def follow_kind(*_):
                 # The nm field is on only with UV.
@@ -1928,7 +1931,7 @@ def create_interface():
             # The columns (free x axis) have no kind and no nm.
             if "user_kind" in texts:
                 texts["user_kind"].trace_add('write', follow_kind)
-            add_on_off_box(row, first, curve, index, lock_fields)
+            add_on_off_box(row, 1, curve, index, lock_fields)
             return texts
 
         def show_rows():
@@ -1941,9 +1944,9 @@ def create_interface():
             x_boxes.clear()
             on_off_boxes.clear()
             if mode.get() == 'curve':
-                add_titles(0, 1, custom)
+                add_titles(0, custom)
                 initial = dict(edit_rows(draft, suffix))
-                cells = {curve: add_row(row, values, 1, curve)
+                cells = {curve: add_row(row, values, curve)
                          for row, (curve, values) in enumerate(initial.items(), start=1)}
             else:
                 initial = {}
@@ -1951,12 +1954,12 @@ def create_interface():
                 row = 0
                 for file, curves in file_rows(draft, suffix):
                     Label(rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
-                    add_titles(row, 1, custom)
+                    add_titles(row, custom)
                     row += 1
                     for index, values in curves:
                         initial[index] = values
                         curve = (draft.at[index, "file"], draft.at[index, "column_id"])
-                        cells[index] = add_row(row, values, 1, curve, index)
+                        cells[index] = add_row(row, values, curve, index)
                         row += 1
             shown.update(mode=mode.get(), initial=initial, cells=cells)
             canvas.yview_moveto(0)
@@ -2331,12 +2334,16 @@ def create_interface():
         were, in the standard mode. The rows under them go up together, as one block. The custom mode opens
         GRAPHIC AXES, where its y axes are; the standard mode leaves it as it is."""
         if plot_mode.get() == 'standard':
+            standard_button.config(font=bold_font)
+            custom_button.config(font='TkDefaultFont')
             wavelength_row.pack(anchor='w', after=size_row)
             curves_row.pack(anchor='w', after=wavelength_row)
             plot_options.grid()
             y_limits.pack(side=LEFT, padx=(40, 0))
             custom_axes_block.grid_remove()
         else:
+            standard_button.config(font='TkDefaultFont')
+            custom_button.config(font=bold_font)
             wavelength_row.pack_forget()
             curves_row.pack_forget()
             # The whole frame: a frame whose rows are all taken out keeps its last size.
@@ -2502,12 +2509,13 @@ def create_interface():
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
     # First row: the bars of all the categorical values (all the fractions).
-    Label(frac_bars, text="Height (Y %):").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
+    # The space at the left of the two texts puts their fields right above the ones of LABELS.
+    Label(frac_bars, text="Height (Y %):").grid(column=0, row=0, padx=(77, 2), pady=1, sticky='e')
     cat_bar_height_percent = DoubleVar(value=DEFAULT_BAR_HEIGHT)
     cat_bar_height_field = Entry(frac_bars, textvariable=cat_bar_height_percent, width=5)
     cat_bar_height_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_bars, text="Opacity (%):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
+    Label(frac_bars, text="Opacity (%):").grid(column=2, row=0, padx=(92, 2), pady=1, sticky='e')
     cat_bar_opacity_percent = DoubleVar(value=DEFAULT_BAR_OPACITY)
     cat_bar_opacity_field = Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5)
     cat_bar_opacity_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
@@ -2589,7 +2597,6 @@ def create_interface():
                 else:
                     widget.grid_remove()
             title_button.config(text=f"{'▼' if opened else '▶'} {title}", command=lambda: show(not opened))
-            show.is_open = opened
             if on_change:
                 on_change(opened)
 
@@ -2739,16 +2746,8 @@ def create_interface():
 
         parameters['title_size']=size_title.get()
 
-        if title_bold.get():
-            parameters['title_weight']='bold'
-        else:
-            parameters['title_weight']='normal'
-        
-        if title_italic.get():
-            parameters['title_style']='italic'
-        else:
-            parameters['title_style']='normal'
-        
+        parameters['title_weight'] = 'bold' if title_bold.get() else 'normal'
+        parameters['title_style'] = 'italic' if title_italic.get() else 'normal'
         parameters['title_distance']= title_distance.get()
 
         # Settings of the texts of the plot.
@@ -2756,10 +2755,7 @@ def create_interface():
 
         parameters['font']=graphic_font_box.get()
 
-        if graphic_bold.get():
-            parameters['font_weight']='bold'
-        else:
-            parameters['font_weight']='normal'
+        parameters['font_weight'] = 'bold' if graphic_bold.get() else 'normal'
 
         # Legend settings.
         parameters['legend_columns']=legcol.get()
@@ -2827,14 +2823,14 @@ def create_interface():
         content_frame.grid_columnconfigure(i, weight=1)
 
     # The size of the content, to size the window (the scroll area follows it, see the <Configure> above).
-    # It is measured with the blocks open, so the window has its full size and it stays the same when
+    # It is measured with the blocks open, so the window has its full width and it stays the same when
     # they open or close; they are closed again right after.
     for show in blocks:
         show(True)
     content_frame.update_idletasks()
     # The window is as wide as its content (and the vertical scroll bar), up to the width of the screen.
     window_width = content_frame.winfo_reqwidth() + scrollbar_y.winfo_reqwidth()
-    window_height = content_frame.winfo_reqheight() + scrollbar_x.winfo_reqheight()
+    window_height = 500  # pixels: enough for what is open at the start; the scroll bar shows the rest
     main_window.geometry(f"{min(window_width, main_window.winfo_screenwidth())}x"
                          f"{min(window_height, main_window.winfo_screenheight())}")
     # Every column keeps the width it has with all the blocks open, so opening or closing a block does not
