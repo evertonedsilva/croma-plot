@@ -508,11 +508,13 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
 # at the start; "Enable" of "Edit Curves - Manual" turns it off). Then data_type ("numeric", or "categorical" for a
 # column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
-# drawing_of_kind); user_data_type and user_draw_as start as them. The columns with no user_ keep what came from the
-# files and are never edited.
+# drawing_of_kind); user_data_type and user_draw_as start as them. Last, user_formatted: they were chosen in "Manual
+# Format", so the Type of a custom axis no longer changes them by itself (False at the start). The columns with no
+# user_ keep what came from the files and are never edited.
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",
-                               "user_x3", "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as"]
+                               "user_x3", "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as",
+                               "user_formatted"]
 
 
 def drawing_of_kind(kind):
@@ -666,7 +668,8 @@ def make_table(rows, sort_by):
                          user_enabled=True)
     data_types = [drawing_of_kind(kind)[0] for kind in table["kind"]]
     drawings = [drawing_of_kind(kind)[1] for kind in table["kind"]]
-    table = table.assign(data_type=data_types, draw_as=drawings, user_data_type=data_types, user_draw_as=drawings)
+    table = table.assign(data_type=data_types, draw_as=drawings, user_data_type=data_types, user_draw_as=drawings,
+                         user_formatted=False)
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 

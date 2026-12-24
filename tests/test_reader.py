@@ -881,9 +881,9 @@ def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
     assert classify(("Cond (ml)", "Cond (mAU)")) == [("Cond", "")]
 
 
-# The end of a row of the table: data_type and draw_as, then the user_ ones, which start as them.
-NUMERIC_LINE = ["numeric", "line"] * 2
-CATEGORICAL_BAR = ["categorical", "bar"] * 2
+# The end of a row of the table: data_type and draw_as, then the user_ ones, which start as them, and user_formatted.
+NUMERIC_LINE = ["numeric", "line"] * 2 + [False]
+CATEGORICAL_BAR = ["categorical", "bar"] * 2 + [False]
 
 
 def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():

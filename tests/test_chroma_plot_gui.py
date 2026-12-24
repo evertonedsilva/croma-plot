@@ -692,6 +692,41 @@ def test_fill_axis_types_make_categorical_bars_only_of_the_curves_in_an_axis_of_
     assert bars() == ["J"]
 
 
+def test_set_drawing_is_kept_by_fill_axis_types_until_the_type_of_its_axis_is_clicked():
+    # Manual Format: a UV as points, in an axis of Text Values with a Cond.
+    table = screen_table()
+    table.loc[table["column_id"].isin(["B", "H"]), "user_y1"] = True
+    text_values = [{"type": "cat"}]
+    chroma_plot_gui.fill_axis_types(table, text_values)
+    chroma_plot_gui.set_drawing(table, [1], "user_draw_as", "point")
+    chroma_plot_gui.fill_axis_types(table, text_values)
+    drawn = ["user_data_type", "user_draw_as"]
+    assert table.loc[1, drawn].tolist() == ["categorical", "point"]
+    # The other mode does not change it either; the Cond is a line again.
+    chroma_plot_gui.fill_axis_types(table, [])
+    assert table.loc[1, drawn].tolist() == ["categorical", "point"]
+    assert table.loc[4, drawn].tolist() == ["numeric", "line"]
+    # A click on the Type of its axis sets all its curves, as Correct All does.
+    chroma_plot_gui.forget_drawings_of_axis(table, 1)
+    chroma_plot_gui.fill_axis_types(table, text_values)
+    assert table.loc[1, drawn].tolist() == ["categorical", "bar"]
+
+
+def test_format_rows_give_each_curve_with_its_rows_in_all_the_files_or_in_each_file():
+    table = same_curve_table()
+    assert chroma_plot_gui.format_rows(table, reader.CURVE) == [("UV (mAU)", [0, 2]), ("UV (AU)", [1])]
+    assert chroma_plot_gui.format_file_rows(table, reader.CURVE) == [
+        ("a.asc", [("UV (mAU)", [0])]), ("b.asc", [("UV (AU)", [1]), ("UV (mAU)", [2])])]
+
+
+def test_drawing_text_is_the_value_of_the_rows_or_as_in_files_when_they_differ():
+    table = same_curve_table()
+    assert chroma_plot_gui.drawing_text(table, [0, 2], "user_draw_as") == "Line"
+    chroma_plot_gui.set_drawing(table, [2], "user_draw_as", "bar")
+    assert chroma_plot_gui.drawing_text(table, [0, 2], "user_draw_as") == "As in Files"
+    assert chroma_plot_gui.drawing_text(table, [2], "user_draw_as") == "Bar"
+
+
 def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_was_changed():
     # A column in mAU, one in min and one with no unit (NaN), with the header as it is in full_name.
     rows = [("a.asc", "", "UV", "mAU", "UV 280 (mAU)", "", "B", "", "", "", False),

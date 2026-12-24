@@ -8,6 +8,7 @@ from tkinter import scrolledtext
 from tkinter import font as tk_font
 from tkinter import ttk
 
+import pandas as pd
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
@@ -107,6 +108,10 @@ EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wav
 # With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
+# "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
+# which the window shows with a capital letter).
+FORMAT_COLUMNS = {"user_data_type": ("Data", ("numeric", "categorical")),
+                  "user_draw_as": ("Draw As", ("line", "point", "bar"))}
 # The tables of a folder that the window keeps (see scan_folder), and the end of the names of the columns that each one
 # finds its curves by (see named_rows).
 TABLE_SUFFIXES = {'curves': CURVE, 'columns': COLUMN}
@@ -319,16 +324,55 @@ def fill_typed_units(table, y_axes, use_file_units, start_again=True):
 def fill_axis_types(table, y_axes):
     """Write in the table of the folder (see scan_folder) how each curve is drawn: user_data_type and user_draw_as.
 
-    What was written before does not count: every row is drawn as its kind (user_kind, see drawing_of_kind). Then the
-    rows in each y axis (user_y1, user_y2, user_y3) of type "cat" ("Text Values") are categorical, drawn as bars.
-    y_axes are Y1, Y2 and Y3, with their type ("num" or "cat"); none in the standard mode, which has no such type."""
+    The rows chosen in "Manual Format" (user_formatted) stay as they are. In the others, what was written before does
+    not count: every row is drawn as its kind (user_kind, see drawing_of_kind). Then the rows in each y axis (user_y1,
+    user_y2, user_y3) of type "cat" ("Text Values") are categorical, drawn as bars. y_axes are Y1, Y2 and Y3, with
+    their type ("num" or "cat"); none in the standard mode, which has no such type."""
+    free = ~table["user_formatted"].astype(bool)
     drawings = [drawing_of_kind(kind) for kind in table["user_kind"]]
-    table["user_data_type"] = [data_type for data_type, _ in drawings]
-    table["user_draw_as"] = [draw_as for _, draw_as in drawings]
+    data_types = pd.Series([data_type for data_type, _ in drawings], index=table.index, dtype=object)
+    draw_as = pd.Series([draw_as for _, draw_as in drawings], index=table.index, dtype=object)
     for number, axis in enumerate(y_axes, start=1):
         if axis["type"] == "cat":
             in_axis = table[f"user_y{number}"].astype(bool)
-            table.loc[in_axis, ["user_data_type", "user_draw_as"]] = ["categorical", "bar"]
+            data_types[in_axis], draw_as[in_axis] = "categorical", "bar"
+    table["user_data_type"] = data_types.where(free, table["user_data_type"])
+    table["user_draw_as"] = draw_as.where(free, table["user_draw_as"])
+
+
+def forget_drawings_of_axis(table, number):
+    """The rows in the y axis number (1, 2 or 3) are no longer the ones chosen in "Manual Format" (user_formatted): a
+    click on the Type of the axis sets all its curves (see fill_axis_types)."""
+    table.loc[table[f"user_y{number}"].astype(bool), "user_formatted"] = False
+
+
+def set_drawing(table, rows, column, value):
+    """Write what was chosen in "Manual Format" for the rows (their index): value in the column (one of
+    FORMAT_COLUMNS), which fill_axis_types then keeps (user_formatted)."""
+    table.loc[rows, column] = value
+    table.loc[rows, "user_formatted"] = True
+
+
+def drawing_text(table, rows, column):
+    """Text of a field of "Manual Format" for the rows (their index): the value of the column (one of FORMAT_COLUMNS)
+    if it is the same in all of them, else AS_IN_FILES."""
+    values = table.loc[rows, column].unique()
+    return values[0].capitalize() if len(values) == 1 else AS_IN_FILES
+
+
+def format_rows(table, suffix):
+    """The rows of "Manual Format" by curve, for the curves (suffix CURVE) or the columns (COLUMN) of the table of the
+    folder (see shown_rows): ("<name> (<unit>)", index of its rows) of each curve, in the order of the table. The same
+    curve in all the files is one row (see column_key); the name and the unit are the ones the user gave."""
+    shown = shown_rows(table, suffix)
+    return [(f"{curve[f'user_full_name{suffix}'].iloc[0]} ({curve['user_unit'].iloc[0]})", list(curve.index))
+            for _, curve in shown.groupby([column_key(shown, suffix), shown["unit"]], sort=False)]
+
+
+def format_file_rows(table, suffix):
+    """The rows of "Manual Format" by file: (file, rows of its curves as format_rows gives them), in the order of the
+    table."""
+    return [(file, format_rows(rows, suffix)) for file, rows in table.groupby("file", sort=False)]
 
 
 def file_column(table, file, column_id):
@@ -497,6 +541,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
         other_drawing = (table["user_kind"] == "Fraction") != (kind == "Fraction")
         switched = [in_curve and other for in_curve, other in zip(rows, other_drawing)]
         table.loc[switched, ["user_data_type", "user_draw_as"]] = drawing_of_kind(kind)
+        table.loc[switched, "user_formatted"] = False
         table.loc[rows, "user_kind"] = kind
         if kind != "UV":
             table.loc[rows, "user_wavelength"] = ""
@@ -1399,9 +1444,9 @@ def create_interface():
         type_row.grid(column=0, row=4, columnspan=4, sticky='w')
         Label(type_row, text="Type:").pack(side=LEFT)
         Radiobutton(type_row, text="Numeric", variable=axis_type, value='num',
-                    command=lambda: write_axis_types()).pack(side=LEFT)
+                    command=lambda: click_axis_type(int(axis[1:]))).pack(side=LEFT)
         Radiobutton(type_row, text="Text Values", variable=axis_type, value='cat',
-                    command=lambda: write_axis_types()).pack(side=LEFT)
+                    command=lambda: click_axis_type(int(axis[1:]))).pack(side=LEFT)
         # Limits of the axis: automatic, or typed by the user (the field is on only with "Custom:").
         limits = {}
         limit_fields = {}
@@ -1529,6 +1574,11 @@ def create_interface():
         # The names of the columns (free x axis) follow their units, until "Edit Curves - Manual" is opened.
         if not edit_state['edit_window_opened']:
             fill_column_full_names(folder['table'])
+        write_axis_types()
+
+    def click_axis_type(number):
+        # Called by the Type of a y axis: it sets all the curves of the axis, the ones of "Manual Format" too.
+        forget_drawings_of_axis(folder['table'], number)
         write_axis_types()
 
     def write_axis_types():
@@ -1836,6 +1886,75 @@ def create_interface():
         Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
         Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
 
+    def open_manual_format():
+        """Window "Manual Format", with a scroll bar: how each curve is drawn (FORMAT_COLUMNS), "By Curve" in all its
+        files or "By File" only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, each column. A
+        choice is written in a copy of the table of the folder (set_drawing): OK makes the copy the table of the
+        folder, Cancel closes the window with no change."""
+        suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
+        draft = folder['table'].copy()
+        if shown_rows(draft, suffix).empty:
+            messagebox.showwarning("Manual Format", "Choose a Source folder with curves first")
+            return
+        window = Toplevel()
+        window.title("Manual Format")
+        # While it is open, the main window waits: nothing changes the table under it.
+        window.grab_set()
+        buttons = Frame(window)
+        buttons.pack(side=BOTTOM, pady=5)
+        mode = StringVar(value='curve')
+        mode_row = Frame(window)
+        mode_row.pack(side=TOP, pady=5)
+        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
+        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
+            Radiobutton(mode_row, text=text, variable=mode, value=value,
+                        command=lambda: show_rows()).pack(side=LEFT, padx=5)
+        canvas = Canvas(window, height=400, highlightthickness=0)
+        scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll_bar.set)
+        scroll_bar.pack(side=RIGHT, fill=Y)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        rows_frame = Frame(canvas)
+        canvas.create_window((0, 0), window=rows_frame, anchor='nw')
+        # The canvas is as wide as the rows, and scrolls over all of them.
+        rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
+                                                                       width=rows_frame.winfo_reqwidth()))
+
+        def add_field(grid_row, grid_column, rows, column):
+            """Put on the grid the list of choices of one column for the rows (their index) of a curve."""
+            field = ttk.Combobox(rows_frame, values=[value.capitalize() for value in FORMAT_COLUMNS[column][1]],
+                                 state='readonly', width=12)
+            field.set(drawing_text(draft, rows, column))
+            field.bind('<<ComboboxSelected>>',
+                       lambda event: set_drawing(draft, rows, column, field.get().lower()))
+            field.grid(row=grid_row, column=grid_column, padx=2, pady=1)
+
+        def show_rows():
+            """Make the rows of the mode chosen from the copy of the table, in place of the ones shown."""
+            for child in rows_frame.winfo_children():
+                child.destroy()
+            blocks = [("Name", format_rows(draft, suffix))] if mode.get() == 'curve' else [
+                (f"File: {file}", rows) for file, rows in format_file_rows(draft, suffix)]
+            grid_row = 0
+            for title, curves in blocks:
+                Label(rows_frame, text=title).grid(row=grid_row, column=0, sticky='w', padx=2, pady=(6, 1))
+                for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=1):
+                    Label(rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
+                for grid_row, (name, rows) in enumerate(curves, start=grid_row + 1):
+                    Label(rows_frame, text=name).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
+                    for grid_column, column in enumerate(FORMAT_COLUMNS, start=1):
+                        add_field(grid_row, grid_column, rows, column)
+                grid_row += 1
+            canvas.yview_moveto(0)
+
+        def ok():
+            folder['table'] = draft
+            window.destroy()
+
+        show_rows()
+        Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
+        Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
+
     def list_items(kind):
         """(text, (full name, unit)) of each curve of the table of the folder of the kind ('curves': only the curves,
         see curves_of; 'columns': every column; see scan_folder), for a list: the plot finds the curve in each file by
@@ -2030,6 +2149,9 @@ def create_interface():
     line_size = DoubleVar(value=DEFAULT_LINE_SIZE)
     line_size_field = Entry(content_frame, textvariable=line_size, width=5)
     line_size_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, sticky='w')
+    # Window to choose how each curve is drawn.
+    Button(content_frame, text="Manual Format", command=lambda: open_manual_format()).grid(
+        column=7, row=row_interface, padx=(20, 5), pady=1, sticky='w', columnspan=2)
     balloon_on_focus_out({line_size_field: (line_size, DEFAULT_LINE_SIZE)},
                          lambda: line_size_problem(line_size_field.get()))
     row_interface +=1
