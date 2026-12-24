@@ -769,6 +769,36 @@ def test_fill_bar_sizes_follow_bar_width_except_the_ones_of_manual_format():
     assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 90]
 
 
+def test_fill_selected_fractions_writes_only_in_the_fraction_curves():
+    table = screen_table()
+    table.loc[5, "user_kind"] = "Fraction"
+    gui_rules.fill_selected_fractions(table, "2,3")
+    assert list(table["user_selected_fractions"]) == ["", "", "", "", "", "2,3"]
+
+
+@pytest.mark.parametrize("name, non_fraction", [("12", False), ("A1", False), ("1.A.12", False), ("Waste", True),
+                                                ("Out 1", True), ("Injection", True)])
+def test_is_non_fraction_is_true_with_more_than_3_characters_that_are_not_digits(name, non_fraction):
+    assert gui_rules.is_non_fraction(name) == non_fraction
+
+
+def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
+    for file, names in (("a.asc", ("1", "2", '"Waste"')), ("b.asc", ("2", "3"))):
+        rows = "\n".join(f"{i},0\t{name}" for i, name in enumerate(names))
+        (tmp_path / file).write_text(f"Fraction\t\nml\tFraction\n{rows}", encoding="latin-1")
+    table = reader.scan_folder(tmp_path)[3]
+    assert gui_rules.folder_fractions(table, tmp_path) == ["1", "2", "Waste", "3"]
+
+
+@pytest.mark.parametrize("count, problem", [
+    (0, "No fractions found in the files of the Source folder"),
+    (500, None),
+    (501, "Too many fractions to show (501): check the Type of the curves in Manual Curve Edit"),
+])
+def test_fractions_list_problem_tells_none_or_too_many(count, problem):
+    assert gui_rules.fractions_list_problem([str(number) for number in range(count)]) == problem
+
+
 def test_style_column_is_the_one_of_what_is_drawn():
     table = screen_table()
     assert gui_rules.style_column(table, [1, 2]) == "user_line_style"
@@ -1072,7 +1102,7 @@ def test_figure_size_problem_is_none_for_big_images_inside_the_range(dpi, width,
 
 @pytest.mark.parametrize("changes, problem", [
     ({}, None),  # the values of the window when it opens
-    ({"selected_bar_width": "abc"}, "Bar Width must be a number"),
+    ({"selected_bar_width": "abc"}, "Width must be a number"),
     ({"selected_line_size": "50"}, "Line Size must be above 0 and up to 20"),
     ({"selected_line_size": "50", "line_unit": "%"}, None),
     ({"selected_bar_height": "0"}, "Height (Y %) must be above 0 and up to 1000"),
@@ -1277,7 +1307,7 @@ def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance
     ("1001", "20", "75", "75", "Name Label Size (% X Interval) must be above 0 and up to 1000"),
     ("100", "1001", "75", "75", "Name Label Distance (% Mark Height) must be between -1000 and 1000"),
     ("100", "20", "-1001", "75", "Name Label Height Oscillate must be between -1000 and 1000"),
-    ("100", "20", "75", "1001", "Name Label Position must be between -1000 and 1000"),
+    ("100", "20", "75", "1001", "Name Horizontal Shift (% X Interval) must be between -1000 and 1000"),
 ])
 def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size, distance, oscillate, position, problem):
     assert labels_problem(size, distance, oscillate, position) == problem

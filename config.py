@@ -58,12 +58,12 @@ class PlotConfig:
 
     # Fractions only
     plot_frac_names: bool = True  # names of the fractions; a categorical custom axis always shows its names
-    selected_fractions: str = '2,3,4,5'
+    selected_fractions: str = '2,3,4,5'  # the plot takes the ones of each curve from the table (user_selected_fractions)
     fraction_names_auto: bool = True  # names of all the fractions
     frac_names_selected: bool = False  # names of the selected fractions, with their own format
     frac_marks_all: bool = True  # marks (bar, line or dots) of all the fractions
     frac_marks_selected: bool = False  # marks of the selected fractions, over the others
-    # The marks and the names of the selected fractions ("Selected Format"), used when one of the two above is of them.
+    # The marks and the names of the selected fractions ("Marks Format" and "Names Format").
     selected_draw_as: str = "bar"  # "bar", "line" or "point"
     # Each size is in points, or, with its ..._percent True, a part of the x interval of a fraction (0.5 = half of it).
     selected_bar_width: float = 0.8
@@ -77,7 +77,7 @@ class PlotConfig:
     selected_label_size: float = 8
     selected_label_size_ratio: float = 1.0
     selected_label_distance: float = 0.2
-    selected_label_center: float = 0.75
+    selected_label_center: float = 0.375
 
     # Categorical values: bars with names (the fractions, or a categorical custom axis)
     cat_label_size: float = 8  # largest size of the names
@@ -87,7 +87,7 @@ class PlotConfig:
     cat_label_size_ratio: float = 1.0
     cat_label_distance: float = 0.2
     cat_label_height_offset: float = 0.75
-    cat_label_center: float = 0.75
+    cat_label_center: float = 0.375  # from the start of the bar to the middle of the name, as a part of the x interval
 
     # Title
     title_font: str = 'Arial'

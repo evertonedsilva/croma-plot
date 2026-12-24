@@ -401,6 +401,7 @@ def window_table(cfg, folder, correct_all=False):
     on (see enable_by_options). correct_all: "Correct All X Units To" is marked."""
     table = reader.scan_folder(folder)[3]
     gui_rules.fill_typed_units(table, [], use_file_units=False)
+    gui_rules.fill_selected_fractions(table, cfg.selected_fractions)
     if cfg.free_x:
         return mark_axes(cfg, table)
     gui_rules.fill_x_units(table, cfg.x_unit, correct_all)
@@ -551,6 +552,17 @@ def test_the_selected_fractions_have_their_own_marks_and_names():
     assert [text.get_fontsize() for text in axes.texts] == [3, 5, 3]
     # The name is above its own mark.
     assert axes.texts[1].get_position()[1] > 5 > axes.texts[0].get_position()[1]
+
+
+def test_the_selected_fractions_come_from_the_table(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, fraction_names_auto=False, frac_names_selected=True,
+                     selected_fractions='30')
+    table = window_table(cfg, tmp_path)
+    gui_rules.fill_selected_fractions(table, "20")
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    assert [text.get_text() for text in figure.axes[0].texts] == ["20"]
 
 
 def draw_selected_fraction(**settings):
@@ -1520,6 +1532,17 @@ def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
     plt.close(figure)
     assert "Waste" not in [text.get_text() for text in default_axes.texts]
     assert "Waste" in [text.get_text() for text in nothing_hidden.texts]
+
+
+def test_plot_fractions_draws_waste_only_when_it_is_selected():
+    data = pd.DataFrame({"x": [1.0, 2.0, 3.0], "names": ["1", "Waste", "3"]})
+    axes = plt.figure().gca()
+    cfg = PlotConfig(frac_names_selected=True, frac_marks_selected=True, selected_fractions='Waste')
+    plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2), axes)
+    plt.close()
+    assert [text.get_text() for text in axes.texts] == ["1", "Waste", "3"]
+    # The bars of "All" (1 and 3), then the one of the selected Waste.
+    assert [bar.get_x() for bar in axes.patches] == [1, 3, 2]
 
 
 def test_plot_gradient_draws_on_the_given_axes():

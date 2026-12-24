@@ -488,8 +488,9 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     frac_marks_selected, drawn over the ones of all the fractions (frac_marks_all), and their names with
     frac_names_selected, in place of the ones that all the fractions have (fraction_names_auto).
 
-    The names in hidden_names (Waste / Out 1) get no bar and no name. warn, if given, is called with the message
-    "Fractions not found: ..." when a selected fraction is not in the file.
+    The names in hidden_names (Waste / Out 1) get no bar and no name, unless they are selected fractions: "All" still
+    leaves them out. warn, if given, is called with the message "Fractions not found: ..." when a selected fraction is
+    not in the file.
     """
     color = style.color or color
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
@@ -498,11 +499,14 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         return None
     fraction_data[names] = fraction_data[names].map(fraction_name)
 
-    fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], hidden_names)
-    fraction_data = fraction_data[~fraction_data[names].isin(hidden_names)]
     # The selected fractions (e.g. the ones that went to a gel); none while "Selected" is off in the names and the marks.
     use_selected = cfg.frac_names_selected or cfg.frac_marks_selected
     selected_names = parse_selected_fractions(cfg.selected_fractions) if use_selected else []
+    never_shown = [name for name in hidden_names if name not in selected_names]
+    fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], never_shown)
+    # False for a selected Waste or Out 1: it is not in "All", nor in the means (it can be much wider than a fraction).
+    fraction_data['in_all'] = ~fraction_data[names].isin(hidden_names)
+    fraction_data = fraction_data[~fraction_data[names].isin(never_shown)]
     if warn:
         names_in_file = set(fraction_data[names].astype(str))
         not_found = [name for name in selected_names if name not in names_in_file]
@@ -521,8 +525,9 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
 
     legend_bars = None
     if cfg.frac_marks_all:
-        legend_bars = draw_heights(fraction_data, style, cfg.cat_bar_height,
-                                   fraction_data['bar_width'] * cfg.cat_bar_width, cfg.cat_bar_opacity)
+        in_all = fraction_data[fraction_data['in_all']]
+        legend_bars = draw_heights(in_all, style, cfg.cat_bar_height, in_all['bar_width'] * cfg.cat_bar_width,
+                                   cfg.cat_bar_opacity)
 
     in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
     is_selected = in_range[names].isin(selected_names)
@@ -533,7 +538,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         points_per_x = axes.get_window_extent().width * 72 / axes.figure.dpi / delta_x
         if cfg.selected_dot_percent if is_point else cfg.selected_line_percent:
             # The last fraction of the file has width 0 (no next one): it does not count in the mean.
-            intervals = in_range.loc[in_range['bar_width'] > 0, 'bar_width']
+            intervals = in_range.loc[in_range['in_all'] & (in_range['bar_width'] > 0), 'bar_width']
             interval = 0 if intervals.empty else mean_fraction_width(intervals)
             size *= interval * points_per_x / (POINT_WIDTH if is_point else 1)
         selected = in_range[is_selected]
@@ -545,9 +550,10 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         draw_heights(selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size),
                      cfg.selected_bar_height, widths, cfg.selected_bar_opacity)
 
-    named = in_range if cfg.fraction_names_auto else in_range[is_selected & cfg.frac_names_selected]
+    named = in_range[(in_range['in_all'] & cfg.fraction_names_auto) | (is_selected & cfg.frac_names_selected)]
     if cfg.plot_frac_names and not named.empty:
-        bar_width_mean = mean_fraction_width(named['bar_width'])
+        measured = named[named['in_all']] if named['in_all'].any() else named
+        bar_width_mean = mean_fraction_width(measured['bar_width'])
         # Labels alternate between two heights so neighbours don't overlap.
         for i, (index, row) in enumerate(named.iterrows()):
             if is_selected[index] and cfg.frac_names_selected:
@@ -563,7 +569,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
             updown = fontsize * cfg.cat_label_height_offset * delta_y * 0.005
             # The bars start at the bottom of the axis, which is not always zero. The distance between their top and the
             # names is a percentage of their height.
-            axes.text(row[volume] + center * bar_width_mean / 2,
+            axes.text(row[volume] + center * bar_width_mean,
                       y_axis.min + delta_y * height * (1 + distance) + (i % 2) * updown, row[names],
                       ha='center',
                       fontsize=fontsize,
@@ -1188,9 +1194,11 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                 bars = plot_curve(cfg, df_data_raw, volume, fraction_names, style, x_axis, y1_axis, main_axes, color,
                                   legend_label)
             else:
-                bars = plot_fractions(replace(cfg, cat_bar_width=style.bar_size / 100), df_data_raw, volume,
-                                      fraction_names, legend_label, x_axis, y1_axis, main_axes, warn=warn, color=color,
-                                      style=style)
+                row = file_rows[file_rows["column_id"] == fraction_names].iloc[0]
+                curve_cfg = replace(cfg, cat_bar_width=style.bar_size / 100,
+                                    selected_fractions=row["user_selected_fractions"])
+                bars = plot_fractions(curve_cfg, df_data_raw, volume, fraction_names, legend_label, x_axis, y1_axis,
+                                      main_axes, warn=warn, color=color, style=style)
                 if not (cfg.frac_names_selected or cfg.frac_marks_selected):
                     bars = None  # every fraction is alike: they are not in the legend
             if bars is not None:

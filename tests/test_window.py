@@ -91,7 +91,7 @@ def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
 
 
 @pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
-@pytest.mark.parametrize("title", ["Manual Edit", "Manual Format"])
+@pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Format"])
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, mode):
     def steps(window):
         named(window, tkinter.Radiobutton, mode).invoke()
@@ -106,17 +106,21 @@ def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title
     use_window(WITH_UNITS, steps)
 
 
-def test_selected_format_is_on_only_with_selected_and_keeps_what_was_chosen(use_window):
+def mark_selected(window, title):
+    """Mark the "Selected" of the row of the button title, e.g. "Marks Format"."""
+    named(named(window, tkinter.Button, title).master, tkinter.Checkbutton, "Selected").invoke()
+
+
+def test_each_format_is_on_only_with_its_selected_and_keeps_what_was_chosen(use_window):
     def open_window(window):
-        named(window, tkinter.Button, "Selected Fractions Format").invoke()
+        named(window, tkinter.Button, "Marks Format").invoke()
         return next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
 
     def steps(window):
-        button = named(window, tkinter.Button, "Selected Fractions Format")
-        assert button["state"] == "disabled"
-        # The first "Selected" is the one of the names.
-        named(window, tkinter.Checkbutton, "Selected").invoke()
-        assert button["state"] == "normal"
+        buttons = [named(window, tkinter.Button, title) for title in ("Names Format", "Marks Format")]
+        assert [button["state"] for button in buttons] == ["disabled", "disabled"]
+        mark_selected(window, "Marks Format")
+        assert [button["state"] for button in buttons] == ["disabled", "normal"]
         opened = open_window(window)
         named(opened, tkinter.Radiobutton, "Dots").invoke()
         named(opened, tkinter.Button, "OK").invoke()
@@ -126,10 +130,29 @@ def test_selected_format_is_on_only_with_selected_and_keeps_what_was_chosen(use_
     use_window(WITH_UNITS, steps)
 
 
-def test_another_unit_in_selected_format_puts_its_default_value_in_the_field(use_window):
+def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
+    text = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
+        f"{i},0\t{i * 10},0\t{i},0\t{name}" for i, name in enumerate(("1", "2", "3", '"Waste"')))
+
     def steps(window):
         named(window, tkinter.Checkbutton, "Selected").invoke()
-        named(window, tkinter.Button, "Selected Fractions Format").invoke()
+        choose = named(window, tkinter.Button, "Pick Fractions")
+        field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
+        choose.invoke()
+        opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        assert [box["text"] for box in widgets(opened, tkinter.Checkbutton)] == ["1", "2", "3", "Waste"]
+        named(opened, tkinter.Button, "Select All").invoke()
+        named(opened, tkinter.Button, "Deselect Non-Fractions").invoke()
+        named(opened, tkinter.Button, "OK").invoke()
+        assert field.get() == "1,2,3"
+
+    use_window(text, steps)
+
+
+def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_window):
+    def steps(window):
+        mark_selected(window, "Marks Format")
+        named(window, tkinter.Button, "Marks Format").invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         # The bars, the line and the dots, in this order; an Entry that is not a Combobox (which is an Entry too).
         boxes = widgets(opened, ttk.Combobox)

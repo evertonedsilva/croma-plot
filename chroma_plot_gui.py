@@ -6,12 +6,14 @@ from tkinter import scrolledtext
 from tkinter import ttk
 
 from config import PlotConfig
-from plotting import check_and_process_files_to_plot
+from plotting import check_and_process_files_to_plot, parse_selected_fractions
 from reader import COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, scan_folder, table_wavelengths
 from gui_rules import (bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
-                       fill_column_full_names, fill_full_names, fill_line_sizes, fill_typed_units, fill_x_units,
-                       folder_message, folders_missing, font_sizes_problem, forget_drawings_of_axis,
+                       fill_column_full_names, fill_full_names, fill_line_sizes, fill_selected_fractions,
+                       fill_typed_units, fill_x_units,
+                       folder_fractions, folder_message, folders_missing, font_sizes_problem,
+                       forget_drawings_of_axis, fractions_list_problem,
                        installed_fonts, kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
                        line_size_problem, named_rows, NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem,
                        options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
@@ -19,7 +21,7 @@ from gui_rules import (bars_problem, choice_button_text, copy_full_names, curve_
                        selected_fractions_problem, set_curve_axis, set_x_column, shown_rows, single_choice_button_text,
                        standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
                        without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
-from manual_windows import ManualEdit, ManualFormat, SelectedFormat
+from manual_windows import ChooseFractions, ManualEdit, ManualFormat, MarksFormat, NamesFormat
 
 # Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
 # "Select ..." always fits.
@@ -50,7 +52,7 @@ DEFAULT_BAR_OPACITY = 50
 DEFAULT_LABEL_SIZE_PERCENT = 100
 DEFAULT_LABEL_DISTANCE = 20
 DEFAULT_LABEL_OSCILLATE = 75
-DEFAULT_LABEL_POSITION = 75
+DEFAULT_LABEL_POSITION = 37.5
 # Limits of the axes when the window opens (typed in the fields; they are used only with "Custom:").
 DEFAULT_X_MIN = 3
 DEFAULT_X_MAX = 160
@@ -435,11 +437,13 @@ class PlotOptions:
         Checkbutton(self.curves_row, text="Plot Fraction Names", variable=self.plot_frac_names).pack(side=LEFT)
         # Button of the window to edit the curves by hand (the columns with the free x and y columns: see
         # open_edit_curves): alone in its row, in the center, as "Manual Format".
-        Button(self.window.content_frame, text="Manual Edit", command=self.window.open_edit_curves).grid(
+        Button(self.window.content_frame, text="Manual Curve Edit", command=self.window.open_edit_curves).grid(
             column=0, row=self.plot_first_row + 1, pady=(2, 0), columnspan=21)
 
     def make_fraction_options(self):
         """The rows of PLOT OPTIONS with the options of the fractions."""
+        # The format of the selected fractions; the button of each part is on only with the "Selected" of its row.
+        self.selected_format = dict(SELECTED_FORMAT_DEFAULTS)
         # Which fractions have their names in the plot: with both, the selected ones have their own format.
         names_row = Frame(self.plot_options)
         names_row.grid(column=1, row=2, columnspan=9, sticky='w', pady=1)
@@ -449,6 +453,9 @@ class PlotOptions:
         self.frac_names_selected = BooleanVar(value=False)
         Checkbutton(names_row, text="Selected", variable=self.frac_names_selected,
                     command=self.apply_selected).pack(side=LEFT)
+        self.names_format_button = Button(names_row, text="Names Format", state=DISABLED,
+                                          command=lambda: NamesFormat(self.selected_format, self.selected_format.update))
+        self.names_format_button.pack(side=LEFT, padx=(10, 5))
 
         # Which fractions have their marks (bars, line or dots): with both, the selected ones are over the others.
         marks_row = Frame(self.plot_options)
@@ -459,29 +466,54 @@ class PlotOptions:
         self.frac_marks_selected = BooleanVar(value=False)
         Checkbutton(marks_row, text="Selected", variable=self.frac_marks_selected,
                     command=self.apply_selected).pack(side=LEFT)
+        self.marks_format_button = Button(marks_row, text="Marks Format", state=DISABLED,
+                                          command=lambda: MarksFormat(self.selected_format, self.selected_format.update))
+        self.marks_format_button.pack(side=LEFT, padx=(10, 5))
 
-        # The selected fractions, separated by commas, and the window with their format: on only while the names or the
+        # The selected fractions, separated by commas, and the window to choose them: on only while the names or the
         # marks are of them.
-        Label(names_row, text="Selected Fractions:").pack(side=LEFT, padx=(30, 2))
+        selected_row = Frame(self.plot_options)
+        selected_row.grid(column=1, row=4, columnspan=9, sticky='w', pady=1)
+        Label(selected_row, text="Selected Fractions:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
         self.fraction_names_user = StringVar(value=DEFAULT_SELECTED_FRACTIONS)
-        self.fraction_names_field = Entry(names_row, state=DISABLED, textvariable=self.fraction_names_user,
+        self.fraction_names_user.trace_add('write', self.write_selected_fractions)
+        self.fraction_names_field = Entry(selected_row, state=DISABLED, textvariable=self.fraction_names_user,
                                           width=SELECTED_FRACTIONS_FIELD_WIDTH)
         self.fraction_names_field.pack(side=LEFT, padx=(2, 5))
         self.window.balloon_on_focus_out({self.fraction_names_field: (self.fraction_names_user,
                                                                       DEFAULT_SELECTED_FRACTIONS)},
                                          lambda: selected_fractions_problem(self.fraction_names_field.get()))
-        self.selected_format = dict(SELECTED_FORMAT_DEFAULTS)
-        self.selected_format_button = Button(
-            marks_row, text="Selected Fractions Format", state=DISABLED,
-            command=lambda: SelectedFormat(self.selected_format, self.selected_format.update))
-        self.selected_format_button.pack(side=LEFT, padx=(30, 5))
+        # The fractions of the files, for the window "Pick Fractions": None until they are read.
+        self.found_fractions = None
+        self.choose_fractions_button = Button(selected_row, text="Pick Fractions", state=DISABLED,
+                                              command=self.open_choose_fractions)
+        self.choose_fractions_button.pack(side=LEFT, padx=5)
+
+    def write_selected_fractions(self, *_):
+        # "Selected Fractions" writes in the table of the folder when it is typed, a folder is chosen or "Manual Edit"
+        # changes the kinds of the curves.
+        fill_selected_fractions(self.window.folder['table'], self.fraction_names_user.get())
 
     def has_selected(self):
         """True while the names or the marks are of the selected fractions."""
         return self.frac_names_selected.get() or self.frac_marks_selected.get()
 
     def apply_selected(self):
-        set_enabled(self.has_selected(), [self.fraction_names_field, self.selected_format_button])
+        set_enabled(self.frac_names_selected.get(), [self.names_format_button])
+        set_enabled(self.frac_marks_selected.get(), [self.marks_format_button])
+        set_enabled(self.has_selected(), [self.fraction_names_field, self.choose_fractions_button])
+
+    def open_choose_fractions(self):
+        # The files are read only at the first click, and again after a new folder or "Manual Edit" (found_fractions).
+        if self.found_fractions is None:
+            self.found_fractions = folder_fractions(self.window.folder['table'],
+                                                    self.window.folders.source_dir_var.get())
+        problem = fractions_list_problem(self.found_fractions)
+        if problem:
+            messagebox.showwarning("Pick Fractions", problem)
+            return
+        ChooseFractions(self.found_fractions, parse_selected_fractions(self.fraction_names_user.get()),
+                        self.fraction_names_user.set)
 
     def keep_plot_options_by_mode(self, opened):
         """Opening the PLOT OPTIONS block shows all of its widgets; in the custom mode the frame of the
@@ -1187,7 +1219,7 @@ class TextValues:
         cat_label_oscillate_field = Entry(frac_labels, textvariable=self.cat_label_height_offset_percent, width=5)
         cat_label_oscillate_field.grid(column=1, row=1, padx=(2, 5), pady=1, sticky='w')
 
-        Label(frac_labels, text="Name Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, sticky='e')
+        Label(frac_labels, text="Name Horizontal Shift (% X Interval):").grid(column=2, row=1, padx=(25, 2), pady=1, sticky='e')
         self.cat_label_center_percent = DoubleVar(value=DEFAULT_LABEL_POSITION)
         cat_label_position_field = Entry(frac_labels, textvariable=self.cat_label_center_percent, width=5)
         cat_label_position_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
@@ -1339,6 +1371,8 @@ class MainWindow:
         self.custom_axes.fill_axes_lists()
         # Only the curves that the options choose are on (sync_enabled).
         self.options.sync_enabled()
+        self.options.found_fractions = None
+        self.options.write_selected_fractions()
         self.format.write_line_sizes()
 
     def manual_suffix(self, title):
@@ -1351,7 +1385,7 @@ class MainWindow:
         return suffix
 
     def open_edit_curves(self):
-        suffix = self.manual_suffix("Manual Edit")
+        suffix = self.manual_suffix("Manual Curve Edit")
         if suffix is None:
             return
         if not self.edit_state['edit_window_opened']:
@@ -1365,6 +1399,8 @@ class MainWindow:
         self.folder['table'] = table
         # A curve that became a fraction, or stopped being one, has the other bar size of the main window.
         self.format.write_bar_sizes()
+        self.options.found_fractions = None
+        self.options.write_selected_fractions()
         # The x units may have changed: the list of the Use Only X Data In box is made again.
         self.x_unit.refresh_x_units_box()
         # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
@@ -1539,7 +1575,6 @@ class MainWindow:
         parameters['lang']=self.options.lang.get()
 
 
-        parameters['selected_fractions']= self.options.fraction_names_user.get()
         parameters['fraction_names_auto']=self.options.fraction_names_aut.get()
         parameters['frac_names_selected'] = self.options.frac_names_selected.get()
         parameters['frac_marks_all'] = self.options.frac_marks_all.get()

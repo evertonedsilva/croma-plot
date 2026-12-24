@@ -1,4 +1,5 @@
-"""The windows "Manual Edit" and "Manual Format", that edit the table of the folder."""
+"""The windows "Manual Edit" and "Manual Format", that edit the table of the folder, and the ones of the selected
+fractions."""
 from tkinter import *
 from tkinter import colorchooser
 from tkinter import messagebox
@@ -6,7 +7,8 @@ from tkinter import ttk
 
 from plotting import LINE_STYLES, MARKERS
 from reader import COLUMN
-from gui_rules import selected_format_problem, SELECTED_FORMAT_FIELDS, SELECTED_SIZE_UNITS
+from gui_rules import (is_non_fraction, selected_format_problem, SELECTED_FORMAT_FIELDS, selected_fractions_problem,
+                       SELECTED_SIZE_UNITS)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, bar_size_problem, curve_rows,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
                        format_rows, line_size_problem, mark_x_column, NO_CHOICE, set_drawing, size_column, style_column,
@@ -81,7 +83,7 @@ class ManualEdit(ManualWindow):
     fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
     "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File
     Units" is marked."""
-    title = "Manual Edit"
+    title = "Manual Curve Edit"
 
     def __init__(self, table, suffix, when_ok, custom, use_file_units):
         super().__init__(table, suffix, when_ok)
@@ -288,44 +290,28 @@ class ManualEdit(ManualWindow):
 
 
 class SelectedFormat:
-    """Window "Selected Format": how the marks and the names of the selected fractions are drawn. values are the ones of
-    SELECTED_FORMAT_DEFAULTS; OK gives the new ones to when_ok, Cancel closes with no change."""
+    """What "Names Format" and "Marks Format" have in common: a window with a part of the format of the selected
+    fractions. values are the ones of SELECTED_FORMAT_DEFAULTS; OK gives them to when_ok, with what was changed, and
+    Cancel closes with no change. Each window has its title and makes its rows (make_fields)."""
+    title = ""
 
     def __init__(self, values, when_ok):
         self.when_ok = when_ok
         self.texts = {name: StringVar(value=value) for name, value in values.items()}
         self.window = Toplevel()
-        self.window.title("Selected Format")
+        self.window.title(self.title)
         # While it is open, the main window waits.
         self.window.grab_set()
-
-        row = self.make_row("SELECTED MARKS:", 0)
-        Label(row, text="Draw as:").pack(side=LEFT, padx=(5, 2))
-        for text, value in (("Bar", 'bar'), ("Line", 'line'), ("Dots", 'point')):
-            Radiobutton(row, text=text, variable=self.texts["selected_draw_as"], value=value).pack(side=LEFT)
-        row = self.make_row("", 1)
-        for setting in SELECTED_SIZE_UNITS:
-            self.add_size_field(row, setting)
-        row = self.make_row("", 2)
-        self.add_field(row, "selected_bar_height")
-        self.add_field(row, "selected_bar_opacity")
-        row = self.make_row("SELECTED NAMES:", 3)
-        self.add_field(row, "selected_label_size")
-        self.add_field(row, "selected_label_size_ratio")
-        row = self.make_row("", 4)
-        self.add_field(row, "selected_label_distance")
-        self.add_field(row, "selected_label_center")
-
+        self.make_fields()
         buttons = Frame(self.window)
-        buttons.grid(row=5, column=0, columnspan=2, pady=10)
+        buttons.pack(side=TOP, pady=10)
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
         Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
 
-    def make_row(self, title, number):
-        """A row of the window, with its title on the left; returns the frame of its fields."""
-        Label(self.window, text=title).grid(row=number, column=0, padx=5, pady=3, sticky='e')
+    def make_row(self):
+        """A new row of the window: the frame of its fields."""
         row = Frame(self.window)
-        row.grid(row=number, column=1, padx=(0, 10), pady=3, sticky='w')
+        row.pack(side=TOP, anchor='w', padx=10, pady=3)
         return row
 
     def add_field(self, row, setting):
@@ -354,9 +340,92 @@ class SelectedFormat:
         values ={name: text.get() for name, text in self.texts.items()}
         problem = selected_format_problem(values)
         if problem:
-            messagebox.showwarning("Selected Format", problem, parent=self.window)
+            messagebox.showwarning(self.title, problem, parent=self.window)
             return
         self.when_ok(values)
+        self.window.destroy()
+
+
+class NamesFormat(SelectedFormat):
+    """Window "Names Format": the size and the position of the names of the selected fractions."""
+    title = "Names Format"
+
+    def make_fields(self):
+        row = self.make_row()
+        self.add_field(row, "selected_label_size")
+        self.add_field(row, "selected_label_size_ratio")
+        row = self.make_row()
+        self.add_field(row, "selected_label_distance")
+        self.add_field(row, "selected_label_center")
+
+
+class MarksFormat(SelectedFormat):
+    """Window "Marks Format": how the marks of the selected fractions are drawn."""
+    title = "Marks Format"
+
+    def make_fields(self):
+        row = self.make_row()
+        Label(row, text="Draw as:").pack(side=LEFT, padx=(5, 2))
+        for text, value in (("Bar", 'bar'), ("Line", 'line'), ("Dots", 'point')):
+            Radiobutton(row, text=text, variable=self.texts["selected_draw_as"], value=value).pack(side=LEFT)
+        row = self.make_row()
+        for setting in SELECTED_SIZE_UNITS:
+            self.add_size_field(row, setting)
+        row = self.make_row()
+        self.add_field(row, "selected_bar_height")
+        self.add_field(row, "selected_bar_opacity")
+
+
+class ChooseFractions:
+    """Window "Pick Fractions": a box to mark for each fraction of names, with the ones in chosen marked. OK gives the
+    marked ones to when_ok, as the text of the field "Selected Fractions"; Cancel closes with no change."""
+    COLUMNS = 5
+
+    def __init__(self, names, chosen, when_ok):
+        self.when_ok = when_ok
+        self.window = Toplevel()
+        self.window.title("Pick Fractions")
+        # While it is open, the main window waits.
+        self.window.grab_set()
+        self.marks = {name: BooleanVar(self.window, value=name in chosen) for name in names}
+
+        top = Frame(self.window)
+        top.pack(side=TOP, fill=X, pady=5)
+        for text, command in (("Select All", lambda: self.mark(names, True)),
+                              ("Deselect All", lambda: self.mark(names, False)),
+                              ("Deselect Non-Fractions", lambda: self.mark(filter(is_non_fraction, names), False))):
+            Button(top, text=text, command=command).pack(side=LEFT, expand=True, padx=5)
+        buttons = Frame(self.window)
+        buttons.pack(side=BOTTOM, pady=5)
+        Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
+        Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
+
+        canvas = Canvas(self.window, height=300, highlightthickness=0)
+        scroll_bar = Scrollbar(self.window, orient=VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll_bar.set)
+        scroll_bar.pack(side=RIGHT, fill=Y)
+        canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        boxes = Frame(canvas)
+        canvas.create_window((0, 0), window=boxes, anchor='nw')
+        # The canvas is as wide as the boxes, and scrolls over all of them.
+        boxes.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
+                                                                 width=boxes.winfo_reqwidth()))
+        boxes.columnconfigure(tuple(range(self.COLUMNS)), minsize=80)
+        for index, (name, mark) in enumerate(self.marks.items()):
+            Checkbutton(boxes, text=name, variable=mark).grid(row=index // self.COLUMNS, column=index % self.COLUMNS,
+                                                              sticky='w', padx=5)
+
+    def mark(self, names, on):
+        for name in names:
+            self.marks[name].set(on)
+
+    def ok(self):
+        text = ",".join(name for name, mark in self.marks.items() if mark.get())
+        problem = selected_fractions_problem(text)
+        if problem:
+            messagebox.showwarning("Pick Fractions", problem, parent=self.window)
+            return
+        self.when_ok(text)
         self.window.destroy()
 
 

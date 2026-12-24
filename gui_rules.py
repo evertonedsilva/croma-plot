@@ -2,6 +2,8 @@
 the folder."""
 import io
 import math
+import os
+import re
 from typing import NamedTuple
 
 import pandas as pd
@@ -9,8 +11,9 @@ from matplotlib import font_manager
 from matplotlib.figure import Figure
 
 from config import PlotConfig
-from plotting import LINE_STYLES, parse_selected_fractions, settings_problem
-from reader import COLUMN, column_key, CURVE, curves_of, drawing_of_kind, NO_UNIT, sort_units, table_full_name
+from plotting import fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
+from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, NO_UNIT, read_export_file, sort_units,
+                    table_full_name)
 
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
 NO_CHOICE = '—'
@@ -40,6 +43,8 @@ MIN_FONT_SIZE = 1
 MAX_FONT_SIZE = 72
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
+# The most names that "Pick Fractions" shows: a curve of numbers marked as a fraction can have thousands.
+MAX_LISTED_FRACTIONS = 500
 # Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
 FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
@@ -323,6 +328,43 @@ def fill_bar_sizes(table, text):
     changes nothing."""
     if bar_size_problem(text) is None:
         table["user_bar_size"] = table["user_bar_size"].where(table["user_bar_sized"].astype(bool), float(text))
+
+
+def fill_selected_fractions(table, text):
+    """Write in the table of the folder the fractions typed in "Selected Fractions" (user_selected_fractions), only in
+    the fraction curves."""
+    table["user_selected_fractions"] = ""
+    table.loc[table["user_kind"] == "Fraction", "user_selected_fractions"] = text
+
+
+def folder_fractions(table, folder):
+    """The names of the fractions of every fraction curve (user_kind) of the table of the folder, each one once, in the
+    order of the files. The files are read whole, so it can take a while; one that cannot be read is left out (PLOT
+    tells why)."""
+    names = []
+    for file, curves in table[table["user_kind"] == "Fraction"].groupby("file", sort=False):
+        try:
+            data = read_export_file(os.path.join(folder, file), column_ids=True)
+        except Exception:
+            continue
+        for column in curves["column_id"]:
+            if column in data:
+                names += [fraction_name(value) for value in data[column].dropna()]
+    return list(dict.fromkeys(names))
+
+
+def fractions_list_problem(names):
+    """Reason why "Pick Fractions" cannot show the names, or None."""
+    if not names:
+        return "No fractions found in the files of the Source folder"
+    if len(names) > MAX_LISTED_FRACTIONS:
+        return f"Too many fractions to show ({len(names)}): check the Type of the curves in Manual Curve Edit"
+    return None
+
+
+def is_non_fraction(name):
+    """True for a name with more than 3 characters that are not digits, e.g. "Waste", "Out 1" or "Injection"."""
+    return len(re.sub(r'\d', '', name)) > 3
 
 
 def fill_line_sizes(table, text):
@@ -702,10 +744,10 @@ def folder_message(unreadable, file_count):
     return f"{file_count} files were read successfully"
 
 
-# "Selected Format": the number fields of the window, by the setting of PlotConfig that each one gives: (name, value when
-# the window opens, minimum, maximum, minimum_allowed, how many times the setting is in the typed value: 100 for a %).
+# "Names Format" and "Marks Format": their number fields, by the setting of PlotConfig that each one gives: (name, value
+# when the window opens, minimum, maximum, minimum_allowed, how many times the setting is in the typed value: 100 for a %).
 SELECTED_FORMAT_FIELDS = {
-    "selected_bar_width": ("Bar Width", 80, 0, MAX_BAR_PERCENT, False, 1),
+    "selected_bar_width": ("Width", 80, 0, MAX_BAR_PERCENT, False, 1),
     "selected_line_size": ("Line Size", 1, 0, MAX_LINE_SIZE, False, 1),
     "selected_dot_size": ("Dot Size", 1, 0, MAX_LINE_SIZE, False, 1),
     "selected_bar_height": ("Height (Y %)", 20, 0, MAX_BAR_PERCENT, False, 100),
@@ -713,21 +755,21 @@ SELECTED_FORMAT_FIELDS = {
     "selected_label_size": ("Size", 8, MIN_FONT_SIZE, MAX_FONT_SIZE, True, 1),
     "selected_label_size_ratio": ("Size (% X Interval)", 100, 0, MAX_BAR_PERCENT, False, 100),
     "selected_label_distance": ("Distance (% Mark Height)", 20, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100),
-    "selected_label_center": ("Position (%)", 75, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100)}
-# The sizes of "Selected Format" that the user types in points or in % of the x interval: (name of the unit in the values
+    "selected_label_center": ("Horizontal Shift (% X Interval)", 37.5, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100)}
+# The sizes of "Marks Format" that the user types in points or in % of the x interval: (name of the unit in the values
 # of the window, setting of PlotConfig that is True with %, {unit: value that the field gets when it is chosen}).
 SELECTED_SIZE_UNITS = {
     "selected_bar_width": ("bar_unit", "selected_bar_percent", {"pt": 10, "%": 80}),
     "selected_line_size": ("line_unit", "selected_line_percent", {"pt": 1, "%": 10}),
     "selected_dot_size": ("dot_unit", "selected_dot_percent", {"pt": 1, "%": 50})}
-# What "Selected Format" has at the start: the texts of its fields, the drawing and the units of the sizes.
+# What "Names Format" and "Marks Format" have at the start: the texts of its fields, the drawing and the units of the sizes.
 SELECTED_FORMAT_DEFAULTS = {**{setting: str(field[1]) for setting, field in SELECTED_FORMAT_FIELDS.items()},
                             "selected_draw_as": "bar", "bar_unit": "%", "line_unit": "pt", "dot_unit": "pt"}
 
 
 def selected_format_problem(values):
-    """Reason why the values of "Selected Format" (as SELECTED_FORMAT_DEFAULTS) are not accepted, or None. Every size in
-    % accepts up to MAX_BAR_PERCENT."""
+    """Reason why the format of the selected fractions (as SELECTED_FORMAT_DEFAULTS) is not accepted, or None. Every size
+    in % accepts up to MAX_BAR_PERCENT."""
     fields = []
     for setting, (name, _, minimum, maximum, minimum_allowed, _) in SELECTED_FORMAT_FIELDS.items():
         if setting in SELECTED_SIZE_UNITS and values[SELECTED_SIZE_UNITS[setting][0]] == "%":
@@ -737,7 +779,7 @@ def selected_format_problem(values):
 
 
 def selected_format_settings(values):
-    """Parameters of the selected fractions for the PlotConfig, from the values of "Selected Format"."""
+    """Parameters of the selected fractions for the PlotConfig, from their format (as SELECTED_FORMAT_DEFAULTS)."""
     settings = {setting: float(values[setting]) / field[-1] for setting, field in SELECTED_FORMAT_FIELDS.items()}
     for setting, (unit, percent_setting, _) in SELECTED_SIZE_UNITS.items():
         settings[percent_setting] = values[unit] == "%"
@@ -756,7 +798,7 @@ BAR_PERCENT_FIELDS = (
     ("Name Label Size (% X Interval)", 0, MAX_BAR_PERCENT, False),
     ("Name Label Distance (% Mark Height)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
     ("Name Label Height Oscillate", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
-    ("Name Label Position", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True))
+    ("Name Horizontal Shift (% X Interval)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True))
 
 
 def bars_problem(texts):
