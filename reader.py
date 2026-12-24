@@ -1,4 +1,4 @@
-"""Reading of files exported by ÄKTA/Unicorn (.txt or .asc, tab-separated)."""
+"""Reading of exported chromatography files (.txt or .asc, tab-separated)."""
 import os
 import re
 from collections import Counter, namedtuple
@@ -363,10 +363,10 @@ def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=Fals
 
 
 def read_header(file_path):
-    """Read the header of a Unicorn file and return (encoding, header_size, columns).
+    """Read the header of an exported file and return (encoding, header_size, columns).
 
     columns are the cells of each column (see header_columns), as wide as the data, with the
-    columns that have no header too. Raises ValueError if the file is not an export (see read_unicorn_file).
+    columns that have no header too. Raises ValueError if the file is not an export (see read_export_file).
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
     with open(file_path, 'rb') as file:
@@ -386,7 +386,7 @@ def read_header(file_path):
 
 
 def read_header_columns(file_path):
-    """The cells of each column of the header of a Unicorn file (see header_columns), as a header-only
+    """The cells of each column of the header of an exported file (see header_columns), as a header-only
     reading gives them: the columns with no header at the end are left out (the tab at the end of every line), since
     no data is read to keep them. The ones in the middle are kept, as the reading of the whole file keeps them (see
     drop_empty_columns): otherwise the pairs after them would not be the same.
@@ -398,8 +398,8 @@ def read_header_columns(file_path):
     return columns[:kept]
 
 
-def read_unicorn_file(file_path, nrows=None, default_unit=NO_UNIT, all_x=False, full_names=False, column_ids=False):
-    """Read a Unicorn file and return a DataFrame with single-level columns.
+def read_export_file(file_path, nrows=None, default_unit=NO_UNIT, all_x=False, full_names=False, column_ids=False):
+    """Read an exported file and return a DataFrame with single-level columns.
 
     nrows: number of data rows to read; None reads all, 0 only the header (column names).
     default_unit: the unit of the x axis of a column whose header has no unit.
@@ -470,7 +470,7 @@ def find_elution_unit(columns):
     x_columns = [column for column in list(columns)[::2] if not is_untitled_without_unit(column)]
     if not x_columns:
         return None
-    # read_unicorn_file always ends the name with the unit in parentheses.
+    # read_export_file always ends the name with the unit in parentheses.
     return re.search(r'\(([^()]*)\)$', x_columns[0]).group(1)
 
 
@@ -493,7 +493,7 @@ CURVE, COLUMN = "_curve", "_column"
 # (name_curve; "" for an x axis column) and by the rule of the columns (name_column), the unit that the files have,
 # full_name (the header of the column as it is, all its words), full_name_curve (by the rule of the curves, see
 # column_pieces; "" for an x axis column), the column_id (the letter of the column in its file, see column_letter: the
-# plot finds the column in the data by it, see read_unicorn_file), and the kind and the wavelength of the curve (see
+# plot finds the column in the data by it, see read_export_file), and the kind and the wavelength of the curve (see
 # search_columns; "" for an x axis column), and the unit of the x axis of the curve in the file (x_unit: NO_UNIT if it
 # has none; "" for an x axis column), and curve: True for a value column (2nd, 4th...), the curves, and False for an
 # x axis column.
@@ -516,6 +516,16 @@ def table_full_name(suffix):
     """The column of the full name by which the curves are found in the table of a folder: by the rule of the curves
     (suffix CURVE), full_name_curve; by the rule of the columns (COLUMN), full_name, the header as it is."""
     return f"full_name{CURVE}" if suffix == CURVE else "full_name"
+
+
+def column_key(table, suffix):
+    """The full name by which the same curve (suffix CURVE) or column (COLUMN) is found in every file, with its unit:
+    the full_name_curve of each row for the curves; for the columns, the full_name (the header as it is) of an x axis
+    column and the full_name_curve of a value column, as the header of a value column can be only its unit (e.g.
+    "mAU"), the same for the value columns of different curves."""
+    if suffix == CURVE:
+        return table[table_full_name(CURVE)]
+    return table[table_full_name(CURVE)].where(table["curve"].astype(bool), table[table_full_name(COLUMN)])
 
 # Patterns of the UV curves (see search_columns), with no special character (not a letter, digit, "_" or space)
 # next to them, as in CURVE_PATTERNS. The group, if there is one, is the wavelength.

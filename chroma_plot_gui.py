@@ -11,8 +11,8 @@ from tkinter import ttk
 from matplotlib import font_manager
 
 from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
-from reader import (scan_folder, table_wavelengths, empty_table, curves_of, table_full_name, sort_units, NO_UNIT,
-                    CURVE, COLUMN)
+from reader import (scan_folder, table_wavelengths, empty_table, curves_of, table_full_name, column_key, sort_units,
+                    NO_UNIT, CURVE, COLUMN)
 from config import PlotConfig
 
 # Default wavelength when the folder has none.
@@ -325,18 +325,18 @@ def file_column(table, file, column_id):
 def curve_rows(table, rows, suffix=CURVE):
     """Which rows of the table of the curves (True or False, one for each) are the curve of the rows (True or False,
     one for each, e.g. its row in one file) in all its files: the ones with its full name and unit (as the files
-    have them), by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name)."""
-    full_name = table_full_name(suffix)
-    curve = set(zip(table.loc[rows, full_name], table.loc[rows, "unit"]))
-    return [pair in curve for pair in zip(table[full_name], table["unit"])]
+    have them), by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see column_key)."""
+    full_names = column_key(table, suffix)
+    curve = set(zip(full_names.loc[rows], table.loc[rows, "unit"]))
+    return [pair in curve for pair in zip(full_names, table["unit"])]
 
 
 def named_rows(table, curve, suffix):
     """Which rows of the table of the folder (True or False, one for each) are the curve, (full name, unit) as the files
-    have them, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name), in all its
+    have them, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see column_key), in all its
     files."""
     full_name, unit = curve
-    return (table[table_full_name(suffix)] == full_name) & (table["unit"] == unit)
+    return (column_key(table, suffix) == full_name) & (table["unit"] == unit)
 
 
 def set_curve_axis(table, curve, number, in_axis, suffix):
@@ -354,6 +354,15 @@ def set_x_column(table, rows, number):
     column = f"user_x{number}"
     table.loc[table["file"].isin(table.loc[rows, "file"]), column] = False
     table.loc[rows, column] = True
+
+
+def mark_x_column(table, rows, number, on):
+    """A click on the x axis number (1, 2 or 3) of the rows of the table in "Edit Curves - Manual": on, the rows are
+    that x axis in their files (see set_x_column); off, only the rows stop being it."""
+    if on:
+        set_x_column(table, rows, number)
+    else:
+        table.loc[rows, f"user_x{number}"] = False
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -434,7 +443,7 @@ def edit_rows(table, suffix=CURVE):
     """
     shown = shown_rows(table, suffix)
     rows = []
-    for _, curve in shown.groupby([table_full_name(suffix), "unit"], sort=False):
+    for _, curve in shown.groupby([column_key(shown, suffix), shown["unit"]], sort=False):
         rows.append(((curve["file"].iloc[0], curve["column_id"].iloc[0]),
                      {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
                       for column in edit_columns(suffix)}))
@@ -1464,8 +1473,8 @@ def create_interface():
         (see fill_full_names). In the custom mode there is no Type column and the y axes of each curve are chosen
         too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are the
         columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
-        fill_column_full_names). OK writes what was changed and makes the copy the table of the folder; Cancel closes
-        it with no change."""
+        fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). OK writes what was
+        changed and makes the copy the table of the folder; Cancel closes it with no change."""
         table = folder['table']
         # With "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, the window edits the columns (FREE_EDIT_COLUMNS).
         suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
@@ -1514,34 +1523,48 @@ def create_interface():
         custom = plot_mode.get() == 'custom'
         titles_of = edit_columns(suffix)
         columns = [column for column in titles_of if not (custom and column == "user_kind")]
-        axis_names = ("Y1", "Y2", "Y3")
+        # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
+        # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
+        # shown, to show them all again.
+        free_columns = suffix == COLUMN
+        x_boxes = []
 
         def add_titles(row, first, axes):
-            """Put on the grid row the titles of the columns, from the grid column first; with axes, "Y Axes" too."""
+            """Put on the grid row the titles of the columns, from the grid column first; with axes, "Y Axes" too, and
+            "X Axes" with the free x axis."""
             titles = [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
+            titles += ["X Axes"] if axes and free_columns else []
             for index, title in enumerate(titles, start=first):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
-        def add_axes_box(row, column, curve, index=None):
-            """Put on the grid the list of the y axes of the curve ((file, column_id) of one of its rows), to mark them
-            in the copy of the table: in all its files, or only in the row index if given. Its button shows the marked
-            ones, e.g. "Y1, Y3"."""
+        def add_axes_box(row, column, curve, index=None, letter="y"):
+            """Put on the grid the list of the y axes (letter "y") or of the x axes ("x") of the curve ((file,
+            column_id) of one of its rows), to mark them in the copy of the table: in all its files, or only in the row
+            index if given. Its button shows the marked ones, e.g. "Y1, Y3". An x axis is marked by mark_x_column."""
             button = Menubutton(rows_frame, relief=RAISED, width=10)
             menu = Menu(button, tearoff=0)
             button.config(menu=menu)
             button.grid(row=row, column=column, padx=2, pady=1)
             rows = curve_rows(draft, file_column(draft, *curve), suffix) if index is None else draft.index == index
+            axis_names = [f"{letter.upper()}{number}" for number in (1, 2, 3)]
 
             def in_axis(number):
-                return bool(draft.loc[rows, f"user_y{number}"].any())
+                return bool(draft.loc[rows, f"user_{letter}{number}"].any())
 
             def show_axes():
                 marked = [name for number, name in enumerate(axis_names, start=1) if in_axis(number)]
                 button.config(text=", ".join(marked) or NO_CHOICE)
+                for number, name in enumerate(axis_names, start=1):
+                    button.marks[name].set(in_axis(number))
 
             def mark_axis(number):
-                draft.loc[rows, f"user_y{number}"] = not in_axis(number)
-                show_axes()
+                if letter == "x":
+                    mark_x_column(draft, rows, number, not in_axis(number))
+                    for show in x_boxes:
+                        show()
+                else:
+                    draft.loc[rows, f"user_y{number}"] = not in_axis(number)
+                    show_axes()
 
             # Kept with the button: a mark that Python lets go loses its check.
             button.marks = {name: BooleanVar(button, value=in_axis(number))
@@ -1549,11 +1572,14 @@ def create_interface():
             for number, name in enumerate(axis_names, start=1):
                 menu.add_checkbutton(label=name, variable=button.marks[name],
                                      command=lambda number=number: mark_axis(number))
+            if letter == "x":
+                x_boxes.append(show_axes)
             show_axes()
 
         def add_row(row, values, first, curve=None, index=None):
             """Put on the grid row, from the grid column first, the fields of one row of the window, with its values,
-            and the list of the y axes of the curve if given (see add_axes_box); return their texts."""
+            and the list of the y axes of the curve if given (see add_axes_box), and of its x axes with the free x axis;
+            return their texts."""
             texts = {column: StringVar(value=values[column]) for column in titles_of}
             fields = {}
             for grid_column, column in enumerate(columns, start=first):
@@ -1566,6 +1592,8 @@ def create_interface():
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
             if curve is not None:
                 add_axes_box(row, first + len(columns), curve, index)
+                if free_columns:
+                    add_axes_box(row, first + len(columns) + 1, curve, index, letter="x")
 
             def follow_kind(*_):
                 # The nm field is on only with UV.
@@ -1584,6 +1612,7 @@ def create_interface():
             modes (empty by curve), so the columns and the window keep their place when the mode changes."""
             for child in rows_frame.winfo_children():
                 child.destroy()
+            x_boxes.clear()
             if mode.get() == 'curve':
                 add_titles(0, 1, custom)
                 initial = dict(edit_rows(draft, suffix))
@@ -1641,9 +1670,12 @@ def create_interface():
             wavelengths = table_wavelengths(curves_of(draft))
             fill_wavelength_list(wavelengths, kept_wavelengths(chosen_wavelengths, wavelengths))
             if custom:
-                # The lists of the y axes show the curves marked in the window, now in the table.
+                # The lists of the y axes show the curves marked in the window, now in the table, and the lists of
+                # the x axes the columns.
                 for y_axis in y_axes_columns:
                     show_axis(y_axis)
+                for x_axis in x_axes_boxes:
+                    show_x_axis(x_axis)
                 write_typed_units()
             window.destroy()
 
@@ -1653,17 +1685,16 @@ def create_interface():
     def list_items(kind):
         """(text, (full name, unit)) of each curve of the table of the folder of the kind ('curves': only the curves,
         see curves_of; 'columns': every column; see scan_folder), for a list: the plot finds the curve in each file by
-        its full name and unit (as the files have them, see table_full_name).
+        its full name and unit (as the files have them, see column_key).
 
         The same full name and unit can have more than one row (e.g. several files): once in the list. Two curves with
         the same text (e.g. files with the x axis in ml and in min) show "<full name> (<unit>)", so they can be told
         apart."""
         suffix = TABLE_SUFFIXES[kind]
-        full_name_column = table_full_name(suffix)
         table = curves_of(folder['table']) if kind == 'curves' else folder['table']
-        table = table.drop_duplicates([full_name_column, 'unit'])
+        table = table.assign(key=column_key(table, suffix)).drop_duplicates(['key', 'unit'])
         items = [(curve_label(name, unit), (full_name, unit)) for name, full_name, unit
-                 in zip(table[f'name{suffix}'], table[full_name_column], table['unit'])]
+                 in zip(table[f'name{suffix}'], table['key'], table['unit'])]
         shown = [text for text, _ in items]
         return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 

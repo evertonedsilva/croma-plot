@@ -541,6 +541,21 @@ def test_edit_rows_of_the_columns_give_one_row_for_each_column_with_its_name_and
     assert rows[TIME] == {"user_full_name_column": "Time", "user_unit": "min"}
 
 
+def test_edit_rows_of_the_columns_keep_apart_the_value_columns_with_the_same_header():
+    # When the header of a value column is only its unit ("mAU"), the value columns of UV 280 and UV 254 are still two
+    # columns, found by the full name of their curve (full_name_curve).
+    rows = [("a.asc", "", "UV 280", "ml", "UV 280 ml", "", "A", "", "", "", False),
+            ("a.asc", "UV 280", "Col B", "mAU", "mAU", "UV 280 ml", "B", "UV", "280", "ml", True),
+            ("a.asc", "", "UV 254", "ml", "UV 254 ml", "", "C", "", "", "", False),
+            ("a.asc", "UV 254", "Col D", "mAU", "mAU", "UV 254 ml", "D", "UV", "254", "ml", True)]
+    table = reader.make_table(rows, ["column_id"])
+    table["user_full_name_column"] = ["UV 280", "My 280", "UV 254", "My 254"]
+    rows = dict(chroma_plot_gui.edit_rows(table, reader.COLUMN))
+    assert list(rows) == [("a.asc", "A"), ("a.asc", "B"), ("a.asc", "C"), ("a.asc", "D")]
+    assert rows[("a.asc", "D")]["user_full_name_column"] == "My 254"
+    assert list(reader.column_key(table, reader.COLUMN)) == ["UV 280 ml", "UV 280 ml", "UV 254 ml", "UV 254 ml"]
+
+
 def test_file_rows_of_the_columns_give_each_file_with_one_row_for_each_of_its_columns():
     files = dict(chroma_plot_gui.file_rows(columns_edit_table(), reader.COLUMN))
     assert [[index for index, _ in rows] for rows in files.values()] == [[0, 1], [2]]
@@ -598,6 +613,19 @@ def test_set_x_column_makes_the_rows_the_x_axis_of_their_files_and_unmarks_the_o
     assert list(table["user_x1"]) == [True, False, True]
     # The other x axes do not change.
     assert not table[["user_x2", "user_x3"]].any().any()
+
+
+def test_mark_x_column_marks_with_set_x_column_and_unmarks_only_the_rows():
+    # Edit Curves - Manual: a click on X1 of a column marks it (the other columns of its files are unmarked) or
+    # unmarks it (the others stay as they are).
+    table = columns_edit_table()
+    chroma_plot_gui.mark_x_column(table, table.index == 1, 1, True)
+    assert list(table["user_x1"]) == [False, True, False]
+    chroma_plot_gui.mark_x_column(table, chroma_plot_gui.named_rows(table, ("Time (min)", "min"), reader.COLUMN), 1,
+                                  True)
+    assert list(table["user_x1"]) == [True, False, True]
+    chroma_plot_gui.mark_x_column(table, table.index == 2, 1, False)
+    assert list(table["user_x1"]) == [True, False, False]
 
 
 def test_x_choice_button_text_shows_the_column_or_the_first_one_and_how_many_more():

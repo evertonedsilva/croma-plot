@@ -1,5 +1,5 @@
 import reader
-from reader import (read_unicorn_file, scan_folder, find_elution_unit,
+from reader import (read_export_file, scan_folder, find_elution_unit,
                     is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
@@ -90,13 +90,13 @@ def test_take_data_lines_takes_the_lines_after_a_long_header():
     assert data_lines[0][0] == 20
 
 
-def test_read_unicorn_file_checks_the_data_lines_after_a_long_header(tmp_path):
+def test_read_export_file_checks_the_data_lines_after_a_long_header(tmp_path):
     # Header of 19 lines: the 20 lines of data are the file lines 20 to 39, all of them looked at.
     header = [[f"header {i}", ""] for i in range(19)]
     rows = [[f"{i},0", "1,0"] for i in range(19)] + [["text", "1,0"]]
     path = write_header_file(tmp_path / "long_header.asc", header, rows)
     with pytest.raises(ValueError, match=r"invalid char \(line 39\)"):
-        read_unicorn_file(path)
+        read_export_file(path)
 
 
 def test_check_first_x_column_accepts_lines_that_start_with_a_number():
@@ -120,10 +120,10 @@ def test_check_first_x_column_reports_the_line_that_does_not_start_with_a_number
         reader.check_first_x_column(lines)
 
 
-def test_read_unicorn_file_rejects_a_file_that_is_not_a_chromatography_export():
+def test_read_export_file_rejects_a_file_that_is_not_a_chromatography_export():
     # A text file with notes: it has a line with a number, but the first column is not numeric.
     with pytest.raises(ValueError, match=r"invalid char \(line \d+\)"):
-        read_unicorn_file("fail examples/Invalid file.txt")
+        read_export_file("fail examples/Invalid file.txt")
 
 
 def test_exclude_monotone_line_gives_the_index_of_the_line_with_the_same_word_repeated():
@@ -272,25 +272,25 @@ def test_new_column_names_with_full_names_have_the_same_special_cases_as_without
     assert new_column_names([("", ""), ("", "")], full_names=True) == ["Untitled (NaN)", "Untitled 2 (NaN)"]
 
 
-def test_read_unicorn_file_with_full_names_names_a_file_with_only_the_units_line_as_without_them():
+def test_read_export_file_with_full_names_names_a_file_with_only_the_units_line_as_without_them():
     # The x axis columns have only the unit ("ml"): with no name of their own, they are "Untitled", as in the reading
     # without full names, so the names do not repeat.
     path = "examples/Superdex only unit.asc"
     expected = ["Untitled (ml)", "Fraction", "Untitled 2 (ml)", "Untitled (mAU)", "Untitled 3 (ml)", "Untitled 2 (mAU)"]
-    assert list(read_unicorn_file(path).columns) == expected
-    assert list(read_unicorn_file(path, full_names=True).columns) == expected
+    assert list(read_export_file(path).columns) == expected
+    assert list(read_export_file(path, full_names=True).columns) == expected
 
 
-def test_read_unicorn_file_with_full_names_names_the_columns_with_all_the_words_of_the_header(tmp_path):
+def test_read_export_file_with_full_names_names_the_columns_with_all_the_words_of_the_header(tmp_path):
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
-    assert list(read_unicorn_file(path, full_names=True).columns) == ["UV 1_280 ml (ml)", "UV 1_280 ml (mAU)"]
+    assert list(read_export_file(path, full_names=True).columns) == ["UV 1_280 ml (ml)", "UV 1_280 ml (mAU)"]
 
 
-def test_read_unicorn_file_with_column_ids_names_the_columns_by_their_letters(tmp_path):
+def test_read_export_file_with_column_ids_names_the_columns_by_their_letters(tmp_path):
     # As the column_id of the tables of scan_folder, so the plot finds the columns by it.
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "Cond", ""], ["ml", "mAU", "ml", "mS/cm"]],
                              [["1,0", "10,0", "1,0", "5,0"]])
-    assert list(read_unicorn_file(path, column_ids=True).columns) == ["A", "B", "C", "D"]
+    assert list(read_export_file(path, column_ids=True).columns) == ["A", "B", "C", "D"]
     assert reader.curves_of(scan_folder(tmp_path)[3])["column_id"].tolist() == ["B", "D"]
 
 
@@ -300,11 +300,11 @@ def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_give
         "Run:10_UV1_280nm (min)", "Run:10_UV1_280nm", "Run:10_Cond (min)", "Run:10_Cond"]
 
 
-def test_read_unicorn_file_without_the_units_line_uses_the_default_unit_it_is_given(tmp_path):
+def test_read_export_file_without_the_units_line_uses_the_default_unit_it_is_given(tmp_path):
     path = write_header_file(tmp_path / "no_units.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"], ["2,0", "20,0"]])
-    assert list(read_unicorn_file(path, default_unit="min").columns) == ["Run:10_UV1_280nm (min)", "Run:10_UV1_280nm"]
+    assert list(read_export_file(path, default_unit="min").columns) == ["Run:10_UV1_280nm (min)", "Run:10_UV1_280nm"]
     # Without the parameter there is no unit: "NaN".
-    assert list(read_unicorn_file(path).columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm"]
+    assert list(read_export_file(path).columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm"]
 
 
 def test_new_column_names_without_the_units_line_use_nan_for_the_x_axis():
@@ -347,20 +347,20 @@ def test_new_column_names_a_value_column_with_a_last_word_that_is_not_a_unit_has
     assert new_column_names([("Cond", "ml"), ("", "mS/cm")]) == ["Cond (ml)", "Cond (mS/cm)"]
 
 
-def test_read_unicorn_file_with_a_single_header_line_of_names_finds_the_curves(tmp_path):
+def test_read_export_file_with_a_single_header_line_of_names_finds_the_curves(tmp_path):
     # The header is only "UV 1_280 UV 1_280 Cond Cond": no units line, each column with its name.
     path = write_header_file(tmp_path / "names_only.asc", [["UV 1_280", "UV 1_280", "Cond", "Cond"]],
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
-    columns = read_unicorn_file(path).columns
+    columns = read_export_file(path).columns
     assert list(columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
 
 
-def test_read_unicorn_file_without_the_units_line_finds_the_curves(tmp_path):
+def test_read_export_file_without_the_units_line_finds_the_curves(tmp_path):
     # Old format with no units line: the curves were not found (the last word of the name was the unit).
     path = write_header_file(tmp_path / "no_units.asc",
                              [["10", "", "10", ""], ["Run:10_UV1_280nm", "", "Run:10_Cond", ""]],
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
-    columns = read_unicorn_file(path).columns
+    columns = read_export_file(path).columns
     assert list(columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm", "Run:10_Cond (NaN)", "Run:10_Cond"]
 
 
@@ -415,28 +415,28 @@ def test_new_column_names_with_all_x_the_names_that_repeat_get_the_letter_of_the
         "UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)", "Cond - Col C (ml)", "Cond - Col D (ml)", "Time (min)"]
 
 
-def test_read_unicorn_file_with_all_x_names_every_column_by_the_rule_of_the_x_axis(tmp_path):
+def test_read_export_file_with_all_x_names_every_column_by_the_rule_of_the_x_axis(tmp_path):
     path = write_header_file(tmp_path / "names_only.asc", [["UV 1_280", "UV 1_280", "Cond", "Cond"]],
                              [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
-    assert list(read_unicorn_file(path, all_x=True).columns) == [
+    assert list(read_export_file(path, all_x=True).columns) == [
         "UV 1_280 - Col A (NaN)", "UV 1_280 - Col B (NaN)", "Cond - Col C (NaN)", "Cond - Col D (NaN)"]
     # Without it, the reading is as before.
-    assert list(read_unicorn_file(path).columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
+    assert list(read_export_file(path).columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
 
 
-def test_read_unicorn_file_a_curve_without_name_does_not_take_the_name_of_the_curve_before(tmp_path):
+def test_read_export_file_a_curve_without_name_does_not_take_the_name_of_the_curve_before(tmp_path):
     # The 2nd curve has no name and no x unit; only its value column has a unit ("mS/cm").
     path = write_header_file(tmp_path / "anonymous_curve.asc",
                              [["UV 1_280", "", "", ""], ["ml", "mAU", "", "mS/cm"]],
                              [["1,0", "2,0", "1,0", "3,0"], ["2,0", "2,5", "2,0", "3,5"]])
-    assert list(read_unicorn_file(path).columns) == [
+    assert list(read_export_file(path).columns) == [
         "UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled (mS/cm)"]
 
 
-def test_read_unicorn_file_names_a_column_with_data_and_no_header_untitled(tmp_path):
+def test_read_export_file_names_a_column_with_data_and_no_header_untitled(tmp_path):
     path = write_header_file(tmp_path / "untitled.asc", [["UV 1_280", "", ""], ["ml", "mAU", ""]],
                              [["1,0", "2,0", "3,0"], ["2,0", "2,5", "3,5"]])
-    assert list(read_unicorn_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
+    assert list(read_export_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)"]
 
 
 def test_header_columns_gives_the_cells_of_each_column_trimmed():
@@ -456,23 +456,23 @@ def test_new_column_names_keeps_a_header_text_that_has_the_word_unnamed():
     assert new_column_names([("Unnamed run", "ml"), ("", "mAU")]) == ["Unnamed run (ml)", "Unnamed run (mAU)"]
 
 
-def test_read_unicorn_file_with_data_wider_than_the_header_keeps_the_x_axis_values(tmp_path):
+def test_read_export_file_with_data_wider_than_the_header_keeps_the_x_axis_values(tmp_path):
     # Without the right care, pandas takes the first column as the index and moves the values over.
     path = write_header_file(tmp_path / "wide.asc", [["UV 1_280", ""], ["ml", "mAU"]],
                              [["1,0", "10,0", ""], ["2,0", "20,0", ""], ["3,0", "30,0", ""]])
-    df = read_unicorn_file(path)
+    df = read_export_file(path)
     assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
     assert df["UV 1_280 (ml)"].tolist() == [1.0, 2.0, 3.0]
     assert df["UV 1_280 (mAU)"].tolist() == [10.0, 20.0, 30.0]
     assert list(df.index) == [0, 1, 2]
 
 
-def test_read_unicorn_file_with_a_later_data_line_wider_than_the_first_is_read(tmp_path):
+def test_read_export_file_with_a_later_data_line_wider_than_the_first_is_read(tmp_path):
     # Used to stop with a ParserError: the width came from the first line of data.
     header = [["UV 1_280", "", ""], ["ml", "mAU", ""]]
     rows = [[f"{i},0", f"{i * 10},0", ""] for i in range(1, 6)] + [["6,0", "60,0", "", "99,0"]]
     path = write_header_file(tmp_path / "ragged.asc", header, rows)
-    df = read_unicorn_file(path)
+    df = read_export_file(path)
     # The empty column before the one with 99 is not at the end, so it is kept too (see drop_empty_columns).
     assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Untitled (NaN)", "Untitled 2 (NaN)"]
     assert len(df) == 6
@@ -517,18 +517,18 @@ def test_column_names_join_the_header_lines_and_end_with_the_unit(tmp_path):
         tmp_path / "names.asc",
         [["Chrom.1", "", "Chrom.1", "", ""], ["UV 1_280", "", "Cond", "", ""], ["ml", "mAU", "ml", "mS/cm", ""]],
         [["1,0", "2,0", "1,0", "3,0", ""], ["2,0", "2,5", "2,0", "3,5", ""]])
-    assert list(read_unicorn_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)"]
+    assert list(read_export_file(path).columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)", "Cond (ml)", "Cond (mS/cm)"]
 
 
 def test_column_names_of_a_column_with_only_the_unit_take_the_name_of_the_previous_one(tmp_path):
     path = write_header_file(tmp_path / "log.asc", [["Run Log", ""], ["ml", "mAU"]], [["1,5", '"x"']])
-    assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Run Log (mAU)"]
+    assert list(read_export_file(path).columns) == ["Run Log (ml)", "Run Log (mAU)"]
 
 
 def test_column_names_a_word_on_the_units_line_of_a_value_column_that_is_not_a_unit_is_its_name(tmp_path):
     # The units line is not special: a word there that is not a unit ("Logbook") is the name of the column.
     path = write_header_file(tmp_path / "log.asc", [["Run Log", ""], ["ml", "Logbook"]], [["1,5", '"x"']])
-    assert list(read_unicorn_file(path).columns) == ["Run Log (ml)", "Logbook"]
+    assert list(read_export_file(path).columns) == ["Run Log (ml)", "Logbook"]
 
 
 def test_new_column_names_a_long_word_that_is_not_a_unit_is_the_name_on_any_line():
@@ -549,10 +549,10 @@ def test_new_column_names_find_a_unit_inside_the_last_word_of_a_value_column_too
     assert new_column_names([("Time", "min"), ("corrida1CV091226",)]) == ["Time (min)", "corrida1CV091226 (CV)"]
 
 
-def test_read_unicorn_file_gives_no_unit_to_a_fraction(tmp_path):
+def test_read_export_file_gives_no_unit_to_a_fraction(tmp_path):
     # "Fraction" on the units line is not a unit: the column only repeats the name of the x axis column.
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert list(read_unicorn_file(path).columns) == ["Fraction (ml)", "Fraction"]
+    assert list(read_export_file(path).columns) == ["Fraction (ml)", "Fraction"]
 
 
 def test_file_without_the_units_line_keeps_every_data_row(tmp_path):
@@ -561,7 +561,7 @@ def test_file_without_the_units_line_keeps_every_data_row(tmp_path):
     rows = [[f"{i},0", f"{i * 10},0", f"{i},0", f"15,{i}"] for i in range(1, 11)]
     path = write_header_file(tmp_path / "no_units.asc", header, rows)
 
-    assert len(read_unicorn_file(path)) == 10
+    assert len(read_export_file(path)) == 10
 
 
 def test_file_with_only_the_first_line_as_header_is_read(tmp_path):
@@ -569,7 +569,7 @@ def test_file_with_only_the_first_line_as_header_is_read(tmp_path):
     rows = [[f"{i},5", f"{i * 10},5"] for i in range(1, 11)]
     path = write_header_file(tmp_path / "one_line_header.asc", [["UV 1_280 (_ml)*", "UV 1_280 (_mAU)*"]], rows)
 
-    df = read_unicorn_file(path)
+    df = read_export_file(path)
 
     assert list(df.columns) == ["UV 1_280 (ml)", "UV 1_280 (mAU)"]
     assert len(df) == 10
@@ -578,12 +578,12 @@ def test_file_with_only_the_first_line_as_header_is_read(tmp_path):
 
 def test_file_with_one_curve_keeps_the_chromatogram_name_in_the_column_names():
     # With one curve the first line has a single "Chrom.1", which is not a repetition: it stays.
-    columns = read_unicorn_file("examples/Superdex 75.asc").columns
+    columns = read_export_file("examples/Superdex 75.asc").columns
     assert list(columns) == ["Chrom.1 UV 1_280 (ml)", "Chrom.1 UV 1_280 (mAU)"]
 
 
 def test_file_with_many_curves_leaves_the_repeated_chromatogram_name_out_of_the_column_names():
-    columns = read_unicorn_file(EXAMPLE_FILE).columns
+    columns = read_export_file(EXAMPLE_FILE).columns
     assert not [column for column in columns if "Chrom.1" in column]
 
 
@@ -595,14 +595,14 @@ def test_example_files_are_found():
 def test_column_names_of_example_file():
     # Not every file has fractions or conductivity; here we only check
     # the "name (unit)" format on the example file; the fractions have no unit.
-    df = read_unicorn_file(EXAMPLE_FILE)
+    df = read_export_file(EXAMPLE_FILE)
     assert "UV 1_280 (ml)" in df.columns
     assert "UV 1_280 (mAU)" in df.columns
     assert "Fraction" in df.columns
 
 
 def test_values_of_example_file():
-    df = read_unicorn_file(EXAMPLE_FILE)
+    df = read_export_file(EXAMPLE_FILE)
     first_row = df.iloc[0]
     assert len(df) == 5331
     assert first_row["UV 1_280 (ml)"] == pytest.approx(-0.473063)
@@ -612,7 +612,7 @@ def test_values_of_example_file():
 @pytest.mark.parametrize("path", EXAMPLE_FILES_WITH_280)
 def test_the_280_nm_curve_is_found_in_the_examples_that_have_it(path):
     # The table of the folder has the 280 nm curve of the file.
-    assert len(read_unicorn_file(path)) > 0
+    assert len(read_export_file(path)) > 0
     curves = reader.curves_of(scan_folder(os.path.dirname(path))[3])
     assert "280" in reader.table_wavelengths(curves[curves["file"] == os.path.basename(path)])
 
@@ -630,7 +630,7 @@ def test_split_column_name_gives_the_name_and_the_unit_of_a_column(column, expec
 
 def test_example_file_has_all_curve_columns():
     # The columns of the conductivity, the gradient and the fractions (which have no unit).
-    df = read_unicorn_file(EXAMPLE_FILE)
+    df = read_export_file(EXAMPLE_FILE)
     for column in [
         "Cond (ml)", "Cond (mS/cm)",
         "Conc B (ml)", "Conc B (%)",
@@ -1082,8 +1082,8 @@ def test_scan_folder_does_not_take_units_from_unreadable_files(tmp_path):
 def test_reading_only_the_header_gives_the_same_column_names(path):
     # nrows=0 reads only the header (fast, used when listing the wavelengths of a folder):
     # the column names must be the same as when the whole file is read, with no data.
-    header_only = read_unicorn_file(path, nrows=0)
-    assert list(header_only.columns) == list(read_unicorn_file(path).columns)
+    header_only = read_export_file(path, nrows=0)
+    assert list(header_only.columns) == list(read_export_file(path).columns)
     assert len(header_only) == 0
 
 
@@ -1095,7 +1095,7 @@ def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monk
     header_reads = []
     original = reader.read_header_columns
     monkeypatch.setattr(reader, "read_header_columns", lambda path: header_reads.append(path) or original(path))
-    monkeypatch.setattr(reader, "read_unicorn_file", lambda *args, **kwargs: pytest.fail("whole file reading"))
+    monkeypatch.setattr(reader, "read_export_file", lambda *args, **kwargs: pytest.fail("whole file reading"))
     scan_folder(tmp_path)
     assert len(header_reads) == 2
 
@@ -1107,7 +1107,7 @@ def test_read_header_columns_gives_the_names_that_reading_only_the_header_gives(
     for options in [{"default_unit": ""},
                     {"default_unit": "", "full_names": True},
                     {"all_x": True}]:
-        assert new_column_names(header, **options) == list(read_unicorn_file(path, nrows=0, **options).columns)
+        assert new_column_names(header, **options) == list(read_export_file(path, nrows=0, **options).columns)
 
 
 def test_read_header_columns_gives_the_cells_of_each_column_without_the_empty_ones(tmp_path):
@@ -1132,7 +1132,7 @@ def test_scan_folder_and_the_plot_see_the_same_columns_with_a_column_with_no_hea
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "", "Cond", "", ""], ["ml", "mAU", "", "ml", "mS/cm", ""]],
                              [["1,0", "10,0", "5,0", "1,0", "3,0", ""], ["2,0", "20,0", "5,0", "2,0", "3,5", ""]])
     column_ids = scan_folder(tmp_path)[3]["column_id"]
-    assert set(column_ids) <= set(read_unicorn_file(path, column_ids=True).columns)
+    assert set(column_ids) <= set(read_export_file(path, column_ids=True).columns)
 
 
 def test_scan_folder_gives_the_fraction_curve_with_no_unit(tmp_path):
@@ -1164,7 +1164,7 @@ def test_scan_folder_of_missing_folder_is_empty(tmp_path):
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_example_files_have_no_column_without_unit(path):
     # A tab at the end of each line used to create an extra empty column, with no name and no unit.
-    assert not [column for column in read_unicorn_file(path).columns if reader.is_untitled_without_unit(column)]
+    assert not [column for column in read_export_file(path).columns if reader.is_untitled_without_unit(column)]
 
 
 def test_find_elution_unit_takes_the_first_x_axis_with_a_unit():

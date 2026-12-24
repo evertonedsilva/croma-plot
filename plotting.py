@@ -7,7 +7,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import read_unicorn_file, table_full_name, NO_UNIT, CURVE, COLUMN
+from reader import read_export_file, column_key, NO_UNIT, CURVE, COLUMN
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -539,10 +539,10 @@ def axis_columns(table, table_file, number):
 
 def column_labels(table, table_file, suffix):
     """column_id -> name of the column, "<full name> (<unit>)" as the files have them, of the rows of the file
-    table_file of the table, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see table_full_name),
+    table_file of the table, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see column_key),
     for the warnings."""
     rows = table[table["file"] == table_file]
-    full_names = rows[table_full_name(suffix)]
+    full_names = column_key(rows, suffix)
     return {column_id: f"{full_name} ({unit})" for column_id, full_name, unit in zip(rows["column_id"], full_names,
                                                                                       rows["unit"])}
 
@@ -877,13 +877,13 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         # Free x axis: the columns chosen are found by the column_id of the table, and a column with no unit takes
         # the unit chosen in the config only in the labels. "Correct All X Units To" and the conversion are not
         # used: with no pairs, they would change columns that may be y.
-        data = read_unicorn_file(file_path, column_ids=True)
+        data = read_export_file(file_path, column_ids=True)
         legend_items = draw_free_x_axes(cfg, data, warn, file_name, table, os.path.basename(file_path))
         save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
     # Every file is read the same way: the columns named by their letters, as the column_id of the table.
-    df_data_raw = read_unicorn_file(file_path, column_ids=True)
+    df_data_raw = read_export_file(file_path, column_ids=True)
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
 
     # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),

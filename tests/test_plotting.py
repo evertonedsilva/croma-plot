@@ -474,8 +474,8 @@ def mark_axes(cfg, table):
 
 def names(table, suffix=reader.CURVE):
     """"<full name> (<unit>)" of each row of the table of the curves (suffix CURVE) or of the columns (COLUMN), as
-    the files have them (see mark_axes)."""
-    full_names = table[reader.table_full_name(suffix)]
+    the files have them (see mark_axes and column_key)."""
+    full_names = reader.column_key(table, suffix)
     return [f"{full_name} ({unit})" for full_name, unit in zip(full_names, table["unit"])]
 
 
@@ -984,9 +984,10 @@ def free_x_file(folder):
     {"x_unit": "ml"},
 ])
 def test_free_x_plots_each_y_column_against_the_x_column_of_its_pair(tmp_path, monkeypatch, unit_changes):
-    # The columns chosen are the full names and the units of the table of the columns: all the words of the header.
-    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",),
-                        x2_column=("Time min", "min"), y2_columns=("Cond mS/cm (mS/cm)", "Temp C (C)"), **unit_changes)
+    # The columns chosen are the full names and the units of the table of the columns (see column_key): all the words
+    # of the header of an x axis column (Time, Cond), the full name of the curve of a value column (UV, Temp).
+    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV (mAU)",),
+                        x2_column=("Time min", "min"), y2_columns=("Cond mS/cm (mS/cm)", "Temp (C)"), **unit_changes)
     path = free_x_file(tmp_path)
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, columns_table_of(path)))
     plt.close(figure)
@@ -1005,7 +1006,7 @@ def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, m
     rows = [[f"{i},0", f"{i * 10},0", f"{i * 3},0"] for i in range(10)]
     path = tmp_path / "no_unit.asc"
     path.write_text("\n".join(["Time\tUV\tLevel", "min\tmAU\t"] + ["\t".join(row) for row in rows]), encoding="latin-1")
-    cfg = custom_config(free_x=True, x_unit="ml", x1_column=("Level", "NaN"), y1_columns=("UV mAU (mAU)",),
+    cfg = custom_config(free_x=True, x_unit="ml", x1_column=("Level", "NaN"), y1_columns=("UV (mAU)",),
                         x2_column=("Time min", "min"), y2_columns=("Level (NaN)",))
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, columns_table_of(path)))
     plt.close(figure)
@@ -1017,7 +1018,7 @@ def test_free_x_finds_a_column_with_no_unit_by_its_name_in_the_lists(tmp_path, m
 
 def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monkeypatch):
     # The x axis reads the user_unit too: a column used as x and as y has one unit.
-    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",))
+    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
     table = mark_axes(cfg, columns_table_of(path))
     table.loc[named(table, "Time min (min)", reader.COLUMN), "user_unit"] = "h"
@@ -1029,7 +1030,7 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
 
 def test_free_x_takes_the_x_column_of_each_file_from_the_table(tmp_path, monkeypatch):
     # X1 is Time in the lists, but in this file the user made Cond the X1 (user_x1): the plot takes Cond.
-    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV mAU (mAU)",))
+    cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
     table = mark_axes(cfg, columns_table_of(path))
     chroma_plot_gui.set_x_column(table, named(table, "Cond mS/cm (mS/cm)", reader.COLUMN), 1)
@@ -1037,6 +1038,15 @@ def test_free_x_takes_the_x_column_of_each_file_from_the_table(tmp_path, monkeyp
     plt.close(figure)
 
     assert figure.axes[0].get_xlabel() == "Cond (mS/cm)"
+
+
+def test_column_labels_of_the_columns_name_a_value_column_by_the_full_name_of_its_curve():
+    # For the warnings. The header of a value column can be only its unit ("mAU"): it is named by the full name of its
+    # curve (see column_key), and an x axis column by its header.
+    rows = [("a.asc", "", "UV 280", "ml", "UV 280 ml", "", "A", "", "", "", False),
+            ("a.asc", "UV 280", "Col B", "mAU", "mAU", "UV 280 ml", "B", "UV", "280", "ml", True)]
+    table = reader.make_table(rows, ["column_id"])
+    assert plotting.column_labels(table, "a.asc", reader.COLUMN) == {"A": "UV 280 ml (ml)", "B": "UV 280 ml (mAU)"}
 
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
@@ -1738,7 +1748,7 @@ def test_the_standard_and_custom_modes_read_the_file_always_the_same_way(tmp_pat
         calls.append(kwargs)
         raise ValueError("stop")
 
-    monkeypatch.setattr(plotting, "read_unicorn_file", stop_after_reading)
+    monkeypatch.setattr(plotting, "read_export_file", stop_after_reading)
     with pytest.raises(ValueError):
         chroma_plotting(PlotConfig(x_unit="ml", plot_pdf=False, **changes), "any.asc", tmp_path)
     assert calls == [{"column_ids": True}]
