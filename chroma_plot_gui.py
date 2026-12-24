@@ -171,8 +171,13 @@ class Folders:
         Button(self.window.content_frame, text="Source:", command=self.choose_source_directory).grid(
             column=1, row=self.window.row_interface, padx=2, pady=5, sticky='e')
         # Read-only field with the path: it changes only through the Source button, which also fills the boxes.
-        Entry(self.window.content_frame, textvariable=self.source_dir_var, width=FOLDER_FIELD_WIDTH,
-              state='readonly').grid(column=2, row=self.window.row_interface,padx = 4, pady=5, sticky='w', columnspan=7)
+        source_row = Frame(self.window.content_frame)
+        source_row.grid(column=2, row=self.window.row_interface, padx=4, pady=5, sticky='w', columnspan=20)
+        Entry(source_row, textvariable=self.source_dir_var, width=FOLDER_FIELD_WIDTH, state='readonly').pack(side=LEFT)
+        # Reads the folder again, as if it was chosen now; on only after a folder is chosen.
+        self.refresh_button = Button(source_row, text="Refresh", state=DISABLED,
+                                     command=self.window.update_wavelength_list)
+        self.refresh_button.pack(side=LEFT, padx=(10, 0))
 
         self.window.row_interface += 1
 
@@ -217,6 +222,7 @@ class Folders:
         # Only a chosen folder updates the fields; canceling the dialog keeps everything as it was.
         if select_directory(self.source_dir_var):
             self.source_chosen.set(True)
+            self.refresh_button.config(state=NORMAL)
             self.window.update_wavelength_list()
 
     def choose_destination_directory(self):

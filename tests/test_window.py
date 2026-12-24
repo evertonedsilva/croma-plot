@@ -72,6 +72,15 @@ def test_plot_saves_the_plot_of_the_file(use_window, tmp_path):
     assert (tmp_path / "run.png").exists() and (tmp_path / "run.pdf").exists()
 
 
+def test_refresh_reads_the_folder_again(use_window, tmp_path):
+    def steps(window):
+        (tmp_path / "run.asc").write_text(WITH_UNITS.replace("280", "254"), encoding="latin-1")
+        named(window, tkinter.Button, "Refresh").invoke()
+        assert any("254" in button["text"] for button in widgets(window, tkinter.Menubutton))
+
+    use_window(WITH_UNITS, steps)
+
+
 def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
     def steps(window):
         named(window, tkinter.Radiobutton, "CUSTOM XY").invoke()
