@@ -317,26 +317,12 @@ def bar_size_problem(text):
     return range_problem([("Size", text, 0, MAX_BAR_PERCENT, False)])
 
 
-def fill_bar_sizes(table, fraction_size, other_size, custom):
-    """Write in the table of the folder the user_bar_size of the curves that did not get one in "Manual Format"
-    (user_bar_sized): fraction_size, the text of "Selected Frac Bar Size", for the fractions of the standard mode, and
-    other_size, the text of "Bar Width" (FORMAT), for the others and for every curve of the custom mode. While
-    one of them is not a size, e.g. the user is typing, nothing changes."""
-    if bar_size_problem(fraction_size) or bar_size_problem(other_size):
-        return
-    sizes = pd.Series(float(other_size), index=table.index)
-    if not custom:
-        sizes[table["user_kind"] == "Fraction"] = float(fraction_size)
-    table["user_bar_size"] = table["user_bar_size"].where(table["user_bar_sized"].astype(bool), sizes)
-
-
-def forget_bar_sizes(table, fractions, custom):
-    """The curves of one of the two bar sizes of the main window (see fill_bar_sizes) no longer have the size chosen in
-    "Manual Format": it was typed there, which sets all of them. fractions: "Selected Frac Bar Size", else "Bar
-    Width"."""
-    is_fraction = table["user_kind"] == "Fraction"
-    rows = is_fraction if fractions else ~is_fraction | custom
-    table.loc[rows, "user_bar_sized"] = False
+def fill_bar_sizes(table, text):
+    """Write in the table of the folder the size typed in "Bar Width" (FORMAT) as the user_bar_size of the curves that
+    did not get one in "Manual Format" (user_bar_sized). A text that is not a size, e.g. while the user is typing,
+    changes nothing."""
+    if bar_size_problem(text) is None:
+        table["user_bar_size"] = table["user_bar_size"].where(table["user_bar_sized"].astype(bool), float(text))
 
 
 def fill_line_sizes(table, text):
@@ -716,13 +702,54 @@ def folder_message(unreadable, file_count):
     return f"{file_count} files were read successfully"
 
 
-# The percentage fields of the bars, in the order of the window: the bars of the selected fractions, the bars of
-# TEXT VALUES, then the names of the fractions. Each one is (name, minimum, maximum, minimum_allowed): bars_problem
-# adds the typed text to each one and gives them to range_problem.
+# "Selected Format": the number fields of the window, by the setting of PlotConfig that each one gives: (name, value when
+# the window opens, minimum, maximum, minimum_allowed, how many times the setting is in the typed value: 100 for a %).
+SELECTED_FORMAT_FIELDS = {
+    "selected_bar_width": ("Bar Width", 80, 0, MAX_BAR_PERCENT, False, 1),
+    "selected_line_size": ("Line Size", 1, 0, MAX_LINE_SIZE, False, 1),
+    "selected_dot_size": ("Dot Size", 1, 0, MAX_LINE_SIZE, False, 1),
+    "selected_bar_height": ("Height (Y %)", 20, 0, MAX_BAR_PERCENT, False, 100),
+    "selected_bar_opacity": ("Opacity (%)", 50, 0, 100, True, 100),
+    "selected_label_size": ("Size", 8, MIN_FONT_SIZE, MAX_FONT_SIZE, True, 1),
+    "selected_label_size_ratio": ("Size (% X Interval)", 100, 0, MAX_BAR_PERCENT, False, 100),
+    "selected_label_distance": ("Distance (% Mark Height)", 20, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100),
+    "selected_label_center": ("Position (%)", 75, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100)}
+# The sizes of "Selected Format" that the user types in points or in % of the x interval: (name of the unit in the values
+# of the window, setting of PlotConfig that is True with %, {unit: value that the field gets when it is chosen}).
+SELECTED_SIZE_UNITS = {
+    "selected_bar_width": ("bar_unit", "selected_bar_percent", {"pt": 10, "%": 80}),
+    "selected_line_size": ("line_unit", "selected_line_percent", {"pt": 1, "%": 10}),
+    "selected_dot_size": ("dot_unit", "selected_dot_percent", {"pt": 1, "%": 50})}
+# What "Selected Format" has at the start: the texts of its fields, the drawing and the units of the sizes.
+SELECTED_FORMAT_DEFAULTS = {**{setting: str(field[1]) for setting, field in SELECTED_FORMAT_FIELDS.items()},
+                            "selected_draw_as": "bar", "bar_unit": "%", "line_unit": "pt", "dot_unit": "pt"}
+
+
+def selected_format_problem(values):
+    """Reason why the values of "Selected Format" (as SELECTED_FORMAT_DEFAULTS) are not accepted, or None. Every size in
+    % accepts up to MAX_BAR_PERCENT."""
+    fields = []
+    for setting, (name, _, minimum, maximum, minimum_allowed, _) in SELECTED_FORMAT_FIELDS.items():
+        if setting in SELECTED_SIZE_UNITS and values[SELECTED_SIZE_UNITS[setting][0]] == "%":
+            maximum = MAX_BAR_PERCENT
+        fields.append((name, values[setting], minimum, maximum, minimum_allowed))
+    return range_problem(fields)
+
+
+def selected_format_settings(values):
+    """Parameters of the selected fractions for the PlotConfig, from the values of "Selected Format"."""
+    settings = {setting: float(values[setting]) / field[-1] for setting, field in SELECTED_FORMAT_FIELDS.items()}
+    for setting, (unit, percent_setting, _) in SELECTED_SIZE_UNITS.items():
+        settings[percent_setting] = values[unit] == "%"
+        if settings[percent_setting]:
+            settings[setting] /= 100
+    return {**settings, "selected_draw_as": values["selected_draw_as"]}
+
+
+# The percentage fields of the bars, in the order of the window: the bars of TEXT VALUES, then the names of the
+# fractions. Each one is (name, minimum, maximum, minimum_allowed): bars_problem adds the typed text to each one and
+# gives them to range_problem.
 BAR_PERCENT_FIELDS = (
-    ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
-    ("Selected Frac Mark Height", 0, MAX_BAR_PERCENT, False),
-    ("Selected Frac Mark Opacity", 0, 100, True),
     ("Bar Width", 0, MAX_BAR_PERCENT, False),
     ("Mark Height", 0, MAX_BAR_PERCENT, False),
     ("Mark Opacity", 0, 100, True),

@@ -106,6 +106,44 @@ def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title
     use_window(WITH_UNITS, steps)
 
 
+def test_selected_format_is_on_only_with_selected_and_keeps_what_was_chosen(use_window):
+    def open_window(window):
+        named(window, tkinter.Button, "Selected Fractions Format").invoke()
+        return next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+
+    def steps(window):
+        button = named(window, tkinter.Button, "Selected Fractions Format")
+        assert button["state"] == "disabled"
+        # The first "Selected" is the one of the names.
+        named(window, tkinter.Checkbutton, "Selected").invoke()
+        assert button["state"] == "normal"
+        opened = open_window(window)
+        named(opened, tkinter.Radiobutton, "Dots").invoke()
+        named(opened, tkinter.Button, "OK").invoke()
+        dots = named(open_window(window), tkinter.Radiobutton, "Dots")
+        assert dots.getvar(str(dots["variable"])) == "point"
+
+    use_window(WITH_UNITS, steps)
+
+
+def test_another_unit_in_selected_format_puts_its_default_value_in_the_field(use_window):
+    def steps(window):
+        named(window, tkinter.Checkbutton, "Selected").invoke()
+        named(window, tkinter.Button, "Selected Fractions Format").invoke()
+        opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        # The bars, the line and the dots, in this order; an Entry that is not a Combobox (which is an Entry too).
+        boxes = widgets(opened, ttk.Combobox)
+        fields = [field for field in widgets(boxes[0].master, tkinter.Entry) if not isinstance(field, ttk.Combobox)]
+        assert [(field.get(), box.get()) for field, box in zip(fields, boxes)] == [("80", "%"), ("1", "pt"), ("1", "pt")]
+        for box, unit in zip(boxes, ("pt", "%", "%")):
+            box.set(unit)
+            box.event_generate("<<ComboboxSelected>>")
+        window.update()
+        assert [field.get() for field in fields] == ["10", "10", "50"]
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("text, unit, box_state, button_state, marked", [
     (WITH_UNITS, "ml", "readonly", "normal", False),
     # With no unit in the files, the box is locked on "—" and "Correct All X Units To" is marked and locked.

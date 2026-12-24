@@ -522,29 +522,62 @@ def test_without_absorbance_the_fraction_bars_start_at_the_bottom_of_y1(tmp_path
     assert all(bar.get_y() == y1.get_ylim()[0] for bar in y1.patches)
 
 
-@pytest.mark.parametrize("only_selected, emphasize", [(1, 0), (0, 0), (0, 1)])
-def test_with_all_the_fraction_names_the_boxes_of_the_selected_fractions_are_not_used(tmp_path, monkeypatch,
-                                                                                    only_selected, emphasize):
-    # With "All" the two boxes are off in the window, but may keep what was chosen with "Selected:": the bars
-    # are drawn as with their defaults (both marked), the same as with the defaults.
-    lines = [
-        "10\t\t10\t",
-        "Run:10_Cond\t\tRun:10_Fraction\t",
-        "ml\t mS/cm\tml\t Fraction",
-    ] + [f"{i},0\t15,{i}\t{i},0\t{i}" for i in range(10)]
-    path = tmp_path / "cond_and_frac.asc"
-    path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=False, fraction_names_auto=True)
+@pytest.mark.parametrize("names_all, marks_all, marks_selected, shown_names, bars", [
+    (True, True, False, ["1", "2", "3"], 3),
+    (False, True, False, ["2"], 3),
+    (True, False, True, ["1", "2", "3"], 1),   # the names of all, the marks only of the selected one
+    (False, True, True, ["2"], 4),   # the selected one again, over the others
+])
+def test_the_names_and_the_marks_of_the_fractions_are_chosen_apart(names_all, marks_all, marks_selected, shown_names, bars):
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["1", "2", "3"]})
+    axes = plt.figure().gca()
+    cfg = PlotConfig(fraction_names_auto=names_all, frac_marks_all=marks_all, frac_marks_selected=marks_selected,
+                     frac_names_selected=not names_all, selected_fractions='2')
+    plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes)
+    plt.close()
+    assert ([text.get_text() for text in axes.texts], len(axes.patches)) == (shown_names, bars)
 
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
-    plt.close(figure)
-    changed = dataclasses.replace(cfg, only_selected_frac_bars=only_selected, emphasize_selected_frac_bars=emphasize)
-    changed_figure = plot_and_keep_figure(monkeypatch, changed, path, tmp_path)
-    plt.close(changed_figure)
 
-    bars = [(bar.get_x(), bar.get_width(), bar.get_height()) for bar in figure.axes[0].patches]
-    assert len(bars) > 0
-    assert [(bar.get_x(), bar.get_width(), bar.get_height()) for bar in changed_figure.axes[0].patches] == bars
+def test_the_selected_fractions_have_their_own_marks_and_names():
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["1", "2", "3"]})
+    axes = plt.figure().gca()
+    cfg = PlotConfig(frac_marks_selected=True, selected_fractions='2', selected_draw_as="point", selected_dot_size=4,
+                     selected_bar_height=0.5, selected_label_size=5, cat_label_size=3, frac_names_selected=True)
+    plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes)
+    plt.close()
+    dots, = axes.get_lines()
+    assert (dots.get_markersize(), list(dots.get_ydata())) == (4 * plotting.POINT_WIDTH, [5])
+    assert {bar.get_height() for bar in axes.patches} == {2}
+    assert [text.get_fontsize() for text in axes.texts] == [3, 5, 3]
+    # The name is above its own mark.
+    assert axes.texts[1].get_position()[1] > 5 > axes.texts[0].get_position()[1]
+
+
+def draw_selected_fraction(**settings):
+    """The axes with only the mark of the fraction "2", 1 wide on an x axis of 4, and the width of the axes in points."""
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["1", "2", "3"]})
+    axes = plt.figure().gca()
+    cfg = PlotConfig(frac_marks_all=False, frac_marks_selected=True, selected_fractions='2', **settings)
+    plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes)
+    axes_points = axes.get_window_extent().width * 72 / axes.figure.dpi
+    plt.close()
+    return axes, axes_points
+
+
+def test_the_dots_and_the_line_of_the_selected_fractions_in_percentage_are_a_part_of_the_interval():
+    axes, axes_points = draw_selected_fraction(selected_draw_as="point", selected_dot_size=0.5,
+                                               selected_dot_percent=True)
+    assert axes.get_lines()[0].get_markersize() == pytest.approx(0.5 * axes_points / 4)
+    axes, axes_points = draw_selected_fraction(selected_draw_as="line", selected_line_size=0.5,
+                                               selected_line_percent=True)
+    assert axes.get_lines()[0].get_linewidth() == pytest.approx(0.5 * axes_points / 4)
+
+
+def test_the_bars_of_the_selected_fractions_are_in_percentage_or_in_points():
+    axes, _ = draw_selected_fraction(selected_bar_width=0.5)
+    assert axes.patches[0].get_width() == pytest.approx(0.5)
+    axes, axes_points = draw_selected_fraction(selected_bar_width=10, selected_bar_percent=False)
+    assert axes.patches[0].get_width() == pytest.approx(10 * 4 / axes_points)
 
 
 def test_without_absorbance_the_fraction_names_are_above_the_bars_inside_y1(tmp_path, monkeypatch):
@@ -1418,7 +1451,7 @@ def test_plot_curves_draws_every_curve_on_the_given_axes_with_its_name_and_color
 def test_plot_fractions_draws_on_the_given_axes_with_the_given_legend_name():
     data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": ["1", "2", "3"]})
     figure, current, given = two_axes()
-    bars = plot_fractions(PlotConfig(only_selected_frac_bars=False), data, "Frac (ml)", "Frac (num)", "Injections",
+    bars = plot_fractions(PlotConfig(), data, "Frac (ml)", "Frac (num)", "Injections",
                           Axis(0, 4, 1), Axis(0, 1, 0.2), given)
     plt.close(figure)
     assert len(current.patches) == 0 and len(current.texts) == 0
@@ -1438,12 +1471,12 @@ def plot_fractions_warnings(cfg, x_axis=Axis(0, 4, 1)):
 
 
 def test_plot_fractions_warns_about_the_selected_fractions_that_are_not_in_the_file():
-    cfg = PlotConfig(fraction_names_auto=False, selected_fractions='A1, 7, B9')
+    cfg = PlotConfig(fraction_names_auto=False, frac_names_selected=True, selected_fractions='A1, 7, B9')
     assert plot_fractions_warnings(cfg) == ["Fractions not found: 7, B9"]
 
 
 def test_plot_fractions_does_not_warn_when_all_the_selected_fractions_are_in_the_file():
-    cfg = PlotConfig(fraction_names_auto=False, selected_fractions='A1, 3')
+    cfg = PlotConfig(fraction_names_auto=False, frac_names_selected=True, selected_fractions='A1, 3')
     assert plot_fractions_warnings(cfg) == []
 
 
@@ -1455,7 +1488,7 @@ def test_plot_fractions_does_not_warn_about_the_typed_list_when_all_the_names_ar
 
 def test_plot_fractions_does_not_warn_about_a_selected_fraction_outside_the_x_range():
     # The fraction 3 is in the file; it only is not in the range of the x axis (0 to 2.5).
-    cfg = PlotConfig(fraction_names_auto=False, selected_fractions='3')
+    cfg = PlotConfig(fraction_names_auto=False, frac_names_selected=True, selected_fractions='3')
     assert plot_fractions_warnings(cfg, Axis(0, 2.5, 1)) == []
 
 
@@ -1469,8 +1502,8 @@ def test_plot_fractions_finds_the_selected_fractions_when_all_the_names_are_numb
     data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": [1.0, 2.0, 3.0]})
     figure, axes = plt.subplots()
     warnings = []
-    plot_fractions(PlotConfig(fraction_names_auto=False, selected_fractions='2'), data, "Frac (ml)", "Frac (num)",
-                   "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2), axes, warn=warnings.append)
+    cfg = PlotConfig(fraction_names_auto=False, frac_names_selected=True, selected_fractions='2')
+    plot_fractions(cfg, data, "Frac (ml)", "Frac (num)", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2), axes, warn=warnings.append)
     plt.close(figure)
     assert warnings == []
     assert [text.get_text() for text in axes.texts] == ["2"]
@@ -1743,8 +1776,7 @@ def test_the_bars_of_a_curve_with_many_values_touch_each_other():
 def test_fractions_as_points_or_a_line_are_at_the_height_of_their_bars_with_their_names(draw_as, linestyle):
     data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["A1", "A2", "A3"]})
     axes = plt.figure().gca()
-    plot_fractions(PlotConfig(only_selected_frac_bars=False, emphasize_selected_frac_bars=False, cat_bar_height=0.2,
-                              cat_bar_width=1), data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes,
+    plot_fractions(PlotConfig(cat_bar_height=0.2, cat_bar_width=1), data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes,
                    style=plotting.CurveStyle("categorical", draw_as))
     plt.close()
     drawn, = axes.get_lines()
@@ -2041,8 +2073,8 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
     # the categorical axis shows all its bars and all its names.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
-                        only_selected_frac_bars=True, fraction_names_auto=False, selected_fractions='2',
-                        emphasize_selected_frac_bars=True)
+                        frac_marks_all=False, fraction_names_auto=False, selected_fractions='2',
+                        frac_names_selected=True, frac_marks_selected=True)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -2079,7 +2111,7 @@ def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
     # out of the legend.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
-                        only_selected_frac_bars=True)
+                        frac_marks_all=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)

@@ -389,8 +389,8 @@ def categorical_config(cfg, style):
     """The settings to draw a categorical curve that is not a fraction of the standard plot. The options of the
     fractions are only for the fractions: all the bars, with the size of the CurveStyle, and all the names, with the
     categorical sizes (the names go above these bars)."""
-    return replace(cfg, only_selected_frac_bars=False, emphasize_selected_frac_bars=False, plot_frac_names=True,
-                   fraction_names_auto=True, selected_bar_height=cfg.cat_bar_height, cat_bar_width=style.bar_size / 100)
+    return replace(cfg, frac_marks_all=True, frac_marks_selected=False, plot_frac_names=True, fraction_names_auto=True,
+                   frac_names_selected=False, cat_bar_width=style.bar_size / 100)
 
 
 def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color, label):
@@ -408,11 +408,15 @@ def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color
     return plot_line_or_points(data[volume], data[column], style, axes, color, label)
 
 
+# How many times a point is as wide as the line of the same size.
+POINT_WIDTH = 3
+
+
 def plot_line_or_points(x_values, y_values, style, axes, color, label, alpha=None):
     """Draw the values on axes in color, as a line with the size and the style of the CurveStyle, or as a point each, with
-    its shape (3 times as wide as the line). Returns the line."""
+    its shape (POINT_WIDTH times as wide as the line). Returns the line."""
     if style.draw_as == "point":
-        look = {"linestyle": 'None', "marker": style.marker, "markersize": 3 * style.line_size}
+        look = {"linestyle": 'None', "marker": style.marker, "markersize": POINT_WIDTH * style.line_size}
     else:
         look = {"linestyle": LINE_STYLES[style.line_style]}
     line, = axes.plot(x_values, y_values, color=color, linewidth=style.line_size, label=label, alpha=alpha, **look)
@@ -480,9 +484,12 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     one of its bar: with the draw_as of style "point" or "line" it is a point there, or the points are joined by a line.
     A color in style takes the place of color.
 
+    The selected fractions (selected_fractions) have their own format (the selected_... settings): their marks with
+    frac_marks_selected, drawn over the ones of all the fractions (frac_marks_all), and their names with
+    frac_names_selected, in place of the ones that all the fractions have (fraction_names_auto).
+
     The names in hidden_names (Waste / Out 1) get no bar and no name. warn, if given, is called with the message
-    "Fractions not found: ..." when a fraction typed in selected_fractions (used with fraction_names_auto False)
-    is not in the file.
+    "Fractions not found: ..." when a selected fraction is not in the file.
     """
     color = style.color or color
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
@@ -493,64 +500,76 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
 
     fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], hidden_names)
     fraction_data = fraction_data[~fraction_data[names].isin(hidden_names)]
-    if warn and not cfg.fraction_names_auto:
+    # The selected fractions (e.g. the ones that went to a gel); none while "Selected" is off in the names and the marks.
+    use_selected = cfg.frac_names_selected or cfg.frac_marks_selected
+    selected_names = parse_selected_fractions(cfg.selected_fractions) if use_selected else []
+    if warn:
         names_in_file = set(fraction_data[names].astype(str))
-        not_found = [name for name in parse_selected_fractions(cfg.selected_fractions) if name not in names_in_file]
+        not_found = [name for name in selected_names if name not in names_in_file]
         if not_found:
             warn(f"Fractions not found: {', '.join(not_found)}")
     delta_x = x_axis.max - x_axis.min
     delta_y = y_axis.max - y_axis.min
 
-    def draw_heights(rows, bar_height, bar_width, opacity):
-        widths = rows['bar_width'] * bar_width
-        if style.draw_as != "bar":
+    def draw_heights(rows, look, bar_height, widths, opacity):
+        if look.draw_as != "bar":
             heights = [y_axis.min + delta_y * bar_height] * len(rows)
-            return plot_line_or_points(rows[volume] + widths / 2, heights, style, axes, color, legend_label,
+            return plot_line_or_points(rows[volume] + widths / 2, heights, look, axes, color, legend_label,
                                        alpha=opacity)
         return axes.bar(rows[volume], delta_y * bar_height, color=color, label=legend_label, width=widths,
                         bottom=y_axis.min, align='edge', alpha=opacity)
 
     legend_bars = None
-    if not cfg.only_selected_frac_bars:
-        legend_bars = draw_heights(fraction_data, cfg.cat_bar_height, cfg.cat_bar_width, cfg.cat_bar_opacity)
+    if cfg.frac_marks_all:
+        legend_bars = draw_heights(fraction_data, style, cfg.cat_bar_height,
+                                   fraction_data['bar_width'] * cfg.cat_bar_width, cfg.cat_bar_opacity)
 
-    # Highlighted fractions (e.g. the ones that went to a gel) and their names.
-    if len(cfg.selected_fractions) > 0 or cfg.fraction_names_auto:
-        selected = pd.DataFrame({"select fractions": parse_selected_fractions(cfg.selected_fractions)})
-        fractions_in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
+    in_range = fraction_data[(fraction_data[volume] >= x_axis.min) & (fraction_data[volume] <= x_axis.max)]
+    is_selected = in_range[names].isin(selected_names)
+    if cfg.frac_marks_selected and is_selected.any():
+        is_point = cfg.selected_draw_as == "point"
+        size = cfg.selected_dot_size if is_point else cfg.selected_line_size
+        # Points in one x unit, with the width of the axes now (tight_layout changes it a little later).
+        points_per_x = axes.get_window_extent().width * 72 / axes.figure.dpi / delta_x
+        if cfg.selected_dot_percent if is_point else cfg.selected_line_percent:
+            # The last fraction of the file has width 0 (no next one): it does not count in the mean.
+            intervals = in_range.loc[in_range['bar_width'] > 0, 'bar_width']
+            interval = 0 if intervals.empty else mean_fraction_width(intervals)
+            size *= interval * points_per_x / (POINT_WIDTH if is_point else 1)
+        selected = in_range[is_selected]
+        # The width of the bars; the lines and the dots go in the middle of it. In points, it is the same for all the
+        # fractions, but the last one of the file still has none.
+        widths = selected['bar_width'] * cfg.selected_bar_width
+        if not cfg.selected_bar_percent:
+            widths = (selected['bar_width'] > 0) * cfg.selected_bar_width / points_per_x
+        draw_heights(selected, replace(style, draw_as=cfg.selected_draw_as, line_size=size),
+                     cfg.selected_bar_height, widths, cfg.selected_bar_opacity)
 
-        if not fractions_in_range.empty:
-            if cfg.fraction_names_auto:
-                merged_fractions = fractions_in_range
+    named = in_range if cfg.fraction_names_auto else in_range[is_selected & cfg.frac_names_selected]
+    if cfg.plot_frac_names and not named.empty:
+        bar_width_mean = mean_fraction_width(named['bar_width'])
+        # Labels alternate between two heights so neighbours don't overlap.
+        for i, (index, row) in enumerate(named.iterrows()):
+            if is_selected[index] and cfg.frac_names_selected:
+                largest, ratio = cfg.selected_label_size, cfg.selected_label_size_ratio
+                distance, center = cfg.selected_label_distance, cfg.selected_label_center
             else:
-                merged_fractions = pd.merge(fractions_in_range, selected, left_on=names, right_on="select fractions", how='inner')
-
-            if not merged_fractions.empty:
-                if cfg.emphasize_selected_frac_bars:
-                    draw_heights(merged_fractions, cfg.selected_bar_height, cfg.selected_bar_width,
-                                 cfg.selected_bar_opacity)
-
-                if cfg.plot_frac_names:
-                    # The label size follows the bar width.
-                    bar_width_mean = mean_fraction_width(merged_fractions['bar_width'])
-                    fontsize = min(cfg.cat_label_size_ratio * bar_width_mean * 500 / delta_x, cfg.cat_label_size)
-
-                    # Distance between the top of the bars and the names: a percentage of the bar height.
-                    sumup = delta_y * cfg.selected_bar_height * cfg.cat_label_distance
-                    updown = fontsize * cfg.cat_label_height_offset * delta_y * 0.005
-                    # The bars start at the bottom of the axis, which is not always zero.
-                    label_position_fix = y_axis.min + delta_y * cfg.selected_bar_height + sumup
-                    label_position = label_position_fix
-                    label_center = cfg.cat_label_center * bar_width_mean / 2
-                    # Labels alternate between two heights so neighbours don't overlap.
-                    for i, (_, row) in enumerate(merged_fractions.iterrows(), start=1):
-                        axes.text(row[volume] + label_center, label_position, row[names],
-                                  ha='center',
-                                  fontsize=fontsize,
-                                  fontname=cfg.font,
-                                  weight=cfg.font_weight,
-                                  color=color)
-                        label_position = label_position_fix + (i % 2) * updown
+                largest, ratio = cfg.cat_label_size, cfg.cat_label_size_ratio
+                distance, center = cfg.cat_label_distance, cfg.cat_label_center
+            on_selected_mark = is_selected[index] and cfg.frac_marks_selected
+            height = cfg.selected_bar_height if on_selected_mark else cfg.cat_bar_height
+            # The label size follows the bar width.
+            fontsize = min(ratio * bar_width_mean * 500 / delta_x, largest)
+            updown = fontsize * cfg.cat_label_height_offset * delta_y * 0.005
+            # The bars start at the bottom of the axis, which is not always zero. The distance between their top and the
+            # names is a percentage of their height.
+            axes.text(row[volume] + center * bar_width_mean / 2,
+                      y_axis.min + delta_y * height * (1 + distance) + (i % 2) * updown, row[names],
+                      ha='center',
+                      fontsize=fontsize,
+                      fontname=cfg.font,
+                      weight=cfg.font_weight,
+                      color=color)
     return legend_bars
 
 
@@ -1161,10 +1180,6 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
 
     # Before the right axes are made: the bars are drawn on the current axes, Y1.
     if plot_frac:
-        # With "All" the boxes of the selected fractions are off in the window, but may keep what was chosen with
-        # "Selected:": they are not used, and the bars are drawn as with their defaults (both marked).
-        fraction_cfg = cfg if not cfg.fraction_names_auto else replace(
-            cfg, only_selected_frac_bars=True, emphasize_selected_frac_bars=True)
         # More than one fraction curve: the bars overlap, each one with its color and its name in the legend.
         for (volume, fraction_names), color in zip(frac_curves, ['b', *colors['frac']]):
             legend_label = labels['frac'] if len(frac_curves) == 1 else names[fraction_names][0]
@@ -1173,9 +1188,11 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                 bars = plot_curve(cfg, df_data_raw, volume, fraction_names, style, x_axis, y1_axis, main_axes, color,
                                   legend_label)
             else:
-                bars = plot_fractions(replace(fraction_cfg, selected_bar_width=style.bar_size / 100), df_data_raw, volume,
+                bars = plot_fractions(replace(cfg, cat_bar_width=style.bar_size / 100), df_data_raw, volume,
                                       fraction_names, legend_label, x_axis, y1_axis, main_axes, warn=warn, color=color,
                                       style=style)
+                if not (cfg.frac_names_selected or cfg.frac_marks_selected):
+                    bars = None  # every fraction is alike: they are not in the legend
             if bars is not None:
                 legend_items.append(bars)
 

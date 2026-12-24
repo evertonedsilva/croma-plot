@@ -59,12 +59,25 @@ class PlotConfig:
     # Fractions only
     plot_frac_names: bool = True  # names of the fractions; a categorical custom axis always shows its names
     selected_fractions: str = '2,3,4,5'
-    fraction_names_auto: bool = True  # True = all fractions, False = only selected_fractions
-    only_selected_frac_bars: bool = True
-    emphasize_selected_frac_bars: bool = True
+    fraction_names_auto: bool = True  # names of all the fractions
+    frac_names_selected: bool = False  # names of the selected fractions, with their own format
+    frac_marks_all: bool = True  # marks (bar, line or dots) of all the fractions
+    frac_marks_selected: bool = False  # marks of the selected fractions, over the others
+    # The marks and the names of the selected fractions ("Selected Format"), used when one of the two above is of them.
+    selected_draw_as: str = "bar"  # "bar", "line" or "point"
+    # Each size is in points, or, with its ..._percent True, a part of the x interval of a fraction (0.5 = half of it).
     selected_bar_width: float = 0.8
+    selected_bar_percent: bool = True
+    selected_line_size: float = 1
+    selected_line_percent: bool = False
+    selected_dot_size: float = 1  # in points, as the size of the points of a curve
+    selected_dot_percent: bool = False
     selected_bar_height: float = 0.2
     selected_bar_opacity: float = 0.5
+    selected_label_size: float = 8
+    selected_label_size_ratio: float = 1.0
+    selected_label_distance: float = 0.2
+    selected_label_center: float = 0.75
 
     # Categorical values: bars with names (the fractions, or a categorical custom axis)
     cat_label_size: float = 8  # largest size of the names

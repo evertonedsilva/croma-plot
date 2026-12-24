@@ -11,14 +11,15 @@ from reader import COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, s
 from gui_rules import (bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
                        fill_column_full_names, fill_full_names, fill_line_sizes, fill_typed_units, fill_x_units,
-                       folder_message, folders_missing, font_sizes_problem, forget_bar_sizes, forget_drawings_of_axis,
+                       folder_message, folders_missing, font_sizes_problem, forget_drawings_of_axis,
                        installed_fonts, kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
                        line_size_problem, named_rows, NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem,
                        options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
+                       SELECTED_FORMAT_DEFAULTS, selected_format_settings,
                        selected_fractions_problem, set_curve_axis, set_x_column, shown_rows, single_choice_button_text,
                        standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
                        without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
-from manual_windows import ManualEdit, ManualFormat
+from manual_windows import ManualEdit, ManualFormat, SelectedFormat
 
 # Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
 # "Select ..." always fits.
@@ -40,12 +41,8 @@ FONT_BOX_WIDTH = 25
 DEFAULT_DPI = 300
 DEFAULT_WIDTH_CM = 17
 DEFAULT_HEIGHT_CM = 10.5
-# Bars of the selected fractions and bars of TEXT VALUES when the window opens (Size or Width %, Height %,
-# Opacity %); Size, Width and Height accept up to MAX_BAR_PERCENT (a bar wider or taller than its space is fine,
-# e.g. to go over the neighbors).
-DEFAULT_SELECTED_BAR_SIZE = 80
-DEFAULT_SELECTED_BAR_HEIGHT = 20
-DEFAULT_SELECTED_BAR_OPACITY = 50
+# Bars when the window opens (Width %, Height %, Opacity %); Width and Height accept up to MAX_BAR_PERCENT (a bar wider
+# or taller than its space is fine, e.g. to go over the neighbors).
 DEFAULT_BAR_WIDTH = 80
 DEFAULT_BAR_HEIGHT = 20
 DEFAULT_BAR_OPACITY = 50
@@ -443,65 +440,48 @@ class PlotOptions:
 
     def make_fraction_options(self):
         """The rows of PLOT OPTIONS with the options of the fractions."""
-        # Row with the choice of the fraction names to show, in one frame. The distance of the right axes,
-        # which was at its left, is under the unit of the x axis.
-        fraction_names_row = Frame(self.plot_options)
-        fraction_names_row.grid(column=4, row=2, pady=1, sticky='w', columnspan=8)
-
-        # Which fraction names to show: all of them, or only the ones typed in the field.
-        Label(fraction_names_row, text="Show Fraction Names:").pack(side=LEFT, padx=(40, 2))
+        # Which fractions have their names in the plot: with both, the selected ones have their own format.
+        names_row = Frame(self.plot_options)
+        names_row.grid(column=1, row=2, columnspan=9, sticky='w', pady=1)
+        Label(names_row, text="Fraction Names:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
         self.fraction_names_aut = BooleanVar(value=True)
-        # "All": show the names of every fraction.
-        fraction_names_name_aut_button = Radiobutton(
-            fraction_names_row, text="All", variable=self.fraction_names_aut, value=True, state=NORMAL,
-            command=lambda: set_enabled(False, [self.fraction_names_field, self.only_selected_frac_bars_button,
-                                                self.emphasize_selected_frac_bars_button]))
-        fraction_names_name_aut_button.pack(side=LEFT)
-        fraction_names_name_user_button = Radiobutton(
-            fraction_names_row, text="Selected:", variable=self.fraction_names_aut, value=False, state=NORMAL,
-            command=lambda: set_enabled(True, [self.fraction_names_field, self.only_selected_frac_bars_button,
-                                               self.emphasize_selected_frac_bars_button]))
-        fraction_names_name_user_button.pack(side=LEFT, padx=(10, 0))
-        # Fractions typed by the user, separated by commas (on only with "Selected:").
+        Checkbutton(names_row, text="All", variable=self.fraction_names_aut).pack(side=LEFT)
+        self.frac_names_selected = BooleanVar(value=False)
+        Checkbutton(names_row, text="Selected", variable=self.frac_names_selected,
+                    command=self.apply_selected).pack(side=LEFT)
+
+        # Which fractions have their marks (bars, line or dots): with both, the selected ones are over the others.
+        marks_row = Frame(self.plot_options)
+        marks_row.grid(column=1, row=3, columnspan=9, sticky='w', pady=1)
+        Label(marks_row, text="Fraction Marks:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
+        self.frac_marks_all = BooleanVar(value=True)
+        Checkbutton(marks_row, text="All", variable=self.frac_marks_all).pack(side=LEFT)
+        self.frac_marks_selected = BooleanVar(value=False)
+        Checkbutton(marks_row, text="Selected", variable=self.frac_marks_selected,
+                    command=self.apply_selected).pack(side=LEFT)
+
+        # The selected fractions, separated by commas, and the window with their format: on only while the names or the
+        # marks are of them.
+        Label(names_row, text="Selected Fractions:").pack(side=LEFT, padx=(30, 2))
         self.fraction_names_user = StringVar(value=DEFAULT_SELECTED_FRACTIONS)
-        self.fraction_names_field = Entry(fraction_names_row, state=DISABLED, textvariable=self.fraction_names_user,
+        self.fraction_names_field = Entry(names_row, state=DISABLED, textvariable=self.fraction_names_user,
                                           width=SELECTED_FRACTIONS_FIELD_WIDTH)
         self.fraction_names_field.pack(side=LEFT, padx=(2, 5))
         self.window.balloon_on_focus_out({self.fraction_names_field: (self.fraction_names_user,
                                                                       DEFAULT_SELECTED_FRACTIONS)},
                                          lambda: selected_fractions_problem(self.fraction_names_field.get()))
+        self.selected_format = dict(SELECTED_FORMAT_DEFAULTS)
+        self.selected_format_button = Button(
+            marks_row, text="Selected Fractions Format", state=DISABLED,
+            command=lambda: SelectedFormat(self.selected_format, self.selected_format.update))
+        self.selected_format_button.pack(side=LEFT, padx=(30, 5))
 
-        # Row with the size, height and opacity of the bars of the selected fractions, right under the
-        # choice of the fraction names; in one frame, so it does not depend on the columns of the block.
-        selected_bars_row = Frame(self.plot_options)
-        selected_bars_row.grid(column=1, row=3, columnspan=9, sticky='w', pady=1)
-        Label(selected_bars_row, text="Selected Frac Bar Size (Frac Volume %):").pack(side=LEFT, padx=(5, 2))
-        self.percBar_width_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_SIZE)
-        self.percBar_width_selec_frac.trace_add('write', lambda *_: self.window.format.type_bar_size(fractions=True))
-        self.selected_bar_size_field = Entry(selected_bars_row, textvariable=self.percBar_width_selec_frac, width=5)
-        self.selected_bar_size_field.pack(side=LEFT, padx=(2, 5))
-        Label(selected_bars_row, text="Selected Frac Mark Height (Y %):").pack(side=LEFT, padx=(25, 2))
-        self.percBar_height_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_HEIGHT)
-        self.selected_bar_height_field = Entry(selected_bars_row, textvariable=self.percBar_height_selec_frac, width=5)
-        self.selected_bar_height_field.pack(side=LEFT, padx=(2, 5))
-        Label(selected_bars_row, text="Selected Frac Mark Opacity (%):").pack(side=LEFT, padx=(25, 2))
-        self.bar_select_inten = DoubleVar(value=DEFAULT_SELECTED_BAR_OPACITY)
-        self.selected_bar_opacity_field = Entry(selected_bars_row, textvariable=self.bar_select_inten, width=5)
-        self.selected_bar_opacity_field.pack(side=LEFT, padx=(2, 5))
+    def has_selected(self):
+        """True while the names or the marks are of the selected fractions."""
+        return self.frac_names_selected.get() or self.frac_marks_selected.get()
 
-        # Row with the options of the selected fractions.
-        # Show only the bars of the selected fractions.
-        self.only_selected_frac_bars = BooleanVar(value=True)
-        self.only_selected_frac_bars_button = Checkbutton(self.plot_options, text="Show Only Selected Frac(s)",
-                                                          variable=self.only_selected_frac_bars, state = DISABLED)
-        self.only_selected_frac_bars_button.grid(column=4, row=4, sticky="e", columnspan=3)
-
-        # Highlight the bars of the selected fractions.
-        self.emphasize_selected_frac_bars = BooleanVar(value=True)
-        self.emphasize_selected_frac_bars_button = Checkbutton(self.plot_options, text="Emphasize Selected Frac(s)",
-                                                               variable=self.emphasize_selected_frac_bars,
-                                                               state = DISABLED)
-        self.emphasize_selected_frac_bars_button.grid(column=6, row=4, sticky="e", columnspan=3)
+    def apply_selected(self):
+        set_enabled(self.has_selected(), [self.fraction_names_field, self.selected_format_button])
 
     def keep_plot_options_by_mode(self, opened):
         """Opening the PLOT OPTIONS block shows all of its widgets; in the custom mode the frame of the
@@ -971,15 +951,13 @@ class FormatBlock:
         self.make_format()
 
     def write_bar_sizes(self):
-        # The two bar sizes of the main window write in the table of the folder, for the curves with no size of
-        # "Manual Format": when one is typed, a folder is chosen, the mode changes or a curve gets another kind.
-        fill_bar_sizes(self.window.folder['table'], self.window.options.selected_bar_size_field.get(),
-                       self.cat_bar_width_field.get(),
-                       self.window.options.plot_mode.get() == 'custom')
+        # "Bar Width" writes in the table of the folder, for the curves with no size of "Manual Format": when it is typed,
+        # a folder is chosen or the mode changes.
+        fill_bar_sizes(self.window.folder['table'], self.cat_bar_width_field.get())
 
-    def type_bar_size(self, fractions):
-        # Called while one of the two bar sizes is typed: it sets all its curves, the ones of "Manual Format" too.
-        forget_bar_sizes(self.window.folder['table'], fractions, self.window.options.plot_mode.get() == 'custom')
+    def type_bar_size(self, *_):
+        # Called while "Bar Width" is typed: it sets all the curves, the ones of "Manual Format" too.
+        self.window.folder['table']["user_bar_sized"] = False
         self.write_bar_sizes()
 
     def make_format(self):
@@ -1087,7 +1065,7 @@ class FormatBlock:
         bar_width_row.grid(column=7, row=self.window.row_interface, pady=1, sticky='w', columnspan=20)
         Label(bar_width_row, text="Bar Width (% X Interval):").pack(side=LEFT, padx=(20, 2))
         self.cat_bar_width_percent = DoubleVar(value=DEFAULT_BAR_WIDTH)
-        self.cat_bar_width_percent.trace_add('write', lambda *_: self.type_bar_size(fractions=False))
+        self.cat_bar_width_percent.trace_add('write', self.type_bar_size)
         self.cat_bar_width_field = Entry(bar_width_row, textvariable=self.cat_bar_width_percent, width=5)
         self.cat_bar_width_field.pack(side=LEFT, padx=(2, 5))
         self.window.balloon_on_focus_out({self.line_size_field: (self.line_size, DEFAULT_LINE_SIZE)},
@@ -1214,15 +1192,9 @@ class TextValues:
         cat_label_position_field = Entry(frac_labels, textvariable=self.cat_label_center_percent, width=5)
         cat_label_position_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
 
-        # The percentages of the bars (of the selected fractions, of FORMAT, of TEXT VALUES and of the names of the fractions) are
-        # checked together, in the order of BAR_PERCENT_FIELDS: the fields, each with its variable and default value.
+        # The percentages of the bars (of FORMAT, of TEXT VALUES and of the names of the fractions) are checked together,
+        # in the order of BAR_PERCENT_FIELDS: the fields, each with its variable and default value.
         self.bar_percent_fields = [
-            (self.window.options.selected_bar_size_field, self.window.options.percBar_width_selec_frac,
-             DEFAULT_SELECTED_BAR_SIZE),
-            (self.window.options.selected_bar_height_field, self.window.options.percBar_height_selec_frac,
-             DEFAULT_SELECTED_BAR_HEIGHT),
-            (self.window.options.selected_bar_opacity_field, self.window.options.bar_select_inten,
-             DEFAULT_SELECTED_BAR_OPACITY),
             (self.window.format.cat_bar_width_field, self.window.format.cat_bar_width_percent, DEFAULT_BAR_WIDTH),
             (cat_bar_height_field, self.cat_bar_height_percent, DEFAULT_BAR_HEIGHT),
             (cat_bar_opacity_field, self.cat_bar_opacity_percent, DEFAULT_BAR_OPACITY),
@@ -1493,9 +1465,9 @@ class MainWindow:
                 ("Line size",
                  line_size_problem(self.format.line_size.get()) if self.format.set_line_sizes.get() else None),
                 ("Legend columns", legend_columns_problem(self.format.legcol_field.get())),
-                # The typed list is used only with "Selected:".
-                ("Selected fractions", None if self.options.fraction_names_aut.get() else
-                 selected_fractions_problem(self.options.fraction_names_field.get()))):
+                # The typed list is used only with "Selected".
+                ("Selected fractions", selected_fractions_problem(self.options.fraction_names_field.get())
+                 if self.options.has_selected() else None)):
             if problem:
                 messagebox.showwarning(title, problem)
                 return
@@ -1569,8 +1541,10 @@ class MainWindow:
 
         parameters['selected_fractions']= self.options.fraction_names_user.get()
         parameters['fraction_names_auto']=self.options.fraction_names_aut.get()
-        parameters['only_selected_frac_bars']=self.options.only_selected_frac_bars.get()
-        parameters['emphasize_selected_frac_bars']=self.options.emphasize_selected_frac_bars.get()
+        parameters['frac_names_selected'] = self.options.frac_names_selected.get()
+        parameters['frac_marks_all'] = self.options.frac_marks_all.get()
+        parameters['frac_marks_selected'] = self.options.frac_marks_selected.get()
+        parameters.update(selected_format_settings(self.options.selected_format))
 
 
         # Title settings.
@@ -1616,8 +1590,6 @@ class MainWindow:
         parameters['cat_bar_height'] = self.text_values.cat_bar_height_percent.get()/100
 
 
-        parameters['selected_bar_height'] = self.options.percBar_height_selec_frac.get()/100
-
         parameters['cat_label_distance'] = self.text_values.cat_label_distance_percent.get()/100
 
         parameters['cat_label_size_ratio'] = self.text_values.cat_label_size_percent.get()/100
@@ -1627,8 +1599,6 @@ class MainWindow:
         parameters['cat_label_center'] = self.text_values.cat_label_center_percent.get()/100
 
         parameters['cat_bar_opacity'] = self.text_values.cat_bar_opacity_percent.get()/100
-
-        parameters['selected_bar_opacity'] = self.options.bar_select_inten.get()/100
 
 
         # The plot needs the rows of the mode: every column with the free x axis, only the curves with the others. The

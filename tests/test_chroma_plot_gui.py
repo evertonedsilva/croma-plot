@@ -759,27 +759,14 @@ def test_drawing_text_of_the_color_and_of_the_line_size():
     assert gui_rules.drawing_text(table, [1], "user_line_size") == "0.5"
 
 
-def test_fill_bar_sizes_follow_the_two_sizes_of_the_window_except_the_ones_of_manual_format():
-    # The fractions have their own size in the standard mode; in the custom mode every bar has the one of TEXT VALUES.
+def test_fill_bar_sizes_follow_bar_width_except_the_ones_of_manual_format():
     table = screen_table()
-    table.loc[5, "user_kind"] = "Fraction"
-    gui_rules.fill_bar_sizes(table, "60", "40", custom=False)
-    assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 60]
-    gui_rules.fill_bar_sizes(table, "60", "40", custom=True)
-    assert list(table["user_bar_size"]) == [40] * 6
-    # Chosen in Manual Format: it stays, until the size of its bars is typed in the main window.
     gui_rules.set_drawing(table, [5], "user_bar_size", 90)
-    gui_rules.fill_bar_sizes(table, "60", "40", custom=False)
-    assert table.loc[5, "user_bar_size"] == 90
-    gui_rules.forget_bar_sizes(table, fractions=False, custom=False)
-    gui_rules.fill_bar_sizes(table, "60", "30", custom=False)
-    assert list(table["user_bar_size"]) == [30, 30, 30, 30, 30, 90]
-    gui_rules.forget_bar_sizes(table, fractions=True, custom=False)
-    gui_rules.fill_bar_sizes(table, "70", "30", custom=False)
-    assert table.loc[5, "user_bar_size"] == 70
+    gui_rules.fill_bar_sizes(table, "40")
+    assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 90]
     # A text that is not a size, e.g. while the user is typing, changes nothing.
-    gui_rules.fill_bar_sizes(table, "", "20", custom=False)
-    assert list(table["user_bar_size"]) == [30, 30, 30, 30, 30, 70]
+    gui_rules.fill_bar_sizes(table, "")
+    assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 90]
 
 
 def test_style_column_is_the_one_of_what_is_drawn():
@@ -1083,28 +1070,31 @@ def test_figure_size_problem_is_none_for_big_images_inside_the_range(dpi, width,
     assert gui_rules.figure_size_problem(dpi, width, height) is None
 
 
-@pytest.mark.parametrize("size, height, opacity", [
-    ("80", "20", "50"),  # the values of the window when it opens
-    ("1000", "1000", "100"),  # the largest accepted
-    ("0.1", "0.1", "0"),  # just above 0 for the size and the height; 0 is a transparent bar
+@pytest.mark.parametrize("changes, problem", [
+    ({}, None),  # the values of the window when it opens
+    ({"selected_bar_width": "abc"}, "Bar Width must be a number"),
+    ({"selected_line_size": "50"}, "Line Size must be above 0 and up to 20"),
+    ({"selected_line_size": "50", "line_unit": "%"}, None),
+    ({"selected_bar_height": "0"}, "Height (Y %) must be above 0 and up to 1000"),
+    ({"selected_bar_opacity": "101"}, "Opacity (%) must be between 0 and 100"),
+    ({"selected_dot_size": "50"}, "Dot Size must be above 0 and up to 20"),
+    ({"selected_dot_size": "50", "dot_unit": "%"}, None),
 ])
-def test_bars_problem_is_none_for_selected_bars_in_range(size, height, opacity):
-    assert selected_bars_problem(size, height, opacity) is None
+def test_selected_format_problem_names_the_field_that_is_wrong(changes, problem):
+    assert gui_rules.selected_format_problem({**gui_rules.SELECTED_FORMAT_DEFAULTS, **changes}) == problem
 
 
-@pytest.mark.parametrize("size, height, opacity, problem", [
-    ("abc", "20", "50", "Selected Frac Bar Size must be a number"),
-    ("80", "", "50", "Selected Frac Mark Height must be a number"),
-    ("80", "20", "nan", "Selected Frac Mark Opacity must be a number"),
-    ("0", "20", "50", "Selected Frac Bar Size must be above 0 and up to 1000"),
-    ("1000.5", "20", "50", "Selected Frac Bar Size must be above 0 and up to 1000"),
-    ("80", "-1", "50", "Selected Frac Mark Height must be above 0 and up to 1000"),
-    ("80", "1001", "50", "Selected Frac Mark Height must be above 0 and up to 1000"),
-    ("80", "20", "-1", "Selected Frac Mark Opacity must be between 0 and 100"),
-    ("80", "20", "101", "Selected Frac Mark Opacity must be between 0 and 100"),
-])
-def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, opacity, problem):
-    assert selected_bars_problem(size, height, opacity) == problem
+def test_selected_format_settings_at_the_start_are_the_defaults_of_the_plot():
+    settings = gui_rules.selected_format_settings(gui_rules.SELECTED_FORMAT_DEFAULTS)
+    assert gui_rules.PlotConfig(**settings) == gui_rules.PlotConfig()
+
+
+@pytest.mark.parametrize("setting", gui_rules.SELECTED_SIZE_UNITS)
+@pytest.mark.parametrize("unit, size", [("%", 0.5), ("pt", 50)])
+def test_selected_format_settings_give_a_size_in_percentage_as_a_part_of_the_interval(setting, unit, size):
+    unit_name, percent_setting, _ = gui_rules.SELECTED_SIZE_UNITS[setting]
+    settings = gui_rules.selected_format_settings({**gui_rules.SELECTED_FORMAT_DEFAULTS, setting: "50", unit_name: unit})
+    assert (settings[setting], settings[percent_setting]) == (size, unit == "%")
 
 
 @pytest.mark.parametrize("message, expected", [
@@ -1259,28 +1249,17 @@ def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, o
     assert text_values_bars_problem(width, height, opacity) == problem
 
 
-def test_bars_problem_tells_the_selected_bars_before_the_text_values_bars():
-    # The order of the window: the bars of the selected fractions come first.
-    assert gui_rules.bars_problem(["0", "20", "50", "0", "20", "50"] + LABELS_OF_THE_WINDOW) == \
-        "Selected Frac Bar Size must be above 0 and up to 1000"
-
-
 LABELS_OF_THE_WINDOW = ["100", "20", "75", "75"]  # the values of the names of the fractions when the window opens
-
-
-def selected_bars_problem(size, height, opacity):
-    """bars_problem with the Size, Height and Opacity of the selected bars; all the other fields are fine."""
-    return gui_rules.bars_problem([size, height, opacity, "80", "20", "50"] + LABELS_OF_THE_WINDOW)
 
 
 def text_values_bars_problem(width, height, opacity):
     """bars_problem with the Width, Height and Opacity of the bars of TEXT VALUES; all the other fields are fine."""
-    return gui_rules.bars_problem(["80", "20", "50", width, height, opacity] + LABELS_OF_THE_WINDOW)
+    return gui_rules.bars_problem([width, height, opacity] + LABELS_OF_THE_WINDOW)
 
 
 def labels_problem(size, distance, oscillate, position):
     """bars_problem with the four percentages of the names of the fractions; all the other fields are fine."""
-    return gui_rules.bars_problem(["80", "20", "50", "80", "20", "50", size, distance, oscillate, position])
+    return gui_rules.bars_problem(["80", "20", "50", size, distance, oscillate, position])
 
 
 @pytest.mark.parametrize("size, distance, oscillate, position", [
