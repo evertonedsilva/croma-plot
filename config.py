@@ -90,7 +90,6 @@ class PlotConfig:
     font_weight: str = 'bold'
     legend_columns: int = 4
     legend_font_size: int = 8
-    line_width: float = 1
 
     # Axis limits (True = automatic, False = use the value below)
     x_min_auto: bool = True

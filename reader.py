@@ -508,13 +508,19 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
 # at the start; "Enable" of "Edit Curves - Manual" turns it off). Then data_type ("numeric", or "categorical" for a
 # column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
-# drawing_of_kind); user_data_type and user_draw_as start as them. Last, user_formatted: they were chosen in "Manual
-# Format", so the Type of a custom axis no longer changes them by itself (False at the start). The columns with no
-# user_ keep what came from the files and are never edited.
+# drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
+# Format", so the Type of a custom axis no longer changes them by itself (False at the start). Last, color (e.g.
+# "#ff0000"; "" = the automatic one of the plot), line_size (points) and line_style (LINE_STYLES of plotting.py),
+# and user_color, user_line_size and user_line_style, which start as them. And bar_size (% of the space of the bar) and
+# user_bar_size, which starts as it, and user_bar_sized: it was chosen in "Manual Format", so it no longer follows the
+# bar sizes of the main window. And marker (the shape of the points, MARKERS of plotting.py) and user_marker, which
+# starts as it. The columns with no user_ keep what came from the files and are never edited.
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",
                                "user_x3", "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as",
-                               "user_formatted"]
+                               "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
+                               "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
+                               "marker", "user_marker"]
 
 
 def drawing_of_kind(kind):
@@ -669,7 +675,10 @@ def make_table(rows, sort_by):
     data_types = [drawing_of_kind(kind)[0] for kind in table["kind"]]
     drawings = [drawing_of_kind(kind)[1] for kind in table["kind"]]
     table = table.assign(data_type=data_types, draw_as=drawings, user_data_type=data_types, user_draw_as=drawings,
-                         user_formatted=False)
+                         user_formatted=False, color="", line_size=1.0, line_style="solid")
+    table = table.assign(user_color=table["color"], user_line_size=table["line_size"],
+                         user_line_style=table["line_style"], bar_size=80.0, user_bar_size=80.0, user_bar_sized=False,
+                         marker="o", user_marker="o")
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 

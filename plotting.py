@@ -257,12 +257,30 @@ def conductivity_axis(data_raw, curves, x_axis):
     return Axis(cond_min, cond_max, axis_step(cond_min, cond_max, 7))
 
 
+# The styles that a line can have: its name in the table -> what matplotlib wants, e.g. (0, (dash, space, dot, space)).
+LINE_STYLES = {
+    "solid": '-', "dotted": (0, (1, 1)), "dashed": '--', "dense dash-dot": (0, (3, 1, 1, 1)),
+    "short-long dash": (0, (5, 2, 20, 2)), "dense dash-dot-dot": (0, (3, 1, 1, 1, 1, 1)), "short dash": (0, (2, 2)),
+    "dash-dot": '-.', "dense dash": (0, (5, 1)), "loose dotted": (0, (1, 3)), "loose dash": (0, (5, 5)),
+    "loose dash-dot": (0, (3, 5, 1, 5)), "loose short-long dash": (0, (2, 5, 20, 5)),
+    "loose dash-dot-dot": (0, (3, 5, 1, 5, 1, 5))}
+# The shapes that a point can have, as matplotlib calls them (no ',': it is always one pixel, whatever its size).
+MARKERS = ('o', '.', 'v', '^', '<', '>', '1', '2', '3', '4', 's', 'p', '*', 'h', 'H', '+', 'x', 'D', 'd', '|', '_')
+
+
 @dataclass(frozen=True)
 class CurveStyle:
-    """How a curve is drawn (user_data_type and user_draw_as of the table): its values are numbers ("numeric") or names
-    ("categorical"), drawn as a "line", a "point" for each value or a "bar"."""
+    """How a curve is drawn, from the table (user_data_type, user_draw_as...): its values are numbers ("numeric") or names
+    ("categorical"), drawn as a "line", a "point" for each value or a "bar"; its color ("" = the automatic one), the size
+    (points) and the style (one of LINE_STYLES) of its line, the size of its bars (% of their space), and the shape of
+    its points (one of MARKERS)."""
     data_type: str = "numeric"
     draw_as: str = "line"
+    color: str = ""
+    line_size: float = 1
+    line_style: str = "solid"
+    bar_size: float = 80
+    marker: str = "o"
 
     @property
     def is_numeric(self):
@@ -275,8 +293,9 @@ NUMERIC_LINE = CurveStyle()
 def table_styles(table, file_name):
     """column_id -> CurveStyle of the columns of a file, from the table of its folder (see scan_folder)."""
     rows = table[table["file"] == file_name]
-    return {column: CurveStyle(data_type, draw_as) for column, data_type, draw_as
-            in zip(rows["column_id"], rows["user_data_type"], rows["user_draw_as"])}
+    return {row.column_id: CurveStyle(row.user_data_type, row.user_draw_as, row.user_color, row.user_line_size,
+                                      row.user_line_style, row.user_bar_size, row.user_marker)
+            for row in rows.itertuples()}
 
 
 def drawable_curves(data, curves, styles, name_of, warn):
@@ -358,32 +377,37 @@ def automatic_axis(file, curve):
     return GRADIENT_AXIS
 
 
-def categorical_config(cfg):
+def categorical_config(cfg, style):
     """The settings to draw a categorical curve that is not a fraction of the standard plot. The options of the
-    fractions are only for the fractions: all the bars and all the names, with the categorical sizes (the names go
-    above these bars)."""
+    fractions are only for the fractions: all the bars, with the size of the CurveStyle, and all the names, with the
+    categorical sizes (the names go above these bars)."""
     return replace(cfg, only_selected_frac_bars=False, emphasize_selected_frac_bars=False, plot_frac_names=True,
-                   fraction_names_auto=True, selected_bar_height=cfg.cat_bar_height)
+                   fraction_names_auto=True, selected_bar_height=cfg.cat_bar_height, cat_bar_width=style.bar_size / 100)
 
 
 def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color, label):
-    """Draw one curve (x column volume, y column column) on axes as its CurveStyle says, in color. Returns what goes in
-    the legend with label, or None. A categorical curve is drawn as the fractions are (see plot_fractions)."""
+    """Draw one curve (x column volume, y column column) on axes as its CurveStyle says; color is the automatic one, for
+    a style with no color. Returns what goes in the legend with label, or None. A categorical curve is drawn as the
+    fractions are (see plot_fractions)."""
     if not style.is_numeric:
         # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.
-        return plot_fractions(categorical_config(cfg), data_raw, volume, column, label, x_axis, y_axis, axes,
-                              hidden_names=(), color=color, draw_as=style.draw_as)
+        return plot_fractions(categorical_config(cfg, style), data_raw, volume, column, label, x_axis, y_axis, axes,
+                              hidden_names=(), color=color, style=style)
+    color = style.color or color
     data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
     if style.draw_as == "bar":
-        return plot_value_bars(data[volume], data[column], axes, color, label)
-    return plot_line_or_points(cfg, data[volume], data[column], style.draw_as, axes, color, label)
+        return plot_value_bars(data[volume], data[column], axes, color, label, style.bar_size)
+    return plot_line_or_points(data[volume], data[column], style, axes, color, label)
 
 
-def plot_line_or_points(cfg, x_values, y_values, draw_as, axes, color, label, alpha=None):
-    """Draw the values on axes as a "line", or as a "point" each (3 times as wide as the line). Returns the line."""
-    look = {"marker": 'o', "markersize": 3 * cfg.line_width} if draw_as == "point" else {}
-    line, = axes.plot(x_values, y_values, color=color, linestyle='None' if draw_as == "point" else '-',
-                      linewidth=cfg.line_width, label=label, alpha=alpha, **look)
+def plot_line_or_points(x_values, y_values, style, axes, color, label, alpha=None):
+    """Draw the values on axes in color, as a line with the size and the style of the CurveStyle, or as a point each, with
+    its shape (3 times as wide as the line). Returns the line."""
+    if style.draw_as == "point":
+        look = {"linestyle": 'None', "marker": style.marker, "markersize": 3 * style.line_size}
+    else:
+        look = {"linestyle": LINE_STYLES[style.line_style]}
+    line, = axes.plot(x_values, y_values, color=color, linewidth=style.line_size, label=label, alpha=alpha, **look)
     return line
 
 
@@ -392,9 +416,10 @@ def plot_line_or_points(cfg, x_values, y_values, draw_as, axes, color, label, al
 MAX_SPACED_BARS = 200
 
 
-def plot_value_bars(x_values, y_values, axes, color, label):
-    """Draw a bar for each value on axes, from 0 to the value, 80 % as wide as the usual distance between two values;
-    with more than MAX_SPACED_BARS values, each bar goes up to the middle of the way to the next ones. Returns the bars. They are one collection: a curve can have thousands of values, too many for axes.bar."""
+def plot_value_bars(x_values, y_values, axes, color, label, bar_size=80):
+    """Draw a bar for each value on axes, from 0 to the value, as wide as bar_size % of the usual distance between two
+    values; with more than MAX_SPACED_BARS values, each bar goes up to the middle of the way to the next ones. Returns the bars.
+    They are one collection: a curve can have thousands of values, too many for axes.bar."""
     filled = x_values.notna() & y_values.notna()
     x, y = x_values[filled].to_numpy(dtype=float), y_values[filled].to_numpy(dtype=float)
     in_order = np.argsort(x, kind='stable')
@@ -404,7 +429,7 @@ def plot_value_bars(x_values, y_values, axes, color, label):
         left, right = np.append(x[0], middles), np.append(middles, x[-1])
     else:
         steps = np.diff(np.unique(x))
-        half = 0.4 * (np.median(steps) if len(steps) else 1)
+        half = bar_size / 200 * (np.median(steps) if len(steps) else 1)
         left, right = x - half, x + half
     corners = [(left, 0 * y), (left, y), (right, y), (right, 0 * y)]
     bars = PolyCollection(np.stack([np.column_stack(corner) for corner in corners], axis=1), facecolors=color,
@@ -444,15 +469,17 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
 
 
 def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hidden_names=HIDDEN_FRACTIONS,
-                   warn=None, color='b', draw_as="bar"):
+                   warn=None, color='b', style=CurveStyle("categorical", "bar")):
     """Draw the fraction bars and names on axes, in color, with legend_label in the legend. Returns the bars for
     the legend, or None. Also draws any categorical curve (names in place of fractions). The height of a name is the
-    one of its bar: with draw_as "point" or "line" it is a point there, or the points are joined by a line.
+    one of its bar: with the draw_as of style "point" or "line" it is a point there, or the points are joined by a line.
+    A color in style takes the place of color.
 
     The names in hidden_names (Waste / Out 1) get no bar and no name. warn, if given, is called with the message
     "Fractions not found: ..." when a fraction typed in selected_fractions (used with fraction_names_auto False)
     is not in the file.
     """
+    color = style.color or color
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
     fraction_data = data_raw[data_raw[volume].notna()][[volume, names]].copy()
     if fraction_data.empty:
@@ -471,9 +498,9 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
 
     def draw_heights(rows, bar_height, bar_width, opacity):
         widths = rows['bar_width'] * bar_width
-        if draw_as != "bar":
+        if style.draw_as != "bar":
             heights = [y_axis.min + delta_y * bar_height] * len(rows)
-            return plot_line_or_points(cfg, rows[volume] + widths / 2, heights, draw_as, axes, color, legend_label,
+            return plot_line_or_points(rows[volume] + widths / 2, heights, style, axes, color, legend_label,
                                        alpha=opacity)
         return axes.bar(rows[volume], delta_y * bar_height, color=color, label=legend_label, width=widths,
                         bottom=y_axis.min, align='edge', alpha=opacity)
@@ -1153,8 +1180,9 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                 bars = plot_curve(cfg, df_data_raw, volume, fraction_names, style, x_axis, y1_axis, main_axes, color,
                                   legend_label)
             else:
-                bars = plot_fractions(fraction_cfg, df_data_raw, volume, fraction_names, legend_label, x_axis, y1_axis,
-                                      main_axes, warn=warn, color=color, draw_as=style.draw_as)
+                bars = plot_fractions(replace(fraction_cfg, selected_bar_width=style.bar_size / 100), df_data_raw, volume,
+                                      fraction_names, legend_label, x_axis, y1_axis, main_axes, warn=warn, color=color,
+                                      style=style)
             if bars is not None:
                 legend_items.append(bars)
 

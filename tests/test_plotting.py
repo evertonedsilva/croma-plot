@@ -1788,6 +1788,73 @@ def test_a_numeric_curve_is_drawn_as_the_table_says(tmp_path, monkeypatch, custo
     assert axes.get_lines() == [] and axes.get_legend().get_texts()
 
 
+def test_the_color_the_size_and_the_style_of_a_line_come_from_the_table(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "two.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU")])
+    cfg = PlotConfig(**UV_ONLY)
+    table = window_table(cfg, tmp_path)
+    chosen = named(table, "Run:10_UV2_254nm ml (mAU)")
+    table.loc[chosen, ["user_color", "user_line_size", "user_line_style"]] = ["#123456", 2.5, "dashed"]
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    first, second = figure.axes[0].get_lines()
+    assert (first.get_color(), first.get_linewidth(), first.get_linestyle()) == ("#123456", 2.5, '--')
+    # The other curve keeps its automatic color, the second one, and the size and the style of the start.
+    assert (second.get_color(), second.get_linewidth(), second.get_linestyle()) == (ABS_COLORS[1], 1, '-')
+
+
+def test_every_line_style_and_every_marker_can_be_drawn():
+    axes = plt.figure().gca()
+    for line_style in plotting.LINE_STYLES:
+        plotting.plot_line_or_points([0, 1], [0, 1], plotting.CurveStyle(line_style=line_style), axes, 'r', "UV")
+    for marker in plotting.MARKERS:
+        style = plotting.CurveStyle(draw_as="point", marker=marker)
+        assert plotting.plot_line_or_points([0, 1], [0, 1], style, axes, 'r', "UV").get_marker() == marker
+    axes.figure.canvas.draw()
+    plt.close()
+    assert (len(plotting.LINE_STYLES), len(plotting.MARKERS)) == (14, 21)
+
+
+def test_the_marker_of_the_points_of_a_curve_comes_from_the_table(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(**UV_ONLY)
+    table = drawn_table(cfg, path, "Run:10_UV1_280nm ml (mAU)", "numeric", "point")
+    table["user_marker"] = "^"
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    assert figure.axes[0].get_lines()[0].get_marker() == "^"
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_the_size_of_the_bars_of_a_curve_comes_from_the_table(tmp_path, monkeypatch, custom):
+    # The names of a categorical curve, in the standard and in the custom mode: the values are 1 ml apart.
+    path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
+    name = "Run:10_UV1_280nm ml (mAU)"
+    cfg = custom_config(y1_columns=(name,)) if custom else PlotConfig(**UV_ONLY)
+    table = drawn_table(cfg, path, name, "categorical", "bar")
+    table["user_bar_size"] = 40
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    assert figure.axes[0].patches[0].get_width() == pytest.approx(0.4)
+
+
+def test_the_size_of_the_bars_of_a_numeric_curve_is_a_percentage_of_the_distance_of_its_values():
+    x_values = pd.Series([0.0, 2.0, 4.0])
+    bars = plotting.plot_value_bars(x_values, x_values, plt.figure().gca(), 'r', "UV", bar_size=50).get_paths()
+    plt.close()
+    assert [bars[1].vertices[:, 0].min(), bars[1].vertices[:, 0].max()] == [1.5, 2.5]
+
+
+def test_a_color_chosen_for_the_fractions_is_the_one_of_their_bars_and_names():
+    data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["A1", "A2", "A3"]})
+    axes = plt.figure().gca()
+    plot_fractions(PlotConfig(), data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes,
+                   style=plotting.CurveStyle("categorical", "bar", "#123456"))
+    plt.close()
+    assert {matplotlib.colors.to_hex(bar.get_facecolor()[:3]) for bar in axes.patches} == {"#123456"}
+    assert {text.get_color() for text in axes.texts} == {"#123456"}
+
+
 def test_the_bars_of_a_curve_with_many_values_touch_each_other():
     # With a space between them, bars thinner than a pixel would show white stripes.
     x_values = pd.Series(range(plotting.MAX_SPACED_BARS + 1), dtype=float)
@@ -1803,7 +1870,7 @@ def test_fractions_as_points_or_a_line_are_at_the_height_of_their_bars_with_thei
     axes = plt.figure().gca()
     plot_fractions(PlotConfig(only_selected_frac_bars=False, emphasize_selected_frac_bars=False, cat_bar_height=0.2,
                               cat_bar_width=1), data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 10, 1), axes,
-                   draw_as=draw_as)
+                   style=plotting.CurveStyle("categorical", draw_as))
     plt.close()
     drawn, = axes.get_lines()
     assert drawn.get_linestyle() == linestyle

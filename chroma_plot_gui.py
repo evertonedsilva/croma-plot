@@ -1,7 +1,9 @@
 """Window to choose the folders and plot settings, then plot every file."""
+import io
 import math
 from typing import NamedTuple
 from tkinter import *
+from tkinter import colorchooser
 from tkinter import filedialog
 from tkinter import messagebox
 from tkinter import scrolledtext
@@ -10,8 +12,10 @@ from tkinter import ttk
 
 import pandas as pd
 from matplotlib import font_manager
+from matplotlib.figure import Figure
 
-from plotting import check_and_process_files_to_plot, parse_selected_fractions, settings_problem
+from plotting import (check_and_process_files_to_plot, parse_selected_fractions, settings_problem, LINE_STYLES,
+                      MARKERS)
 from reader import (scan_folder, table_wavelengths, empty_table, curves_of, table_full_name, column_key, sort_units,
                     drawing_of_kind, NO_UNIT, CURVE, COLUMN)
 from config import PlotConfig
@@ -109,9 +113,15 @@ EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wav
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
-# which the window shows with a capital letter).
+# which the window shows with a capital letter; none for the color, the size and the style, which have their own fields).
 FORMAT_COLUMNS = {"user_data_type": ("Data", ("numeric", "categorical")),
-                  "user_draw_as": ("Draw As", ("line", "point", "bar"))}
+                  "user_draw_as": ("Draw As", ("line", "point", "bar")), "user_color": ("Color", ()),
+                  "user_line_size": ("Size", ()),
+                  "user_line_style": ("Style", ())}
+# Width and height (pixels) of the samples of the lines and of the points in "Manual Format".
+STYLE_SAMPLE_SIZE = (80, 16)
+# What the color field shows for a curve with the automatic color of the plot ("" in the table).
+AUTO_COLOR = "Auto"
 # The tables of a folder that the window keeps (see scan_folder), and the end of the names of the columns that each one
 # finds its curves by (see named_rows).
 TABLE_SUFFIXES = {'curves': CURVE, 'columns': COLUMN}
@@ -348,16 +358,93 @@ def forget_drawings_of_axis(table, number):
 
 def set_drawing(table, rows, column, value):
     """Write what was chosen in "Manual Format" for the rows (their index): value in the column (one of
-    FORMAT_COLUMNS), which fill_axis_types then keeps (user_formatted)."""
+    FORMAT_COLUMNS). The two that the Type of an axis writes are then kept by fill_axis_types (user_formatted)."""
     table.loc[rows, column] = value
-    table.loc[rows, "user_formatted"] = True
+    if column in ("user_data_type", "user_draw_as"):
+        table.loc[rows, "user_formatted"] = True
+    if column == "user_bar_size":
+        table.loc[rows, "user_bar_sized"] = True
+
+
+def size_column(table, rows):
+    """The column of the table with the size of the rows (their index) of a curve: user_bar_size while they are drawn
+    as bars, else user_line_size (lines and points); None with both, e.g. a bar in a file and a line in another."""
+    bars = table.loc[rows, "user_draw_as"] == "bar"
+    if bars.all():
+        return "user_bar_size"
+    return None if bars.any() else "user_line_size"
+
+
+def style_column(table, rows):
+    """The column of the table with the style of the rows (their index) of a curve: user_line_style for lines,
+    user_marker for points; None for bars, which have no style, and for a curve not drawn the same in all its rows."""
+    drawings = set(table.loc[rows, "user_draw_as"])
+    return {"line": "user_line_style", "point": "user_marker"}.get(drawings.pop()) if len(drawings) == 1 else None
+
+
+def style_sample(column, style):
+    """A picture (PNG) of a style of the column: a line (user_line_style) or three points (user_marker), as the plot
+    draws them, STYLE_SAMPLE_SIZE big."""
+    width, height = STYLE_SAMPLE_SIZE
+    figure = Figure(figsize=(width / 100, height / 100), dpi=100)
+    axes = figure.add_axes([0, 0, 1, 1])
+    axes.axis('off')
+    if column == "user_line_style":
+        axes.plot([0, 1], [0, 0], color='black', linewidth=1.5, linestyle=LINE_STYLES[style])
+    else:
+        axes.plot([0.2, 0.5, 0.8], [0, 0, 0], color='black', linestyle='None', marker=style, markersize=7)
+    axes.set_xlim(-0.05, 1.05)
+    picture = io.BytesIO()
+    figure.savefig(picture, format='png', transparent=True)
+    return picture.getvalue()
+
+
+def bar_size_problem(text):
+    """Reason why the size of the bars of a curve (typed in "Manual Format", % of their space) is not accepted, or
+    None: a number above 0 and at most MAX_BAR_PERCENT."""
+    return range_problem([("Size", text, 0, MAX_BAR_PERCENT, False)])
+
+
+def fill_bar_sizes(table, fraction_size, other_size, custom):
+    """Write in the table of the folder the user_bar_size of the curves that did not get one in "Manual Format"
+    (user_bar_sized): fraction_size, the text of "Selected Frac Bar Size", for the fractions of the standard mode, and
+    other_size, the text of "Bar Width" (TEXT VALUES), for the others and for every curve of the custom mode. While
+    one of them is not a size, e.g. the user is typing, nothing changes."""
+    if bar_size_problem(fraction_size) or bar_size_problem(other_size):
+        return
+    sizes = pd.Series(float(other_size), index=table.index)
+    if not custom:
+        sizes[table["user_kind"] == "Fraction"] = float(fraction_size)
+    table["user_bar_size"] = table["user_bar_size"].where(table["user_bar_sized"].astype(bool), sizes)
+
+
+def forget_bar_sizes(table, fractions, custom):
+    """The curves of one of the two bar sizes of the main window (see fill_bar_sizes) no longer have the size chosen in
+    "Manual Format": it was typed there, which sets all of them. fractions: "Selected Frac Bar Size", else "Bar
+    Width"."""
+    is_fraction = table["user_kind"] == "Fraction"
+    rows = is_fraction if fractions else ~is_fraction | custom
+    table.loc[rows, "user_bar_sized"] = False
+
+
+def fill_line_sizes(table, text):
+    """Give every curve of the table the line size typed in "Set All Line Sizes To" (user_line_size). A text that is
+    not a size (see line_size_problem), e.g. while the user is typing, changes nothing."""
+    if line_size_problem(text) is None:
+        table["user_line_size"] = float(text)
 
 
 def drawing_text(table, rows, column):
     """Text of a field of "Manual Format" for the rows (their index): the value of the column (one of FORMAT_COLUMNS)
     if it is the same in all of them, else AS_IN_FILES."""
     values = table.loc[rows, column].unique()
-    return values[0].capitalize() if len(values) == 1 else AS_IN_FILES
+    if len(values) > 1:
+        return AS_IN_FILES
+    if column == "user_color":
+        return values[0] or AUTO_COLOR
+    if column in ("user_line_style", "user_marker"):
+        return values[0]
+    return f"{values[0]:g}" if column in ("user_line_size", "user_bar_size") else values[0].capitalize()
 
 
 def format_rows(table, suffix):
@@ -796,7 +883,7 @@ def legend_columns_problem(text):
 def line_size_problem(text):
     """Reason why the thickness of the lines of the curves (typed in the window, in points) is not accepted,
     or None. It must be a number above 0 and at most MAX_LINE_SIZE; it may have decimals, e.g. 0.5."""
-    return range_problem([("Line Signals Size", text, 0, MAX_LINE_SIZE, False)])
+    return range_problem([("Size", text, 0, MAX_LINE_SIZE, False)])
 
 
 def title_distance_problem(text):
@@ -1190,6 +1277,7 @@ def create_interface():
         fill_axes_lists()
         # Only the curves that the options choose are on (sync_enabled).
         sync_enabled()
+        write_line_sizes()
 
     # Row with the curves to plot.
     curves_row = Frame(first_rows)
@@ -1242,6 +1330,7 @@ def create_interface():
     selected_bars_row.grid(column=1, row=3, columnspan=9, sticky='w', pady=1)
     Label(selected_bars_row, text="Selected Frac Bar Size (Frac Volume %):").pack(side=LEFT, padx=(5, 2))
     percBar_width_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_SIZE)
+    percBar_width_selec_frac.trace_add('write', lambda *_: type_bar_size(fractions=True))
     selected_bar_size_field = Entry(selected_bars_row, textvariable=percBar_width_selec_frac, width=5)
     selected_bar_size_field.pack(side=LEFT, padx=(2, 5))
     Label(selected_bars_row, text="Selected Frac Bar Height (Y %):").pack(side=LEFT, padx=(25, 2))
@@ -1575,6 +1664,18 @@ def create_interface():
         if not edit_state['edit_window_opened']:
             fill_column_full_names(folder['table'])
         write_axis_types()
+        write_bar_sizes()
+
+    def write_bar_sizes():
+        # The two bar sizes of the main window write in the table of the folder, for the curves with no size of
+        # "Manual Format": when one is typed, a folder is chosen, the mode changes or a curve gets another kind.
+        fill_bar_sizes(folder['table'], selected_bar_size_field.get(), cat_bar_width_field.get(),
+                       plot_mode.get() == 'custom')
+
+    def type_bar_size(fractions):
+        # Called while one of the two bar sizes is typed: it sets all its curves, the ones of "Manual Format" too.
+        forget_bar_sizes(folder['table'], fractions, plot_mode.get() == 'custom')
+        write_bar_sizes()
 
     def click_axis_type(number):
         # Called by the Type of a y axis: it sets all the curves of the axis, the ones of "Manual Format" too.
@@ -1860,6 +1961,8 @@ def create_interface():
         def ok():
             write_fields()
             folder['table'] = draft
+            # A curve that became a fraction, or stopped being one, has the other bar size of the main window.
+            write_bar_sizes()
             # The x units may have changed: the list of the Use Only X Data In box is made again.
             refresh_x_units_box()
             # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
@@ -1920,19 +2023,134 @@ def create_interface():
         rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
                                                                        width=rows_frame.winfo_reqwidth()))
 
-        def add_field(grid_row, grid_column, rows, column):
-            """Put on the grid the list of choices of one column for the rows (their index) of a curve."""
+        # The name of each curve shown and the function that tells what is wrong with its size (None if fine), for OK.
+        size_fields = []
+        # The samples of the styles, kept while the window is open: a picture that Python lets go disappears. no_style
+        # is an empty one, so a button with a text is as big as the others.
+        style_images = {}
+        no_style = PhotoImage(width=STYLE_SAMPLE_SIZE[0], height=STYLE_SAMPLE_SIZE[1])
+
+        def choice_field(rows, column):
+            """The list of choices of one column for the rows (their index) of a curve."""
             field = ttk.Combobox(rows_frame, values=[value.capitalize() for value in FORMAT_COLUMNS[column][1]],
                                  state='readonly', width=12)
             field.set(drawing_text(draft, rows, column))
             field.bind('<<ComboboxSelected>>',
                        lambda event: set_drawing(draft, rows, column, field.get().lower()))
-            field.grid(row=grid_row, column=grid_column, padx=2, pady=1)
+            return field
+
+        def link_to_draw_as(draw_field, *show_functions):
+            """What is chosen in draw_field changes other fields of its curve: show_functions show them again."""
+            def follow_draw_as(*_):
+                for show in show_functions:
+                    show()
+
+            draw_field.bind('<<ComboboxSelected>>', follow_draw_as, add='+')
+            follow_draw_as()
+
+        def sample_image(column, style):
+            """The picture of a style (see style_sample), made only once: it is kept in style_images."""
+            if (column, style) not in style_images:
+                style_images[column, style] = PhotoImage(data=style_sample(column, style))
+            return style_images[column, style]
+
+        def style_field(rows):
+            """The style of the rows of a curve: a button with the sample of its line or of its points, which opens the
+            samples of all of them; off with no style to choose (see style_column). Returns the button and the
+            function that shows the style again."""
+            button = Menubutton(rows_frame, relief=RAISED, compound='center')
+            menu = Menu(button, tearoff=0)
+            button.config(menu=menu)
+
+            def write_style(column, style):
+                set_drawing(draft, rows, column, style)
+                show_style()
+
+            def show_style():
+                column = style_column(draft, rows)
+                menu.delete(0, END)
+                if column is None:
+                    button.config(image=no_style, text="", state=DISABLED)
+                    return
+                for style in LINE_STYLES if column == "user_line_style" else MARKERS:
+                    menu.add_command(image=sample_image(column, style),
+                                     command=lambda style=style: write_style(column, style))
+                style = drawing_text(draft, rows, column)
+                if style == AS_IN_FILES:
+                    button.config(image=no_style, text=AS_IN_FILES, state=NORMAL)
+                else:
+                    button.config(image=sample_image(column, style), text="", state=NORMAL)
+
+            return button, show_style
+
+        def color_field(rows):
+            """The color of the rows of a curve: a sample of it and a button to choose it, or the automatic one."""
+            field = Frame(rows_frame)
+            sample = Label(field, width=2, relief=SUNKEN)
+            sample.pack(side=LEFT, padx=(0, 2))
+            no_color = sample.cget('background')
+            button = Menubutton(field, relief=RAISED, width=10)
+            button.pack(side=LEFT)
+            menu = Menu(button, tearoff=0)
+            button.config(menu=menu)
+
+            def show_color():
+                text = drawing_text(draft, rows, "user_color")
+                button.config(text=text)
+                sample.config(background=no_color if text in (AUTO_COLOR, AS_IN_FILES) else text)
+
+            def write_color(color):
+                set_drawing(draft, rows, "user_color", color)
+                show_color()
+
+            def choose_color():
+                color = colorchooser.askcolor(parent=window)[1]
+                if color:
+                    write_color(color)
+
+            menu.add_command(label=AUTO_COLOR, command=lambda: write_color(""))
+            menu.add_command(label="Choose...", command=choose_color)
+            show_color()
+            return field
+
+        def size_field(name, rows):
+            """The size of the rows of a curve: of its lines or points (pt), or of its bars (%), see size_column. It is
+            written while it is typed, if it is a size (OK checks it). Returns the field and the function that shows
+            the size again; with bars and lines in the same curve, the field is off."""
+            field = Frame(rows_frame)
+            text = StringVar()
+            entry = Entry(field, textvariable=text, width=8)
+            entry.pack(side=LEFT)
+            unit = Label(field, width=2, anchor='w')
+            unit.pack(side=LEFT)
+
+            def problem():
+                column = size_column(draft, rows)
+                if column is None or text.get() == AS_IN_FILES:
+                    return None
+                return (bar_size_problem if column == "user_bar_size" else line_size_problem)(text.get())
+
+            def write_size(*_):
+                column = size_column(draft, rows)
+                # The size that show_size shows is not a choice of the user.
+                if column and problem() is None and text.get() not in (AS_IN_FILES, drawing_text(draft, rows, column)):
+                    set_drawing(draft, rows, column, float(text.get()))
+
+            def show_size():
+                column = size_column(draft, rows)
+                text.set(drawing_text(draft, rows, column) if column else AS_IN_FILES)
+                entry.config(state=NORMAL if column else DISABLED)
+                unit.config(text={"user_bar_size": "%", "user_line_size": "pt"}.get(column, ""))
+
+            text.trace_add('write', write_size)
+            size_fields.append((name, problem))
+            return field, show_size
 
         def show_rows():
             """Make the rows of the mode chosen from the copy of the table, in place of the ones shown."""
             for child in rows_frame.winfo_children():
                 child.destroy()
+            size_fields.clear()
             blocks = [("Name", format_rows(draft, suffix))] if mode.get() == 'curve' else [
                 (f"File: {file}", rows) for file, rows in format_file_rows(draft, suffix)]
             grid_row = 0
@@ -1942,12 +2160,27 @@ def create_interface():
                     Label(rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
                 for grid_row, (name, rows) in enumerate(curves, start=grid_row + 1):
                     Label(rows_frame, text=name).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
+                    fields = {}
                     for grid_column, column in enumerate(FORMAT_COLUMNS, start=1):
-                        add_field(grid_row, grid_column, rows, column)
+                        if column == "user_color":
+                            field = color_field(rows)
+                        elif column == "user_line_size":
+                            field, show_size = size_field(name, rows)
+                        elif column == "user_line_style":
+                            field, show_style = style_field(rows)
+                        else:
+                            field = choice_field(rows, column)
+                        field.grid(row=grid_row, column=grid_column, padx=2, pady=1)
+                        fields[column] = field
+                    link_to_draw_as(fields["user_draw_as"], show_size, show_style)
                 grid_row += 1
             canvas.yview_moveto(0)
 
         def ok():
+            for name, problem in size_fields:
+                if problem():
+                    messagebox.showwarning("Manual Format", f"{name}: {problem()}", parent=window)
+                    return
             folder['table'] = draft
             window.destroy()
 
@@ -2144,10 +2377,20 @@ def create_interface():
     tick_label_size_field.grid(column=3, row=row_interface, padx=(2, 5), pady=1, sticky='w')
     balloon_for_font_size(tick_label_size_field, tick_label_size, DEFAULT_TICKS_SIZE, "Ticks Size", False)
 
-    # Thickness of the lines of the curves
-    Label(content_frame, text="Line Signals Size:").grid(column=4, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
-    line_size = DoubleVar(value=DEFAULT_LINE_SIZE)
-    line_size_field = Entry(content_frame, textvariable=line_size, width=5)
+    def write_line_sizes(*_):
+        # "Set All Line Sizes To" writes in the table of the folder as soon as it is marked, its size typed or a folder
+        # chosen. Unmarked, each curve keeps its size ("Manual Format" changes them one by one).
+        line_size_field.config(state=NORMAL if set_line_sizes.get() else DISABLED)
+        if set_line_sizes.get():
+            fill_line_sizes(folder['table'], line_size.get())
+
+    # Thickness of the lines of all the curves.
+    set_line_sizes = BooleanVar(value=False)
+    Checkbutton(content_frame, text="Set All Line Sizes To", variable=set_line_sizes, command=write_line_sizes).grid(
+        column=4, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
+    line_size = StringVar(value=str(DEFAULT_LINE_SIZE))
+    line_size.trace_add('write', write_line_sizes)
+    line_size_field = Entry(content_frame, textvariable=line_size, width=5, state=DISABLED)
     line_size_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, sticky='w')
     # Window to choose how each curve is drawn.
     Button(content_frame, text="Manual Format", command=lambda: open_manual_format()).grid(
@@ -2203,6 +2446,7 @@ def create_interface():
     # First row: the bars of all the categorical values (all the fractions).
     Label(frac_bars, text="Bar Width (% of Interval):").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     cat_bar_width_percent = DoubleVar(value=DEFAULT_BAR_WIDTH)
+    cat_bar_width_percent.trace_add('write', lambda *_: type_bar_size(fractions=False))
     cat_bar_width_field = Entry(frac_bars, textvariable=cat_bar_width_percent, width=5)
     cat_bar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
 
@@ -2351,7 +2595,7 @@ def create_interface():
         if title_problem:
             messagebox.showwarning("Title distance", title_problem)
             return
-        line_problem = line_size_problem(line_size_field.get())
+        line_problem = line_size_problem(line_size.get()) if set_line_sizes.get() else None
         if line_problem:
             messagebox.showwarning("Line size", line_problem)
             return
@@ -2470,7 +2714,6 @@ def create_interface():
         parameters['legend_font_size']=legend_font_size.get()
         
 
-        parameters['line_width'] = line_size.get()
 
         parameters['x_min_auto'] = x_min_aut.get()
         parameters['xmin'] = x_min_user.get()
@@ -2492,7 +2735,6 @@ def create_interface():
 
         parameters['cat_bar_height'] = cat_bar_height_percent.get()/100
 
-        parameters['selected_bar_width'] = percBar_width_selec_frac.get()/100
 
         parameters['selected_bar_height'] = percBar_height_selec_frac.get()/100
 

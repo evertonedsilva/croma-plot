@@ -727,6 +727,89 @@ def test_drawing_text_is_the_value_of_the_rows_or_as_in_files_when_they_differ()
     assert chroma_plot_gui.drawing_text(table, [2], "user_draw_as") == "Bar"
 
 
+def test_a_color_or_a_line_chosen_does_not_stop_the_type_of_the_axis_from_drawing_the_curve():
+    table = screen_table()
+    table.loc[1, "user_y1"] = True
+    chroma_plot_gui.set_drawing(table, [1], "user_color", "#123456")
+    chroma_plot_gui.set_drawing(table, [1], "user_line_size", 2.0)
+    chroma_plot_gui.fill_axis_types(table, [{"type": "cat"}])
+    assert table.loc[1, ["user_draw_as", "user_color", "user_line_size"]].tolist() == ["bar", "#123456", 2]
+
+
+def test_drawing_text_of_the_color_and_of_the_line_size():
+    table = screen_table()
+    assert chroma_plot_gui.drawing_text(table, [1], "user_color") == "Auto"
+    assert chroma_plot_gui.drawing_text(table, [1], "user_line_size") == "1"
+    table.loc[1, ["user_color", "user_line_size"]] = ["#123456", 0.5]
+    assert chroma_plot_gui.drawing_text(table, [1], "user_color") == "#123456"
+    assert chroma_plot_gui.drawing_text(table, [1], "user_line_size") == "0.5"
+
+
+def test_fill_bar_sizes_follow_the_two_sizes_of_the_window_except_the_ones_of_manual_format():
+    # The fractions have their own size in the standard mode; in the custom mode every bar has the one of TEXT VALUES.
+    table = screen_table()
+    table.loc[5, "user_kind"] = "Fraction"
+    chroma_plot_gui.fill_bar_sizes(table, "60", "40", custom=False)
+    assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 60]
+    chroma_plot_gui.fill_bar_sizes(table, "60", "40", custom=True)
+    assert list(table["user_bar_size"]) == [40] * 6
+    # Chosen in Manual Format: it stays, until the size of its bars is typed in the main window.
+    chroma_plot_gui.set_drawing(table, [5], "user_bar_size", 90)
+    chroma_plot_gui.fill_bar_sizes(table, "60", "40", custom=False)
+    assert table.loc[5, "user_bar_size"] == 90
+    chroma_plot_gui.forget_bar_sizes(table, fractions=False, custom=False)
+    chroma_plot_gui.fill_bar_sizes(table, "60", "30", custom=False)
+    assert list(table["user_bar_size"]) == [30, 30, 30, 30, 30, 90]
+    chroma_plot_gui.forget_bar_sizes(table, fractions=True, custom=False)
+    chroma_plot_gui.fill_bar_sizes(table, "70", "30", custom=False)
+    assert table.loc[5, "user_bar_size"] == 70
+    # A text that is not a size, e.g. while the user is typing, changes nothing.
+    chroma_plot_gui.fill_bar_sizes(table, "", "20", custom=False)
+    assert list(table["user_bar_size"]) == [30, 30, 30, 30, 30, 70]
+
+
+def test_style_column_is_the_one_of_what_is_drawn():
+    table = screen_table()
+    assert chroma_plot_gui.style_column(table, [1, 2]) == "user_line_style"
+    chroma_plot_gui.set_drawing(table, [1], "user_draw_as", "point")
+    assert chroma_plot_gui.style_column(table, [1]) == "user_marker"
+    # A point in a file and a line in another, or a bar: no style to choose.
+    assert chroma_plot_gui.style_column(table, [1, 2]) is None
+    chroma_plot_gui.set_drawing(table, [1], "user_draw_as", "bar")
+    assert chroma_plot_gui.style_column(table, [1]) is None
+
+
+def test_drawing_text_of_the_styles_is_the_value_of_the_table():
+    # It finds the sample of the style: not changed to a capital letter.
+    table = screen_table()
+    table.loc[1, ["user_line_style", "user_marker"]] = ["dash-dot", "d"]
+    assert chroma_plot_gui.drawing_text(table, [1], "user_line_style") == "dash-dot"
+    assert chroma_plot_gui.drawing_text(table, [1], "user_marker") == "d"
+    assert chroma_plot_gui.drawing_text(table, [1, 2], "user_marker") == "As in Files"
+
+
+def test_size_column_is_the_one_of_what_is_drawn():
+    table = screen_table()
+    assert chroma_plot_gui.size_column(table, [1, 2]) == "user_line_size"
+    chroma_plot_gui.set_drawing(table, [2], "user_draw_as", "point")
+    assert chroma_plot_gui.size_column(table, [1, 2]) == "user_line_size"
+    chroma_plot_gui.set_drawing(table, [2], "user_draw_as", "bar")
+    assert chroma_plot_gui.size_column(table, [2]) == "user_bar_size"
+    # A bar in a file and a line in another: no size is the one of both.
+    assert chroma_plot_gui.size_column(table, [1, 2]) is None
+
+
+def test_fill_line_sizes_gives_the_typed_size_to_every_curve_and_ignores_a_wrong_one():
+    # "Set All Line Sizes To": it writes while the user types, so the text may not be a size yet.
+    table = screen_table()
+    table.loc[1, "user_line_size"] = 3
+    chroma_plot_gui.fill_line_sizes(table, "2.5")
+    assert set(table["user_line_size"]) == {2.5}
+    for text in ("", "abc", "0", "21"):
+        chroma_plot_gui.fill_line_sizes(table, text)
+    assert set(table["user_line_size"]) == {2.5}
+
+
 def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_was_changed():
     # A column in mAU, one in min and one with no unit (NaN), with the header as it is in full_name.
     rows = [("a.asc", "", "UV", "mAU", "UV 280 (mAU)", "", "B", "", "", "", False),
@@ -1075,11 +1158,11 @@ def test_line_size_problem_is_none_for_values_in_range(text):
 
 
 @pytest.mark.parametrize("text, problem", [
-    ("abc", "Line Signals Size must be a number"),
-    ("", "Line Signals Size must be a number"),
-    ("0", "Line Signals Size must be above 0 and up to 20"),
-    ("-1", "Line Signals Size must be above 0 and up to 20"),
-    ("20.5", "Line Signals Size must be above 0 and up to 20"),
+    ("abc", "Size must be a number"),
+    ("", "Size must be a number"),
+    ("0", "Size must be above 0 and up to 20"),
+    ("-1", "Size must be above 0 and up to 20"),
+    ("20.5", "Size must be above 0 and up to 20"),
 ])
 def test_line_size_problem_tells_what_is_wrong(text, problem):
     assert chroma_plot_gui.line_size_problem(text) == problem
