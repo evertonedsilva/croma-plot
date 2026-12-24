@@ -1,4 +1,5 @@
 """Tests that open the main window and click on it, as the user does."""
+import time
 import tkinter
 from tkinter import ttk
 
@@ -24,6 +25,17 @@ def named(parent, kind, text):
     return next(widget for widget in widgets(parent, kind) if widget.cget("text") == text)
 
 
+def open_tk():
+    """tkinter.Tk(), tried again when it fails: on Windows, with many windows opened one after the other, it sometimes
+    does not find its own files (auto.tcl). The program opens only one."""
+    for _ in range(5):
+        try:
+            return tkinter.Tk()
+        except tkinter.TclError:
+            time.sleep(0.5)
+    return tkinter.Tk()
+
+
 @pytest.fixture
 def use_window(tmp_path, monkeypatch):
     """A function that writes a file with the text in the Source folder, opens the main window, chooses that folder
@@ -40,6 +52,7 @@ def use_window(tmp_path, monkeypatch):
             finally:
                 window.destroy()
 
+        monkeypatch.setattr(chroma_plot_gui, "Tk", open_tk)
         monkeypatch.setattr(tkinter.Tk, "mainloop", click)
         monkeypatch.setattr(tkinter.Tk, "report_callback_exception", lambda self, *error: errors.append(error[1]))
         monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: str(tmp_path))

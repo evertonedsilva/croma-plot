@@ -1,24 +1,25 @@
 import pytest
 
 import chroma_plot_gui
+import gui_rules
 import reader
 
 
 def test_font_choices_lists_each_font_once_in_alphabetical_order():
     # Upper or lower case does not change the order: "calibri" comes between "Arial" and "Times".
-    assert chroma_plot_gui.font_choices(["Times New Roman", "Arial", "calibri", "Arial"]) == [
+    assert gui_rules.font_choices(["Times New Roman", "Arial", "calibri", "Arial"]) == [
         "Arial", "calibri", "Times New Roman"]
 
 
 def test_installed_fonts_are_the_fonts_that_matplotlib_finds():
     # DejaVu Sans comes with matplotlib, so it is on every computer.
-    fonts = chroma_plot_gui.installed_fonts()
+    fonts = gui_rules.installed_fonts()
     assert "DejaVu Sans" in fonts
-    assert fonts == chroma_plot_gui.font_choices(fonts)
+    assert fonts == gui_rules.font_choices(fonts)
 
 
 def test_default_font_is_arial_when_it_is_installed_else_the_first_font():
-    default_font = chroma_plot_gui.default_font
+    default_font = gui_rules.default_font
     assert default_font(["Arial", "Calibri"]) == "Arial"
     assert default_font(["Calibri", "Verdana"]) == "Calibri"
     # No font found: Arial, the default of the plot settings.
@@ -28,7 +29,7 @@ def test_default_font_is_arial_when_it_is_installed_else_the_first_font():
 def test_default_wavelengths_marks_only_the_preferred_wavelength():
     # When the Source folder is chosen only one wavelength is marked; the user marks the others.
     # 280 first; if missing, 220; then 254; if none of them, the lowest wavelength.
-    default_wavelengths = chroma_plot_gui.default_wavelengths
+    default_wavelengths = gui_rules.default_wavelengths
     assert default_wavelengths(['220', '254', '280']) == ['280']
     assert default_wavelengths(['220', '254', '260']) == ['220']
     assert default_wavelengths(['254', '260']) == ['254']
@@ -38,13 +39,13 @@ def test_default_wavelengths_marks_only_the_preferred_wavelength():
 
 def test_kept_wavelengths_keeps_marked_the_ones_still_in_the_list_in_their_order():
     # After "Manual Edit": 254 is gone, 280 and 220 stay marked; 300, new, is not marked.
-    assert chroma_plot_gui.kept_wavelengths(['280', '254', '220'], ['220', '280', '300']) == ['280', '220']
-    assert chroma_plot_gui.kept_wavelengths(['254'], ['280']) == []
+    assert gui_rules.kept_wavelengths(['280', '254', '220'], ['220', '280', '300']) == ['280', '220']
+    assert gui_rules.kept_wavelengths(['254'], ['280']) == []
 
 
 def test_toggle_choice_marks_at_the_end_and_unmarks():
     # The order of the clicks is the order of the curves in the plot.
-    toggle_choice = chroma_plot_gui.toggle_choice
+    toggle_choice = gui_rules.toggle_choice
     chosen = ['280']
     assert toggle_choice(chosen, '254') == ['280', '254']
     assert toggle_choice(['280', '254'], '280') == ['254']
@@ -56,7 +57,7 @@ def test_toggle_choice_marks_at_the_end_and_unmarks():
 
 def test_choice_button_text_shows_the_first_item_and_how_many_more():
     # Only the first item, so long names do not make the button too wide.
-    choice_button_text = chroma_plot_gui.choice_button_text
+    choice_button_text = gui_rules.choice_button_text
     assert choice_button_text(['280', '254', '215']) == "280   Selected +2 ▼"
     # Only one chosen.
     assert choice_button_text(['280']) == "280   Select more ▼"
@@ -70,19 +71,19 @@ def test_choice_button_text_shows_the_first_item_and_how_many_more():
 
 
 def test_curve_label_shows_the_name_and_the_unit():
-    curve_label = chroma_plot_gui.curve_label
+    curve_label = gui_rules.curve_label
     assert curve_label("Cond", "mS/cm") == "Cond (mS/cm)"
     # A curve with no unit (find_curves gives NO_UNIT) shows "-", only on the screen: the column keeps its name.
     assert curve_label("Run Log Text", "NaN") == "Run Log Text (-)"
 
 
 def test_single_choice_button_text_shows_the_chosen_item_or_select_here():
-    single_choice_button_text = chroma_plot_gui.single_choice_button_text
-    assert single_choice_button_text("") == f"{chroma_plot_gui.NO_CHOICE}   {chroma_plot_gui.SELECT_HERE_TEXT}"
+    single_choice_button_text = gui_rules.single_choice_button_text
+    assert single_choice_button_text("") == f"{gui_rules.NO_CHOICE}   {gui_rules.SELECT_HERE_TEXT}"
     assert single_choice_button_text("Time (min)") == "Time (min)   ▼"
     # A long name is cut, like on the buttons of the lists of many items.
-    long_name = "A" * (chroma_plot_gui.CHOICE_NAME_MAX + 5)
-    assert single_choice_button_text(long_name) == "A" * (chroma_plot_gui.CHOICE_NAME_MAX - 1) + "…   ▼"
+    long_name = "A" * (gui_rules.CHOICE_NAME_MAX + 5)
+    assert single_choice_button_text(long_name) == "A" * (gui_rules.CHOICE_NAME_MAX - 1) + "…   ▼"
 
 
 def y_axis(**changes):
@@ -95,7 +96,7 @@ def y_axis(**changes):
 
 
 def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off():
-    parameters, problem = chroma_plot_gui.custom_axes_settings(False, [])
+    parameters, problem = gui_rules.custom_axes_settings(False, [])
     assert parameters == {"custom_y_axes": False}
     assert problem is None
 
@@ -108,7 +109,7 @@ def test_custom_axes_settings_send_the_limits_of_each_axis():
         y_axis(chosen=["UV 1_280 (mAU)"], correct_all_checked=True, unit="  AU ",
                limits={"min": (True, 0.0), "max": (False, 305.0)}),
     ]
-    parameters, problem = chroma_plot_gui.custom_axes_settings(True, y_axes)
+    parameters, problem = gui_rules.custom_axes_settings(True, y_axes)
     assert problem is None
     assert parameters == {
         "custom_y_axes": True,
@@ -126,23 +127,23 @@ def test_custom_axes_settings_send_the_limits_of_each_axis():
 def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
     # x_chosen: each x axis has a column in at least one file (user_x1...).
     y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(chosen=["Cond (mS/cm)"]), y_axis()]
-    _, problem = chroma_plot_gui.custom_axes_settings(True, y_axes, free_x=True, x_chosen=[True, False, False])
+    _, problem = gui_rules.custom_axes_settings(True, y_axes, free_x=True, x_chosen=[True, False, False])
     assert problem == "choose a column for X2"
     # An x axis whose y axis has no column is not needed.
-    _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                      free_x=True, x_chosen=[True, False, False])
+    _, problem = gui_rules.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
+                                                free_x=True, x_chosen=[True, False, False])
     assert problem is None
 
 
 def test_custom_axes_settings_without_free_x_do_not_need_the_x_axes():
-    _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                      free_x=False, x_chosen=[False, False, False])
+    _, problem = gui_rules.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
+                                                free_x=False, x_chosen=[False, False, False])
     assert problem is None
 
 
 def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
-    _, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()], free_x=True,
-                                                      x_chosen=[True, False, False])
+    _, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()], free_x=True,
+                                                x_chosen=[True, False, False])
     assert problem == "choose a column for Y1, Y2 or Y3"
 
 
@@ -160,7 +161,7 @@ def names(table):
 
 def named(table, name):
     """Which rows of the table are the curve of name, "<full name> (<unit>)", in all its files (see named_rows)."""
-    return chroma_plot_gui.named_rows(table, reader.split_column_name(name), reader.CURVE)
+    return gui_rules.named_rows(table, reader.split_column_name(name), reader.CURVE)
 
 
 def typed_units(table):
@@ -173,8 +174,8 @@ def fill_units_of_axes(table, y_axes, **options):
     fill_typed_units."""
     for number, axis in enumerate(y_axes, start=1):
         for name in axis["chosen"]:
-            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True, reader.CURVE)
-    chroma_plot_gui.fill_typed_units(table, y_axes, **options)
+            gui_rules.set_curve_axis(table, reader.split_column_name(name), number, True, reader.CURVE)
+    gui_rules.fill_typed_units(table, y_axes, **options)
 
 
 def test_fill_typed_units_gives_the_typed_unit_to_the_curves_of_an_axis_with_correct_all_on():
@@ -228,8 +229,8 @@ def test_fill_typed_units_without_start_again_keeps_the_units_and_only_gives_the
 def test_fill_typed_units_gives_the_typed_unit_only_to_the_files_in_the_axis():
     # Cond is in Y1, but not in this file (user_y1 False): Correct All Y1 does not give it "AU".
     table = two_curves_table()
-    chroma_plot_gui.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
-                                             y_axis(), y_axis()], use_file_units=True)
+    gui_rules.fill_typed_units(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
+                                       y_axis(), y_axis()], use_file_units=True)
     assert typed_units(table)["Cond (mS/cm)"] == "mS/cm"
 
 
@@ -246,14 +247,14 @@ def kinds_table():
 def test_fill_typed_units_without_use_file_units_gives_the_fixed_unit_of_the_user_kind():
     # The curve with no kind keeps the unit of its file.
     table = kinds_table()
-    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=False)
+    gui_rules.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=False)
     assert typed_units(table) == {"UV (AU)": "mAU", "Cond (uS/cm)": "mS/cm", "Conc (%B)": "%",
                                   "Frac (Fraction)": "num", "pH (pH)": "pH"}
 
 
 def test_fill_typed_units_with_use_file_units_gives_the_unit_of_the_file():
     table = kinds_table()
-    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True)
+    gui_rules.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=True)
     assert typed_units(table) == {"UV (AU)": "AU", "Cond (uS/cm)": "uS/cm", "Conc (%B)": "%B",
                                   "Frac (Fraction)": "Fraction", "pH (pH)": "pH"}
 
@@ -263,7 +264,7 @@ def test_fill_typed_units_follows_the_kind_that_the_user_gave():
     table = kinds_table()
     table.loc[named(table, "pH (pH)"), "user_kind"] = "Cond"
     table.loc[named(table, "UV (AU)"), "user_kind"] = ""
-    chroma_plot_gui.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=False)
+    gui_rules.fill_typed_units(table, [y_axis(), y_axis(), y_axis()], use_file_units=False)
     assert typed_units(table)["pH (pH)"] == "mS/cm"
     assert typed_units(table)["UV (AU)"] == "AU"
 
@@ -292,30 +293,30 @@ def test_fill_x_units_with_correct_all_x_gives_the_typed_unit_to_every_curve():
     # Correct All X: whatever the unit of the files, every x axis is in the typed unit, with the conversion on too
     # (the conversion starts from it).
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", correct_all=True)
+    gui_rules.fill_x_units(table, "min", correct_all=True)
     assert x_units(table) == {"a.asc": "min", "b.asc": "min"}
 
 
 def test_fill_x_units_without_correct_all_x_keeps_the_units_of_the_files():
     # The x axis with no unit stays NaN here: it takes the unit of the plot only when the file is read.
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", correct_all=False)
+    gui_rules.fill_x_units(table, "min", correct_all=False)
     assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
 
 
 def test_fill_x_units_starts_from_the_units_of_the_files_so_unmarking_correct_all_x_brings_them_back():
     # The same table, plotted with Correct All X and then without it: the x_unit has the units of the files.
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", correct_all=True)
-    chroma_plot_gui.fill_x_units(table, "", correct_all=False)
+    gui_rules.fill_x_units(table, "min", correct_all=True)
+    gui_rules.fill_x_units(table, "", correct_all=False)
     assert x_units(table) == {"a.asc": "ml", "b.asc": "NaN"}
 
 
 def test_fill_x_units_without_start_again_keeps_the_units_when_correct_all_x_is_unmarked():
     # After "Manual Edit" was opened: unmarking Correct All X keeps "min".
     table = x_units_table()
-    chroma_plot_gui.fill_x_units(table, "min", correct_all=True, start_again=False)
-    chroma_plot_gui.fill_x_units(table, "", correct_all=False, start_again=False)
+    gui_rules.fill_x_units(table, "min", correct_all=True, start_again=False)
+    gui_rules.fill_x_units(table, "", correct_all=False, start_again=False)
     assert x_units(table) == {"a.asc": "min", "b.asc": "min"}
 
 
@@ -326,7 +327,7 @@ def test_fill_full_names_gives_the_full_name_only_to_the_curves_whose_x_unit_is_
             for file, x_unit in (("a.asc", "ml"), ("b.asc", "min"), ("c.asc", "NaN"))]
     table = reader.make_table(rows, ["file"])
     table["user_x_unit"] = "min"
-    chroma_plot_gui.fill_full_names(table)
+    gui_rules.fill_full_names(table)
     assert dict(zip(table["file"], table["user_full_name_curve"])) == {"a.asc": "UV x", "b.asc": "UV",
                                                                        "c.asc": "UV"}
 
@@ -348,15 +349,15 @@ UV_X, COND_X, EXTRA_X = ("a.asc", "B"), ("a.asc", "D"), ("a.asc", "F")
 
 def test_copy_full_names_gives_every_curve_its_full_name():
     table = edit_table()
-    chroma_plot_gui.copy_full_names(table)
+    gui_rules.copy_full_names(table)
     assert list(table["user_full_name_curve"]) == list(table["full_name_curve"])
 
 
 def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_differ():
     # The kind is shown by its name in the window, and UV_extra or no kind is empty.
     table = edit_table()
-    chroma_plot_gui.copy_full_names(table)
-    rows = dict(chroma_plot_gui.edit_rows(table))
+    gui_rules.copy_full_names(table)
+    rows = dict(gui_rules.edit_rows(table))
     assert list(rows) == [COND_X, EXTRA_X, UV_X]
     assert rows[UV_X] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_wavelength": "280",
                           "user_unit": "mAU", "user_x_unit": "As in Files"}
@@ -369,8 +370,8 @@ def test_edit_rows_and_file_rows_leave_out_the_x_axis_columns():
     rows = [("a.asc", "", "Time", "ml", "Time ml", "", "A", "", "", "", False),
             ("a.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "280", "ml", True)]
     table = reader.make_table(rows, ["file", "column_id"])
-    assert [curve for curve, _ in chroma_plot_gui.edit_rows(table)] == [("a.asc", "B")]
-    assert [[index for index, _ in curves] for _, curves in chroma_plot_gui.file_rows(table)] == [[1]]
+    assert [curve for curve, _ in gui_rules.edit_rows(table)] == [("a.asc", "B")]
+    assert [[index for index, _ in curves] for _, curves in gui_rules.file_rows(table)] == [[1]]
 
 
 def same_curve_table():
@@ -385,28 +386,28 @@ def same_curve_table():
 def test_file_column_is_the_row_of_the_column_of_the_file():
     # The same column_id in another file is another row.
     table = same_curve_table()
-    assert list(chroma_plot_gui.file_column(table, "b.asc", "B")) == list((table["file"] == "b.asc")
-                                                                          & (table["unit"] == "mAU"))
+    assert list(gui_rules.file_column(table, "b.asc", "B")) == list((table["file"] == "b.asc")
+                                                                    & (table["unit"] == "mAU"))
 
 
 def test_edit_rows_group_the_curves_by_full_name_and_unit():
-    assert len(chroma_plot_gui.edit_rows(same_curve_table())) == 2
+    assert len(gui_rules.edit_rows(same_curve_table())) == 2
 
 
 def test_edit_rows_show_the_name_that_the_user_gave():
     table = edit_table()
     table.loc[named(table, "UV x (mAU)"), "user_full_name_curve"] = "My UV"
-    assert dict(chroma_plot_gui.edit_rows(table))[UV_X]["user_full_name_curve"] == "My UV"
+    assert dict(gui_rules.edit_rows(table))[UV_X]["user_full_name_curve"] == "My UV"
 
 
 def edit_and_apply(table, changes, use_file_units=False, copy=True):
     """Open the edit window on the table (for the first time if copy, so the full names are copied), change the cells
     of changes ((file, column_id) of the curve, as edit_rows gives it -> {column: value}) and press OK."""
     if copy:
-        chroma_plot_gui.copy_full_names(table)
-    initial = dict(chroma_plot_gui.edit_rows(table))
+        gui_rules.copy_full_names(table)
+    initial = dict(gui_rules.edit_rows(table))
     edited = {key: {**values, **changes.get(key, {})} for key, values in initial.items()}
-    chroma_plot_gui.apply_edits(table, initial, edited, use_file_units)
+    gui_rules.apply_edits(table, initial, edited, use_file_units)
 
 
 def column_of(table, name, column):
@@ -492,8 +493,8 @@ def test_apply_edits_makes_uv_a_curve_that_was_uv_extra_and_no_kind_a_curve_with
 def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
     # The kind is shown by its name in the window; each file shows its own values, with no "As in Files".
     table = edit_table()
-    chroma_plot_gui.copy_full_names(table)
-    files = dict(chroma_plot_gui.file_rows(table))
+    gui_rules.copy_full_names(table)
+    files = dict(gui_rules.file_rows(table))
     assert list(files) == ["a.asc", "b.asc"]
     assert [table.at[index, "name_curve"] for index, _ in files["a.asc"]] == ["Cond", "Extra", "UV"]
     assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV",
@@ -504,9 +505,9 @@ def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
 def file_edit_and_apply(table, changes, use_file_units=False):
     """Open the edit window by file on the table, change the cells of changes (index of the row -> {column: value})
     and press OK."""
-    initial = {index: cells for _, rows in chroma_plot_gui.file_rows(table) for index, cells in rows}
+    initial = {index: cells for _, rows in gui_rules.file_rows(table) for index, cells in rows}
     edited = {index: {**cells, **changes.get(index, {})} for index, cells in initial.items()}
-    chroma_plot_gui.apply_file_edits(table, initial, edited, use_file_units)
+    gui_rules.apply_file_edits(table, initial, edited, use_file_units)
 
 
 def test_apply_file_edits_writes_a_changed_cell_only_in_its_file():
@@ -531,7 +532,7 @@ TIME, UV = ("a.asc", "A"), ("a.asc", "B")
 
 def test_edit_rows_of_the_columns_give_one_row_for_each_column_with_its_name_and_unit():
     # Free x axis: every column, the x axis ones too, grouped by the header as it is (full_name) and unit.
-    rows = dict(chroma_plot_gui.edit_rows(columns_edit_table(), reader.COLUMN))
+    rows = dict(gui_rules.edit_rows(columns_edit_table(), reader.COLUMN))
     assert list(rows) == [TIME, UV]
     assert rows[TIME] == {"user_full_name_column": "Time", "user_unit": "min"}
 
@@ -545,32 +546,32 @@ def test_edit_rows_of_the_columns_keep_apart_the_value_columns_with_the_same_hea
             ("a.asc", "UV 254", "Col D", "mAU", "mAU", "UV 254 ml", "D", "UV", "254", "ml", True)]
     table = reader.make_table(rows, ["column_id"])
     table["user_full_name_column"] = ["UV 280", "My 280", "UV 254", "My 254"]
-    rows = dict(chroma_plot_gui.edit_rows(table, reader.COLUMN))
+    rows = dict(gui_rules.edit_rows(table, reader.COLUMN))
     assert list(rows) == [("a.asc", "A"), ("a.asc", "B"), ("a.asc", "C"), ("a.asc", "D")]
     assert rows[("a.asc", "D")]["user_full_name_column"] == "My 254"
     assert list(reader.column_key(table, reader.COLUMN)) == ["UV 280 ml", "UV 280 ml", "UV 254 ml", "UV 254 ml"]
 
 
 def test_file_rows_of_the_columns_give_each_file_with_one_row_for_each_of_its_columns():
-    files = dict(chroma_plot_gui.file_rows(columns_edit_table(), reader.COLUMN))
+    files = dict(gui_rules.file_rows(columns_edit_table(), reader.COLUMN))
     assert [[index for index, _ in rows] for rows in files.values()] == [[0, 1], [2]]
     assert dict(files["b.asc"])[2] == {"user_full_name_column": "Time", "user_unit": "min"}
 
 
 def test_apply_edits_of_the_columns_writes_the_name_and_the_unit_in_every_file_of_the_column():
     table = columns_edit_table()
-    initial = dict(chroma_plot_gui.edit_rows(table, reader.COLUMN))
+    initial = dict(gui_rules.edit_rows(table, reader.COLUMN))
     edited = {**initial, TIME: {"user_full_name_column": "Elapsed", "user_unit": "h"}}
-    chroma_plot_gui.apply_edits(table, initial, edited, use_file_units=False, suffix=reader.COLUMN)
+    gui_rules.apply_edits(table, initial, edited, use_file_units=False, suffix=reader.COLUMN)
     assert list(table["user_full_name_column"]) == ["Elapsed", "UV", "Elapsed"]
     assert list(table["user_unit"]) == ["h", "mAU", "h"]
 
 
 def test_apply_file_edits_of_the_columns_writes_the_name_only_in_its_file():
     table = columns_edit_table()
-    initial = {index: cells for _, rows in chroma_plot_gui.file_rows(table, reader.COLUMN) for index, cells in rows}
+    initial = {index: cells for _, rows in gui_rules.file_rows(table, reader.COLUMN) for index, cells in rows}
     edited = {**initial, 2: {"user_full_name_column": "Time of b", "user_unit": "min"}}
-    chroma_plot_gui.apply_file_edits(table, initial, edited, use_file_units=False)
+    gui_rules.apply_file_edits(table, initial, edited, use_file_units=False)
     assert list(table["user_full_name_column"]) == ["Time", "UV", "Time of b"]
 
 
@@ -584,14 +585,14 @@ def test_apply_file_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_only_
 
 def test_set_curve_axis_puts_the_curve_in_the_axis_in_all_its_files():
     table = edit_table()
-    chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 2, True, reader.CURVE)
+    gui_rules.set_curve_axis(table, ("UV x", "mAU"), 2, True, reader.CURVE)
     assert column_of(table, "UV x (mAU)", "user_y2") == {"a.asc": True, "b.asc": True}
     assert not table.loc[~named(table, "UV x (mAU)"), "user_y2"].any()
 
 
 def test_set_curve_axis_finds_the_files_of_the_curve_by_full_name_and_unit():
     table = same_curve_table()
-    chroma_plot_gui.set_curve_axis(table, ("UV x", "mAU"), 1, True, reader.CURVE)
+    gui_rules.set_curve_axis(table, ("UV x", "mAU"), 1, True, reader.CURVE)
     assert dict(zip(zip(table["file"], table["column_id"]), table["user_y1"])) == {
         ("a.asc", "B"): True, ("b.asc", "B"): True, ("b.asc", "D"): False}
 
@@ -602,9 +603,9 @@ def test_set_x_column_makes_the_rows_the_x_axis_of_their_files_and_unmarks_the_o
             ("b.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
             ("b.asc", "", "Volume", "ml", "Volume", "", "C", "", "", "", False)]
     table = reader.make_table(rows, ["file", "column_id"])
-    chroma_plot_gui.set_x_column(table, chroma_plot_gui.named_rows(table, ("Time", "min"), reader.COLUMN), 1)
+    gui_rules.set_x_column(table, gui_rules.named_rows(table, ("Time", "min"), reader.COLUMN), 1)
     assert list(table["user_x1"]) == [True, True, False]
-    chroma_plot_gui.set_x_column(table, table.index == 2, 1)
+    gui_rules.set_x_column(table, table.index == 2, 1)
     assert list(table["user_x1"]) == [True, False, True]
     # The other x axes do not change.
     assert not table[["user_x2", "user_x3"]].any().any()
@@ -614,25 +615,25 @@ def test_mark_x_column_marks_with_set_x_column_and_unmarks_only_the_rows():
     # Manual Edit: a click on X1 of a column marks it (the other columns of its files are unmarked) or
     # unmarks it (the others stay as they are).
     table = columns_edit_table()
-    chroma_plot_gui.mark_x_column(table, table.index == 1, 1, True)
+    gui_rules.mark_x_column(table, table.index == 1, 1, True)
     assert list(table["user_x1"]) == [False, True, False]
-    chroma_plot_gui.mark_x_column(table, chroma_plot_gui.named_rows(table, ("Time (min)", "min"), reader.COLUMN), 1,
-                                  True)
+    gui_rules.mark_x_column(table, gui_rules.named_rows(table, ("Time (min)", "min"), reader.COLUMN), 1,
+                            True)
     assert list(table["user_x1"]) == [True, False, True]
-    chroma_plot_gui.mark_x_column(table, table.index == 2, 1, False)
+    gui_rules.mark_x_column(table, table.index == 2, 1, False)
     assert list(table["user_x1"]) == [True, False, False]
 
 
 def test_x_choice_button_text_shows_the_column_or_the_first_one_and_how_many_more():
-    assert chroma_plot_gui.x_choice_button_text([]) == chroma_plot_gui.single_choice_button_text('')
-    assert chroma_plot_gui.x_choice_button_text(["Time"]) == chroma_plot_gui.single_choice_button_text("Time")
+    assert gui_rules.x_choice_button_text([]) == gui_rules.single_choice_button_text('')
+    assert gui_rules.x_choice_button_text(["Time"]) == gui_rules.single_choice_button_text("Time")
     # Another column in some files: the first one and how many more.
-    assert chroma_plot_gui.x_choice_button_text(["Time", "Volume"]) == chroma_plot_gui.choice_button_text(
+    assert gui_rules.x_choice_button_text(["Time", "Volume"]) == gui_rules.choice_button_text(
         ["Time", "Volume"])
 
 
 def test_custom_axes_settings_without_any_curve_say_what_is_missing():
-    parameters, problem = chroma_plot_gui.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()])
+    parameters, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()])
     assert problem == "choose a curve for Y1, Y2 or Y3"
 
 
@@ -641,21 +642,21 @@ def test_nothing_to_plot_is_false_with_any_curve_on_even_without_wavelength(colu
     # The user may want only a UV (with or without wavelength), or a plot with no absorbance (Cond, Conc).
     table = screen_table()
     table["user_enabled"] = table["column_id"] == column_id
-    assert not chroma_plot_gui.nothing_to_plot(table)
+    assert not gui_rules.nothing_to_plot(table)
 
 
 def test_nothing_to_plot_is_true_with_no_curve_with_a_kind_on():
     # PLOT warns instead of making empty plots. A curve on with no kind is not plotted in the standard mode.
     table = screen_table()
     table["user_enabled"] = False
-    assert chroma_plot_gui.nothing_to_plot(table)
+    assert gui_rules.nothing_to_plot(table)
     table.loc[table["column_id"] == "B", ["user_enabled", "user_kind"]] = [True, ""]
-    assert chroma_plot_gui.nothing_to_plot(table)
+    assert gui_rules.nothing_to_plot(table)
 
 
 def test_nothing_to_plot_is_false_in_a_folder_with_no_curve():
     # The report of the plot says what is wrong with the folder.
-    assert not chroma_plot_gui.nothing_to_plot(reader.empty_table())
+    assert not gui_rules.nothing_to_plot(reader.empty_table())
 
 
 def test_fill_axis_types_make_categorical_bars_only_of_the_curves_in_an_axis_of_text_values():
@@ -664,7 +665,7 @@ def test_fill_axis_types_make_categorical_bars_only_of_the_curves_in_an_axis_of_
     table.loc[table["column_id"].isin(["B", "H"]), "user_y2"] = True
 
     def bars(*types):
-        chroma_plot_gui.fill_axis_types(table, [{"type": axis_type} for axis_type in types])
+        gui_rules.fill_axis_types(table, [{"type": axis_type} for axis_type in types])
         return list(table.loc[(table["user_data_type"] == "categorical") & (table["user_draw_as"] == "bar"),
                               "column_id"])
 
@@ -681,34 +682,34 @@ def test_set_drawing_is_kept_by_fill_axis_types_until_the_type_of_its_axis_is_cl
     table = screen_table()
     table.loc[table["column_id"].isin(["B", "H"]), "user_y1"] = True
     text_values = [{"type": "cat"}]
-    chroma_plot_gui.fill_axis_types(table, text_values)
-    chroma_plot_gui.set_drawing(table, [1], "user_draw_as", "point")
-    chroma_plot_gui.fill_axis_types(table, text_values)
+    gui_rules.fill_axis_types(table, text_values)
+    gui_rules.set_drawing(table, [1], "user_draw_as", "point")
+    gui_rules.fill_axis_types(table, text_values)
     drawn = ["user_data_type", "user_draw_as"]
     assert table.loc[1, drawn].tolist() == ["categorical", "point"]
     # The other mode does not change it either; the Cond is a line again.
-    chroma_plot_gui.fill_axis_types(table, [])
+    gui_rules.fill_axis_types(table, [])
     assert table.loc[1, drawn].tolist() == ["categorical", "point"]
     assert table.loc[4, drawn].tolist() == ["numeric", "line"]
     # A click on the Type of its axis sets all its curves, as Correct All does.
-    chroma_plot_gui.forget_drawings_of_axis(table, 1)
-    chroma_plot_gui.fill_axis_types(table, text_values)
+    gui_rules.forget_drawings_of_axis(table, 1)
+    gui_rules.fill_axis_types(table, text_values)
     assert table.loc[1, drawn].tolist() == ["categorical", "bar"]
 
 
 def test_format_rows_give_each_curve_with_its_rows_in_all_the_files_or_in_each_file():
     table = same_curve_table()
-    assert chroma_plot_gui.format_rows(table, reader.CURVE) == [("UV (mAU)", [0, 2]), ("UV (AU)", [1])]
-    assert chroma_plot_gui.format_file_rows(table, reader.CURVE) == [
+    assert gui_rules.format_rows(table, reader.CURVE) == [("UV (mAU)", [0, 2]), ("UV (AU)", [1])]
+    assert gui_rules.format_file_rows(table, reader.CURVE) == [
         ("a.asc", [("UV (mAU)", [0])]), ("b.asc", [("UV (AU)", [1]), ("UV (mAU)", [2])])]
 
 
 def test_drawing_text_is_the_value_of_the_rows_or_as_in_files_when_they_differ():
     table = same_curve_table()
-    assert chroma_plot_gui.drawing_text(table, [0, 2], "user_draw_as") == "Line"
-    chroma_plot_gui.set_drawing(table, [2], "user_draw_as", "bar")
-    assert chroma_plot_gui.drawing_text(table, [0, 2], "user_draw_as") == "As in Files"
-    assert chroma_plot_gui.drawing_text(table, [2], "user_draw_as") == "Bar"
+    assert gui_rules.drawing_text(table, [0, 2], "user_draw_as") == "Line"
+    gui_rules.set_drawing(table, [2], "user_draw_as", "bar")
+    assert gui_rules.drawing_text(table, [0, 2], "user_draw_as") == "As in Files"
+    assert gui_rules.drawing_text(table, [2], "user_draw_as") == "Bar"
 
 
 def test_a_name_typed_in_manual_format_is_kept_when_the_names_are_written_again():
@@ -716,16 +717,16 @@ def test_a_name_typed_in_manual_format_is_kept_when_the_names_are_written_again(
     table = edit_table()
     row = table.index[(table["file"] == "a.asc") & (table["name_curve"] == "UV")][0]
     for suffix in (reader.CURVE, reader.COLUMN):
-        chroma_plot_gui.set_drawing(table, [row], f"user_full_name{suffix}", "my UV")
+        gui_rules.set_drawing(table, [row], f"user_full_name{suffix}", "my UV")
         # As it was typed: not changed to a capital letter.
-        assert chroma_plot_gui.drawing_text(table, [row], f"user_full_name{suffix}") == "my UV"
+        assert gui_rules.drawing_text(table, [row], f"user_full_name{suffix}") == "my UV"
     table["user_x_unit"] = "h"
     others = table.index != row
-    chroma_plot_gui.fill_full_names(table)
+    gui_rules.fill_full_names(table)
     assert table.loc[row, "user_full_name_curve"] == "my UV"
     assert list(table.loc[others, "user_full_name_curve"]) == list(table.loc[others, "full_name_curve"])
-    chroma_plot_gui.copy_full_names(table)
-    chroma_plot_gui.fill_column_full_names(table)
+    gui_rules.copy_full_names(table)
+    gui_rules.fill_column_full_names(table)
     assert table.loc[row, ["user_full_name_curve", "user_full_name_column"]].tolist() == ["my UV", "my UV"]
     assert list(table.loc[others, "user_full_name_column"]) == list(table.loc[others, "name_column"])
 
@@ -734,8 +735,8 @@ def test_a_name_typed_in_manual_format_is_kept_when_the_names_are_written_again(
 def test_suggest_table_names_changes_the_names_typed_in_manual_format_too(suffix):
     # No unit was changed: the suggested name is the one of the files.
     table = edit_table()
-    chroma_plot_gui.set_drawing(table, [0], f"user_full_name{suffix}", "my UV")
-    chroma_plot_gui.suggest_table_names(table, suffix)
+    gui_rules.set_drawing(table, [0], f"user_full_name{suffix}", "my UV")
+    gui_rules.suggest_table_names(table, suffix)
     assert list(table[f"user_full_name{suffix}"]) == list(table[f"name{suffix}"])
     assert not table[f"user_named{suffix}"].any()
 
@@ -743,83 +744,83 @@ def test_suggest_table_names_changes_the_names_typed_in_manual_format_too(suffix
 def test_a_color_or_a_line_chosen_does_not_stop_the_type_of_the_axis_from_drawing_the_curve():
     table = screen_table()
     table.loc[1, "user_y1"] = True
-    chroma_plot_gui.set_drawing(table, [1], "user_color", "#123456")
-    chroma_plot_gui.set_drawing(table, [1], "user_line_size", 2.0)
-    chroma_plot_gui.fill_axis_types(table, [{"type": "cat"}])
+    gui_rules.set_drawing(table, [1], "user_color", "#123456")
+    gui_rules.set_drawing(table, [1], "user_line_size", 2.0)
+    gui_rules.fill_axis_types(table, [{"type": "cat"}])
     assert table.loc[1, ["user_draw_as", "user_color", "user_line_size"]].tolist() == ["bar", "#123456", 2]
 
 
 def test_drawing_text_of_the_color_and_of_the_line_size():
     table = screen_table()
-    assert chroma_plot_gui.drawing_text(table, [1], "user_color") == "Auto"
-    assert chroma_plot_gui.drawing_text(table, [1], "user_line_size") == "1"
+    assert gui_rules.drawing_text(table, [1], "user_color") == "Auto"
+    assert gui_rules.drawing_text(table, [1], "user_line_size") == "1"
     table.loc[1, ["user_color", "user_line_size"]] = ["#123456", 0.5]
-    assert chroma_plot_gui.drawing_text(table, [1], "user_color") == "#123456"
-    assert chroma_plot_gui.drawing_text(table, [1], "user_line_size") == "0.5"
+    assert gui_rules.drawing_text(table, [1], "user_color") == "#123456"
+    assert gui_rules.drawing_text(table, [1], "user_line_size") == "0.5"
 
 
 def test_fill_bar_sizes_follow_the_two_sizes_of_the_window_except_the_ones_of_manual_format():
     # The fractions have their own size in the standard mode; in the custom mode every bar has the one of TEXT VALUES.
     table = screen_table()
     table.loc[5, "user_kind"] = "Fraction"
-    chroma_plot_gui.fill_bar_sizes(table, "60", "40", custom=False)
+    gui_rules.fill_bar_sizes(table, "60", "40", custom=False)
     assert list(table["user_bar_size"]) == [40, 40, 40, 40, 40, 60]
-    chroma_plot_gui.fill_bar_sizes(table, "60", "40", custom=True)
+    gui_rules.fill_bar_sizes(table, "60", "40", custom=True)
     assert list(table["user_bar_size"]) == [40] * 6
     # Chosen in Manual Format: it stays, until the size of its bars is typed in the main window.
-    chroma_plot_gui.set_drawing(table, [5], "user_bar_size", 90)
-    chroma_plot_gui.fill_bar_sizes(table, "60", "40", custom=False)
+    gui_rules.set_drawing(table, [5], "user_bar_size", 90)
+    gui_rules.fill_bar_sizes(table, "60", "40", custom=False)
     assert table.loc[5, "user_bar_size"] == 90
-    chroma_plot_gui.forget_bar_sizes(table, fractions=False, custom=False)
-    chroma_plot_gui.fill_bar_sizes(table, "60", "30", custom=False)
+    gui_rules.forget_bar_sizes(table, fractions=False, custom=False)
+    gui_rules.fill_bar_sizes(table, "60", "30", custom=False)
     assert list(table["user_bar_size"]) == [30, 30, 30, 30, 30, 90]
-    chroma_plot_gui.forget_bar_sizes(table, fractions=True, custom=False)
-    chroma_plot_gui.fill_bar_sizes(table, "70", "30", custom=False)
+    gui_rules.forget_bar_sizes(table, fractions=True, custom=False)
+    gui_rules.fill_bar_sizes(table, "70", "30", custom=False)
     assert table.loc[5, "user_bar_size"] == 70
     # A text that is not a size, e.g. while the user is typing, changes nothing.
-    chroma_plot_gui.fill_bar_sizes(table, "", "20", custom=False)
+    gui_rules.fill_bar_sizes(table, "", "20", custom=False)
     assert list(table["user_bar_size"]) == [30, 30, 30, 30, 30, 70]
 
 
 def test_style_column_is_the_one_of_what_is_drawn():
     table = screen_table()
-    assert chroma_plot_gui.style_column(table, [1, 2]) == "user_line_style"
-    chroma_plot_gui.set_drawing(table, [1], "user_draw_as", "point")
-    assert chroma_plot_gui.style_column(table, [1]) == "user_marker"
+    assert gui_rules.style_column(table, [1, 2]) == "user_line_style"
+    gui_rules.set_drawing(table, [1], "user_draw_as", "point")
+    assert gui_rules.style_column(table, [1]) == "user_marker"
     # A point in a file and a line in another, or a bar: no style to choose.
-    assert chroma_plot_gui.style_column(table, [1, 2]) is None
-    chroma_plot_gui.set_drawing(table, [1], "user_draw_as", "bar")
-    assert chroma_plot_gui.style_column(table, [1]) is None
+    assert gui_rules.style_column(table, [1, 2]) is None
+    gui_rules.set_drawing(table, [1], "user_draw_as", "bar")
+    assert gui_rules.style_column(table, [1]) is None
 
 
 def test_drawing_text_of_the_styles_is_the_value_of_the_table():
     # It finds the sample of the style: not changed to a capital letter.
     table = screen_table()
     table.loc[1, ["user_line_style", "user_marker"]] = ["dash-dot", "d"]
-    assert chroma_plot_gui.drawing_text(table, [1], "user_line_style") == "dash-dot"
-    assert chroma_plot_gui.drawing_text(table, [1], "user_marker") == "d"
-    assert chroma_plot_gui.drawing_text(table, [1, 2], "user_marker") == "As in Files"
+    assert gui_rules.drawing_text(table, [1], "user_line_style") == "dash-dot"
+    assert gui_rules.drawing_text(table, [1], "user_marker") == "d"
+    assert gui_rules.drawing_text(table, [1, 2], "user_marker") == "As in Files"
 
 
 def test_size_column_is_the_one_of_what_is_drawn():
     table = screen_table()
-    assert chroma_plot_gui.size_column(table, [1, 2]) == "user_line_size"
-    chroma_plot_gui.set_drawing(table, [2], "user_draw_as", "point")
-    assert chroma_plot_gui.size_column(table, [1, 2]) == "user_line_size"
-    chroma_plot_gui.set_drawing(table, [2], "user_draw_as", "bar")
-    assert chroma_plot_gui.size_column(table, [2]) == "user_bar_size"
+    assert gui_rules.size_column(table, [1, 2]) == "user_line_size"
+    gui_rules.set_drawing(table, [2], "user_draw_as", "point")
+    assert gui_rules.size_column(table, [1, 2]) == "user_line_size"
+    gui_rules.set_drawing(table, [2], "user_draw_as", "bar")
+    assert gui_rules.size_column(table, [2]) == "user_bar_size"
     # A bar in a file and a line in another: no size is the one of both.
-    assert chroma_plot_gui.size_column(table, [1, 2]) is None
+    assert gui_rules.size_column(table, [1, 2]) is None
 
 
 def test_fill_line_sizes_gives_the_typed_size_to_every_curve_and_ignores_a_wrong_one():
     # "Set All Line Sizes To": it writes while the user types, so the text may not be a size yet.
     table = screen_table()
     table.loc[1, "user_line_size"] = 3
-    chroma_plot_gui.fill_line_sizes(table, "2.5")
+    gui_rules.fill_line_sizes(table, "2.5")
     assert set(table["user_line_size"]) == {2.5}
     for text in ("", "abc", "0", "21"):
-        chroma_plot_gui.fill_line_sizes(table, text)
+        gui_rules.fill_line_sizes(table, text)
     assert set(table["user_line_size"]) == {2.5}
 
 
@@ -831,7 +832,7 @@ def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_
     table = reader.make_table(rows, ["column_id"])
     # The UV now in AU (e.g. by "Correct All Y1 Units To"); the one with no unit took one; Time kept its unit.
     table["user_unit"] = ["min", "AU", "ml"]
-    chroma_plot_gui.fill_column_full_names(table)
+    gui_rules.fill_column_full_names(table)
     # Only the UV takes its header: the word of its unit of the file stays in the name.
     assert dict(zip(table["column_id"], table["user_full_name_column"])) == {"A": "Time", "B": "UV 280 (mAU)",
                                                                              "C": "Level"}
@@ -854,7 +855,7 @@ def screen(table, **changes):
     options = dict(wavelengths=('280',), all_wavelengths=False, plot_grad=False,
                    plot_cond=False, plot_frac=False)
     options.update(changes)
-    return list(table.loc[chroma_plot_gui.screen_choice_rows(table, **options), "column_id"])
+    return list(table.loc[gui_rules.screen_choice_rows(table, **options), "column_id"])
 
 
 def test_screen_choice_rows_follow_the_options_of_the_window():
@@ -870,60 +871,60 @@ def test_options_still_on_unmark_an_option_with_all_its_curves_off():
     # and "Plot Gradient" keep a curve on.
     table = screen_table()
     table["user_enabled"] = ~table["column_id"].isin(["B", "H"])
-    assert chroma_plot_gui.options_still_on(table, ['280', '254'], all_wavelengths=False, plot_grad=True,
-                                            plot_cond=True, plot_frac=False) == {
-        "wavelengths": ['254'], "all_wavelengths": False, "plot_grad": True, "plot_cond": False, "plot_frac": False}
+    assert gui_rules.options_still_on(table, ['280', '254'], all_wavelengths=False, plot_grad=True,
+                                      plot_cond=True, plot_frac=False) == {
+  "wavelengths": ['254'], "all_wavelengths": False, "plot_grad": True, "plot_cond": False, "plot_frac": False}
     # "Plot All Unique UV" stays while any UV is on.
-    assert chroma_plot_gui.options_still_on(table, [], True, False, False, False)["all_wavelengths"] is True
+    assert gui_rules.options_still_on(table, [], True, False, False, False)["all_wavelengths"] is True
 
 
 def test_standard_rows_are_the_rows_of_a_kind_and_of_a_wavelength():
     table = screen_table()
-    assert list(table.loc[chroma_plot_gui.standard_rows(table, "UV"), "column_id"]) == ["B", "D", "F"]
-    assert list(table.loc[chroma_plot_gui.standard_rows(table, "UV", "254"), "column_id"]) == ["D"]
+    assert list(table.loc[gui_rules.standard_rows(table, "UV"), "column_id"]) == ["B", "D", "F"]
+    assert list(table.loc[gui_rules.standard_rows(table, "UV", "254"), "column_id"]) == ["D"]
 
 
 def test_uv_options_marking_one_unmarks_the_other():
     # (Plot All Unique UV, Pick Found Ones) after a click: never both marked.
-    assert chroma_plot_gui.uv_options("pick", all_on=True, pick_on=True) == (False, True)
-    assert chroma_plot_gui.uv_options("all", all_on=True, pick_on=True) == (True, False)
+    assert gui_rules.uv_options("pick", all_on=True, pick_on=True) == (False, True)
+    assert gui_rules.uv_options("all", all_on=True, pick_on=True) == (True, False)
 
 
 def test_uv_options_unmarking_one_keeps_the_other_as_it_is():
     # Both unmarked is fine: a plot with no UV.
-    assert chroma_plot_gui.uv_options("pick", all_on=False, pick_on=False) == (False, False)
-    assert chroma_plot_gui.uv_options("all", all_on=False, pick_on=False) == (False, False)
+    assert gui_rules.uv_options("pick", all_on=False, pick_on=False) == (False, False)
+    assert gui_rules.uv_options("all", all_on=False, pick_on=False) == (False, False)
 
 
 def test_plotted_wavelengths_are_the_marked_ones_only_with_pick_found_ones():
-    assert chroma_plot_gui.plotted_wavelengths(True, ['280', '254']) == ('280', '254')
+    assert gui_rules.plotted_wavelengths(True, ['280', '254']) == ('280', '254')
     # Pick Found Ones unmarked: the list is locked and its marks are not plotted.
-    assert chroma_plot_gui.plotted_wavelengths(False, ['280', '254']) == ()
+    assert gui_rules.plotted_wavelengths(False, ['280', '254']) == ()
 
 
 def test_table_x_units_are_the_user_x_units_of_the_curves_with_no_unit_last():
     # A curve in ml and one with no unit (NaN): "—" comes last, to plot only the curves with no unit.
     table = x_units_table()
-    assert chroma_plot_gui.table_x_units(table) == ["ml", chroma_plot_gui.NO_X_UNIT]
+    assert gui_rules.table_x_units(table) == ["ml", gui_rules.NO_X_UNIT]
     # A unit corrected in the table (e.g. by "Manual Edit") is in the list.
     # "—" is always the last option, even when every curve has a unit.
     table["user_x_unit"] = ["min", "ml"]
-    assert chroma_plot_gui.table_x_units(table) == ["ml", "min", chroma_plot_gui.NO_X_UNIT]
+    assert gui_rules.table_x_units(table) == ["ml", "min", gui_rules.NO_X_UNIT]
 
 
 def test_table_x_units_without_any_unit_is_empty():
     # Only curves with no unit: no list (the window then locks the box on "—").
     table = x_units_table()
     table["user_x_unit"] = "NaN"
-    assert chroma_plot_gui.table_x_units(table) == []
+    assert gui_rules.table_x_units(table) == []
 
 
 def test_kept_x_unit_keeps_the_chosen_unit_while_it_is_in_the_list():
-    assert chroma_plot_gui.kept_x_unit("min", ["ml", "min"]) == "min"
+    assert gui_rules.kept_x_unit("min", ["ml", "min"]) == "min"
     # Gone from the list: the first one.
-    assert chroma_plot_gui.kept_x_unit("CV", ["ml", "min"]) == "ml"
+    assert gui_rules.kept_x_unit("CV", ["ml", "min"]) == "ml"
     # No unit at all: "—".
-    assert chroma_plot_gui.kept_x_unit("ml", []) == chroma_plot_gui.NO_X_UNIT
+    assert gui_rules.kept_x_unit("ml", []) == gui_rules.NO_X_UNIT
 
 
 def settings(**changes):
@@ -931,7 +932,7 @@ def settings(**changes):
     arguments = dict(detected_unit="ml", correct_all_checked=False, correct_all_text="—", convert_checked=False,
                      convert_to_text="min", factor_text="0.5")
     arguments.update(changes)
-    return chroma_plot_gui.x_unit_settings(**arguments)
+    return gui_rules.x_unit_settings(**arguments)
 
 
 def test_x_unit_settings_uses_the_detected_x_unit_when_the_correct_all_button_is_off():
@@ -941,7 +942,7 @@ def test_x_unit_settings_uses_the_detected_x_unit_when_the_correct_all_button_is
 
 
 def test_x_unit_settings_without_a_unit_leaves_the_unit_empty():
-    parameters, _, _ = settings(detected_unit=chroma_plot_gui.NO_X_UNIT)
+    parameters, _, _ = settings(detected_unit=gui_rules.NO_X_UNIT)
     assert parameters["x_unit"] == ""
 
 
@@ -992,7 +993,7 @@ def test_x_unit_settings_with_the_conversion_off_ignores_the_conversion_fields()
 
 def test_folders_missing_unless_both_the_source_and_the_destination_were_chosen():
     # PLOT without choosing the two folders asks for them.
-    folders_missing = chroma_plot_gui.folders_missing
+    folders_missing = gui_rules.folders_missing
     assert folders_missing(False, False)
     assert folders_missing(True, False)
     assert folders_missing(False, True)
@@ -1000,58 +1001,58 @@ def test_folders_missing_unless_both_the_source_and_the_destination_were_chosen(
 
 
 def test_number_problem_is_none_when_every_field_is_a_number():
-    assert chroma_plot_gui.number_problem([("DPI", "300"), ("Width (cm)", "18"), ("Height (cm)", "10.5")]) is None
+    assert gui_rules.number_problem([("DPI", "300"), ("Width (cm)", "18"), ("Height (cm)", "10.5")]) is None
 
 
 @pytest.mark.parametrize("text", ["", "   ", "abc", "1,5", "12cm", "nan", "inf", "-inf"])
 def test_number_problem_names_the_field_that_is_not_a_number(text):
-    assert chroma_plot_gui.number_problem([("DPI", "300"), ("Width (cm)", text)]) == "Width (cm) must be a number"
+    assert gui_rules.number_problem([("DPI", "300"), ("Width (cm)", text)]) == "Width (cm) must be a number"
 
 
 def test_number_problem_stops_at_the_first_wrong_field():
     # Two wrong fields: only the first one, in the order of the window, is told.
-    assert chroma_plot_gui.number_problem([("DPI", "x"), ("Width (cm)", "y")]) == "DPI must be a number"
+    assert gui_rules.number_problem([("DPI", "x"), ("Width (cm)", "y")]) == "DPI must be a number"
 
 
 @pytest.mark.parametrize("min_text, max_text", [("100", "50"), ("50", "50")])
 def test_limits_order_problem_when_both_limits_are_typed_and_min_is_not_below_max(min_text, max_text):
-    assert chroma_plot_gui.limits_order_problem([("X", False, min_text, False, max_text)]) == \
+    assert gui_rules.limits_order_problem([("X", False, min_text, False, max_text)]) == \
         "X min has to be less than X max"
 
 
 @pytest.mark.parametrize("min_auto, max_auto", [(True, False), (False, True), (True, True)])
 def test_limits_order_problem_is_none_when_a_limit_is_automatic(min_auto, max_auto):
     # The automatic limit is only known when each file is plotted.
-    assert chroma_plot_gui.limits_order_problem([("X", min_auto, "100", max_auto, "50")]) is None
+    assert gui_rules.limits_order_problem([("X", min_auto, "100", max_auto, "50")]) is None
 
 
 def test_limits_order_problem_is_none_when_min_is_below_max():
-    assert chroma_plot_gui.limits_order_problem([("X", False, "-0.2", False, "305")]) is None
+    assert gui_rules.limits_order_problem([("X", False, "-0.2", False, "305")]) is None
 
 
 def test_the_balloon_shows_the_limits_order_problem_whole():
     # It is about the two fields: "less than X max" alone would make no sense under the X max field.
-    problem = chroma_plot_gui.limits_order_problem([("X", False, "9", False, "3")])
-    assert chroma_plot_gui.without_field_name(problem) == problem
+    problem = gui_rules.limits_order_problem([("X", False, "9", False, "3")])
+    assert gui_rules.without_field_name(problem) == problem
 
 
 @pytest.mark.parametrize("pdf, png", [(True, True), (True, False), (False, True)])
 def test_output_problem_is_none_with_at_least_one_output(pdf, png):
-    assert chroma_plot_gui.output_problem(pdf, png) is None
+    assert gui_rules.output_problem(pdf, png) is None
 
 
 def test_output_problem_without_any_output():
     # Nothing would be saved.
-    assert chroma_plot_gui.output_problem(False, False) == "Choose at least one output"
+    assert gui_rules.output_problem(False, False) == "Choose at least one output"
 
 
 def test_limits_order_problem_stops_at_the_first_wrong_axis():
-    assert chroma_plot_gui.limits_order_problem([("X", False, "1", False, "2"), ("Y1", False, "9", False, "3"),
-                                                 ("Y2", False, "9", False, "3")]) == "Y1 min has to be less than Y1 max"
+    assert gui_rules.limits_order_problem([("X", False, "1", False, "2"), ("Y1", False, "9", False, "3"),
+                                           ("Y2", False, "9", False, "3")]) == "Y1 min has to be less than Y1 max"
 
 
 def test_figure_size_problem_is_none_for_the_default_size():
-    assert chroma_plot_gui.figure_size_problem("300", "18", "10") is None
+    assert gui_rules.figure_size_problem("300", "18", "10") is None
 
 
 @pytest.mark.parametrize("dpi, width, height, problem", [
@@ -1062,7 +1063,7 @@ def test_figure_size_problem_is_none_for_the_default_size():
     ("300", "-18", "-10", "Width (cm) must be greater than 0"),
 ])
 def test_figure_size_problem_tells_the_field_that_is_not_a_positive_number(dpi, width, height, problem):
-    assert chroma_plot_gui.figure_size_problem(dpi, width, height) == problem
+    assert gui_rules.figure_size_problem(dpi, width, height) == problem
 
 
 @pytest.mark.parametrize("dpi, width, height", [
@@ -1070,7 +1071,7 @@ def test_figure_size_problem_tells_the_field_that_is_not_a_positive_number(dpi, 
     ("0.001", "18", "10"),  # a few pixels: too small
 ])
 def test_figure_size_problem_when_the_image_in_pixels_is_out_of_range(dpi, width, height):
-    assert chroma_plot_gui.figure_size_problem(dpi, width, height) == \
+    assert gui_rules.figure_size_problem(dpi, width, height) == \
         "Figure size out of range: check Width, Height or DPI"
 
 
@@ -1079,7 +1080,7 @@ def test_figure_size_problem_when_the_image_in_pixels_is_out_of_range(dpi, width
     ("300", "50", "50"),  # 35 million pixels
 ])
 def test_figure_size_problem_is_none_for_big_images_inside_the_range(dpi, width, height):
-    assert chroma_plot_gui.figure_size_problem(dpi, width, height) is None
+    assert gui_rules.figure_size_problem(dpi, width, height) is None
 
 
 @pytest.mark.parametrize("size, height, opacity", [
@@ -1115,22 +1116,22 @@ def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, 
 ])
 def test_without_field_name_keeps_only_what_the_field_must_be(message, expected):
     # The error balloon is under the field, so the name of the field is left out.
-    assert chroma_plot_gui.without_field_name(message) == expected
+    assert gui_rules.without_field_name(message) == expected
 
 
 @pytest.mark.parametrize("text", ["2,3,4,5", "A1", " A1 , 12 ", "7,"])
 def test_selected_fractions_problem_is_none_with_at_least_one_name(text):
-    assert chroma_plot_gui.selected_fractions_problem(text) is None
+    assert gui_rules.selected_fractions_problem(text) is None
 
 
 @pytest.mark.parametrize("text", ["", "   ", ",", " , ,"])
 def test_selected_fractions_problem_tells_the_list_is_empty(text):
-    assert chroma_plot_gui.selected_fractions_problem(text) == "Fractions list is empty"
+    assert gui_rules.selected_fractions_problem(text) == "Fractions list is empty"
 
 
 @pytest.mark.parametrize("text", ["1", "4", "7", "4.0"])
 def test_legend_columns_problem_is_none_for_values_in_range(text):
-    assert chroma_plot_gui.legend_columns_problem(text) is None
+    assert gui_rules.legend_columns_problem(text) is None
 
 
 @pytest.mark.parametrize("text, problem", [
@@ -1141,12 +1142,12 @@ def test_legend_columns_problem_is_none_for_values_in_range(text):
     ("2.5", "Legend Columns must be an integer between 1 and 7"),
 ])
 def test_legend_columns_problem_tells_what_is_wrong(text, problem):
-    assert chroma_plot_gui.legend_columns_problem(text) == problem
+    assert gui_rules.legend_columns_problem(text) == problem
 
 
 @pytest.mark.parametrize("text", ["1", "0.5", "0.01", "20"])
 def test_line_size_problem_is_none_for_values_in_range(text):
-    assert chroma_plot_gui.line_size_problem(text) is None
+    assert gui_rules.line_size_problem(text) is None
 
 
 @pytest.mark.parametrize("text, problem", [
@@ -1157,12 +1158,12 @@ def test_line_size_problem_is_none_for_values_in_range(text):
     ("20.5", "Size must be above 0 and up to 20"),
 ])
 def test_line_size_problem_tells_what_is_wrong(text, problem):
-    assert chroma_plot_gui.line_size_problem(text) == problem
+    assert gui_rules.line_size_problem(text) == problem
 
 
 @pytest.mark.parametrize("text", ["10", "0", "300", "-300", "-2.5"])
 def test_title_distance_problem_is_none_for_values_in_range(text):
-    assert chroma_plot_gui.title_distance_problem(text) is None
+    assert gui_rules.title_distance_problem(text) is None
 
 
 @pytest.mark.parametrize("text, problem", [
@@ -1172,12 +1173,12 @@ def test_title_distance_problem_is_none_for_values_in_range(text):
     ("-300.5", "Distance Title-Graphic must be between -300 and 300"),
 ])
 def test_title_distance_problem_tells_what_is_wrong(text, problem):
-    assert chroma_plot_gui.title_distance_problem(text) == problem
+    assert gui_rules.title_distance_problem(text) == problem
 
 
 @pytest.mark.parametrize("text", ["50", "0", "300", "12.5"])
 def test_y_axes_distance_problem_is_none_for_values_in_range(text):
-    assert chroma_plot_gui.y_axes_distance_problem(text) is None
+    assert gui_rules.y_axes_distance_problem(text) is None
 
 
 @pytest.mark.parametrize("text, problem", [
@@ -1187,7 +1188,7 @@ def test_y_axes_distance_problem_is_none_for_values_in_range(text):
     ("300.5", "Second-Third Y Axes Distance must be between 0 and 300"),
 ])
 def test_y_axes_distance_problem_tells_what_is_wrong(text, problem):
-    assert chroma_plot_gui.y_axes_distance_problem(text) == problem
+    assert gui_rules.y_axes_distance_problem(text) == problem
 
 
 @pytest.mark.parametrize("fields", [
@@ -1196,7 +1197,7 @@ def test_y_axes_distance_problem_tells_what_is_wrong(text, problem):
     [("Title Font Size", "12.0", True)],  # a whole number written with a decimal point
 ])
 def test_font_sizes_problem_is_none_for_sizes_in_range(fields):
-    assert chroma_plot_gui.font_sizes_problem(fields) is None
+    assert gui_rules.font_sizes_problem(fields) is None
 
 
 @pytest.mark.parametrize("field, problem", [
@@ -1209,17 +1210,17 @@ def test_font_sizes_problem_is_none_for_sizes_in_range(fields):
     (("Ticks Size", "72.5", False), "Ticks Size must be between 1 and 72"),
 ])
 def test_font_sizes_problem_tells_what_is_wrong(field, problem):
-    assert chroma_plot_gui.font_sizes_problem([field]) == problem
+    assert gui_rules.font_sizes_problem([field]) == problem
 
 
 @pytest.mark.parametrize("text", ["0.1", "50", "100"])
 def test_range_problem_is_none_for_a_value_in_range_without_its_minimum(text):
-    assert chroma_plot_gui.range_problem([("Size", text, 0, 100, False)]) is None
+    assert gui_rules.range_problem([("Size", text, 0, 100, False)]) is None
 
 
 @pytest.mark.parametrize("text", ["0", "50", "100"])
 def test_range_problem_is_none_for_a_value_in_range_with_its_minimum(text):
-    assert chroma_plot_gui.range_problem([("Opacity", text, 0, 100, True)]) is None
+    assert gui_rules.range_problem([("Opacity", text, 0, 100, True)]) is None
 
 
 @pytest.mark.parametrize("field, problem", [
@@ -1230,12 +1231,12 @@ def test_range_problem_is_none_for_a_value_in_range_with_its_minimum(text):
     (("Opacity", "101", 0, 100, True), "Opacity must be between 0 and 100"),
 ])
 def test_range_problem_tells_what_is_wrong(field, problem):
-    assert chroma_plot_gui.range_problem([field]) == problem
+    assert gui_rules.range_problem([field]) == problem
 
 
 def test_range_problem_stops_at_the_first_wrong_field():
     fields = [("Size", "50", 0, 100, False), ("Height", "0", 0, 100, False), ("Opacity", "abc", 0, 100, True)]
-    assert chroma_plot_gui.range_problem(fields) == "Height must be above 0 and up to 100"
+    assert gui_rules.range_problem(fields) == "Height must be above 0 and up to 100"
 
 
 @pytest.mark.parametrize("width, height, opacity", [
@@ -1260,7 +1261,7 @@ def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, o
 
 def test_bars_problem_tells_the_selected_bars_before_the_text_values_bars():
     # The order of the window: the bars of the selected fractions come first.
-    assert chroma_plot_gui.bars_problem(["0", "20", "50", "0", "20", "50"] + LABELS_OF_THE_WINDOW) == \
+    assert gui_rules.bars_problem(["0", "20", "50", "0", "20", "50"] + LABELS_OF_THE_WINDOW) == \
         "Selected Frac Bar Size must be above 0 and up to 1000"
 
 
@@ -1269,17 +1270,17 @@ LABELS_OF_THE_WINDOW = ["100", "20", "75", "75"]  # the values of the names of t
 
 def selected_bars_problem(size, height, opacity):
     """bars_problem with the Size, Height and Opacity of the selected bars; all the other fields are fine."""
-    return chroma_plot_gui.bars_problem([size, height, opacity, "80", "20", "50"] + LABELS_OF_THE_WINDOW)
+    return gui_rules.bars_problem([size, height, opacity, "80", "20", "50"] + LABELS_OF_THE_WINDOW)
 
 
 def text_values_bars_problem(width, height, opacity):
     """bars_problem with the Width, Height and Opacity of the bars of TEXT VALUES; all the other fields are fine."""
-    return chroma_plot_gui.bars_problem(["80", "20", "50", width, height, opacity] + LABELS_OF_THE_WINDOW)
+    return gui_rules.bars_problem(["80", "20", "50", width, height, opacity] + LABELS_OF_THE_WINDOW)
 
 
 def labels_problem(size, distance, oscillate, position):
     """bars_problem with the four percentages of the names of the fractions; all the other fields are fine."""
-    return chroma_plot_gui.bars_problem(["80", "20", "50", "80", "20", "50", size, distance, oscillate, position])
+    return gui_rules.bars_problem(["80", "20", "50", "80", "20", "50", size, distance, oscillate, position])
 
 
 @pytest.mark.parametrize("size, distance, oscillate, position", [
@@ -1346,31 +1347,31 @@ def test_select_directory_canceled_keeps_the_folder_and_says_it_was_not_chosen(m
 
 def test_section_text_has_the_title_and_one_line_per_file():
     # Same format as the plot report; also used by the window about files that could not be read.
-    assert chroma_plot_gui.section_text("Not read", [("a.txt", "bad file"), ("b.asc", "no data")]) == (
+    assert gui_rules.section_text("Not read", [("a.txt", "bad file"), ("b.asc", "no data")]) == (
         "Not read\n"
         "  a.txt: bad file\n"
         "  b.asc: no data")
 
 
 def test_folder_message_says_the_folder_has_no_txt_or_asc_files():
-    assert chroma_plot_gui.folder_message([], 0) == "Empty folder: no .txt or .asc files found"
+    assert gui_rules.folder_message([], 0) == "Empty folder: no .txt or .asc files found"
 
 
 def test_folder_message_says_how_many_files_were_read():
     # The number helps to notice a wrong folder.
-    assert chroma_plot_gui.folder_message([], 1) == "1 file was read successfully"
-    assert chroma_plot_gui.folder_message([], 12) == "12 files were read successfully"
+    assert gui_rules.folder_message([], 1) == "1 file was read successfully"
+    assert gui_rules.folder_message([], 12) == "12 files were read successfully"
 
 
 def test_folder_message_lists_the_files_that_could_not_be_read():
-    assert chroma_plot_gui.folder_message([("c.txt", "bad file")], 3) == "Not read\n  c.txt: bad file"
+    assert gui_rules.folder_message([("c.txt", "bad file")], 3) == "Not read\n  c.txt: bad file"
 
 
 def test_report_text_lists_files_not_plotted_then_warnings():
     # The window at the end shows the errors first, then the warnings, one line each.
     failures = [("broken.txt", "no absorbance data")]
     warnings = [("Superdex 200.asc", "280 nm missing"), ("HiTrap.txt", "no conductivity data")]
-    assert chroma_plot_gui.report_text(failures, warnings) == (
+    assert gui_rules.report_text(failures, warnings) == (
         "Not plotted\n"
         "  broken.txt: no absorbance data\n"
         "\n"
@@ -1381,5 +1382,5 @@ def test_report_text_lists_files_not_plotted_then_warnings():
 
 def test_report_text_leaves_out_empty_parts():
     # Only warnings: no "Not plotted" title; nothing at all: empty text (no window is opened).
-    assert chroma_plot_gui.report_text([], [("a.txt", "no gradient data")]) == "Warnings\n  a.txt: no gradient data"
-    assert chroma_plot_gui.report_text([], []) == ""
+    assert gui_rules.report_text([], [("a.txt", "no gradient data")]) == "Warnings\n  a.txt: no gradient data"
+    assert gui_rules.report_text([], []) == ""

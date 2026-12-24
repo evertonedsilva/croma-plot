@@ -24,7 +24,7 @@ from plotting import chroma_plotting  # noqa: E402
 from reader import (new_column_names, read_header_columns, find_elution_unit, scan_folder, curves_of,  # noqa: E402
                     NO_UNIT)
 from config import PlotConfig  # noqa: E402
-from chroma_plot_gui import fill_typed_units, screen_choice_rows  # noqa: E402
+from gui_rules import fill_typed_units, screen_choice_rows  # noqa: E402
 
 REFERENCE_DIR = os.path.join(ROOT, "tests", "reference")
 # The example of the custom mode, whose image is in its own folder: it has the name of the standard one.

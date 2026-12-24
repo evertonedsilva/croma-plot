@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-import chroma_plot_gui
+import gui_rules
 import plotting
 import reader
 from plotting import (LABEL_TRANSLATIONS, ABS_COLORS, Axis, chroma_plotting, plot_absorbance, plot_gradient, plot_conductivity,
@@ -371,10 +371,10 @@ def mark_axes(cfg, table):
     suffix = reader.COLUMN if cfg.free_x else reader.CURVE
     for number in (1, 2, 3):
         for name in getattr(cfg, f"y{number}_columns", ()):
-            chroma_plot_gui.set_curve_axis(table, reader.split_column_name(name), number, True, suffix)
+            gui_rules.set_curve_axis(table, reader.split_column_name(name), number, True, suffix)
         x_column = getattr(cfg, f"x{number}_column", ())
         if cfg.free_x and x_column:
-            chroma_plot_gui.set_x_column(table, chroma_plot_gui.named_rows(table, x_column, reader.COLUMN), number)
+            gui_rules.set_x_column(table, gui_rules.named_rows(table, x_column, reader.COLUMN), number)
         if getattr(cfg, f"y{number}_type", "num") == "cat":
             table.loc[table[f"user_y{number}"], ["user_data_type", "user_draw_as"]] = ["categorical", "bar"]
     return table
@@ -390,7 +390,7 @@ def names(table, suffix=reader.CURVE):
 def named(table, name, suffix=reader.CURVE):
     """Which rows of the table of the curves (suffix CURVE) or of the columns (COLUMN) are the curve of name,
     "<full name> (<unit>)", in all its files (see named_rows)."""
-    return chroma_plot_gui.named_rows(table, reader.split_column_name(name), suffix)
+    return gui_rules.named_rows(table, reader.split_column_name(name), suffix)
 
 
 def window_table(cfg, folder, correct_all=False):
@@ -400,11 +400,11 @@ def window_table(cfg, folder, correct_all=False):
     write_typed_units), and the curves of the custom y axes (see mark_axes), and only the curves chosen by the options
     on (see enable_by_options). correct_all: "Correct All X Units To" is marked."""
     table = reader.scan_folder(folder)[3]
-    chroma_plot_gui.fill_typed_units(table, [], use_file_units=False)
+    gui_rules.fill_typed_units(table, [], use_file_units=False)
     if cfg.free_x:
         return mark_axes(cfg, table)
-    chroma_plot_gui.fill_x_units(table, cfg.x_unit, correct_all)
-    chroma_plot_gui.fill_full_names(table)
+    gui_rules.fill_x_units(table, cfg.x_unit, correct_all)
+    gui_rules.fill_full_names(table)
     return reader.curves_of(enable_by_options(cfg, mark_axes(cfg, table)))
 
 
@@ -414,8 +414,8 @@ def enable_by_options(cfg, table):
     if cfg.custom_y_axes:
         return table
     wavelengths = [re.sub(r'\D', '', wavelength) for wavelength in cfg.wavelengths]
-    table["user_enabled"] = chroma_plot_gui.screen_choice_rows(table, wavelengths, cfg.all_wavelengths, cfg.plot_grad,
-                                                               cfg.plot_cond, cfg.plot_frac)
+    table["user_enabled"] = gui_rules.screen_choice_rows(table, wavelengths, cfg.all_wavelengths, cfg.plot_grad,
+                                                         cfg.plot_cond, cfg.plot_frac)
     return table
 
 
@@ -927,7 +927,7 @@ def test_free_x_takes_the_x_column_of_each_file_from_the_table(tmp_path, monkeyp
     cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
     table = mark_axes(cfg, columns_table_of(path))
-    chroma_plot_gui.set_x_column(table, named(table, "Cond mS/cm (mS/cm)", reader.COLUMN), 1)
+    gui_rules.set_x_column(table, named(table, "Cond mS/cm (mS/cm)", reader.COLUMN), 1)
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
 

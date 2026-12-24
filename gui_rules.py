@@ -1,0 +1,821 @@
+"""What the windows calculate and check, with no window: the texts, the problems of the typed values and the table of
+the folder."""
+import io
+import math
+from typing import NamedTuple
+
+import pandas as pd
+from matplotlib import font_manager
+from matplotlib.figure import Figure
+
+from config import PlotConfig
+from plotting import LINE_STYLES, parse_selected_fractions, settings_problem
+from reader import COLUMN, column_key, CURVE, curves_of, drawing_of_kind, NO_UNIT, sort_units, table_full_name
+
+# What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
+NO_CHOICE = '—'
+# Text after the first marked item, on the button that opens a list: none, one, or more marked.
+SELECT_HERE_TEXT = 'Select here ▼'
+SELECT_MORE_TEXT = 'Select more ▼'
+SELECTED_MORE_TEXT = 'Selected +{} ▼'
+# The longest name (in characters) shown on the button that opens a list.
+CHOICE_NAME_MAX = 26
+# What the "Use Only X Data In" box shows when the files have no unit (and its last option, to plot only the curves
+# with no unit), and the field of "Correct All X Units To" while its button is off.
+NO_X_UNIT = '—'
+# Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
+PREFERRED_WAVELENGTHS = ('280', '220', '254')
+# Font of the title and of the graphic when the window opens: the one of the plot settings (Arial).
+DEFAULT_FONT = PlotConfig().font
+# Inches in one centimeter (the same value the plot uses), and the range accepted for the image in pixels.
+CM_TO_INCH = 0.3937
+# The largest and smallest values accepted in the fields: the bars (%), the distances and the lines (points), the
+# columns of the legend, the font sizes (points) and the image (pixels).
+MAX_BAR_PERCENT = 1000
+MAX_Y_AXES_DISTANCE = 300
+MAX_LEGEND_COLUMNS = 7
+MAX_LINE_SIZE = 20
+MAX_TITLE_DISTANCE = 300
+MIN_FONT_SIZE = 1
+MAX_FONT_SIZE = 72
+MIN_FIGURE_PIXELS = 100 * 100
+MAX_FIGURE_PIXELS = 100_000_000
+# Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
+FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
+# "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
+# text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
+# no kind. A curve with no kind or "UV_extra" shows an empty cell.
+EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
+                "user_unit": "Y Unit", "user_x_unit": "X Unit"}
+# With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
+FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
+AS_IN_FILES = "As in Files"
+# Width and height (pixels) of the samples of the lines and of the points in "Manual Format".
+STYLE_SAMPLE_SIZE = (80, 16)
+# What the color field shows for a curve with the automatic color of the plot ("" in the table).
+AUTO_COLOR = "Auto"
+EDIT_KINDS = {NO_CHOICE: "", "Fraction": "Fraction", "Gradient": "Conc", "UV": "UV", "Conductivity": "Cond"}
+
+
+def font_choices(names):
+    """Font names for the font boxes: each one once, in alphabetical order (upper or lower case does not matter)."""
+    return sorted(set(names), key=str.lower)
+
+
+def installed_fonts():
+    """The fonts that matplotlib finds on the computer, as font_choices gives them: the plot can use them all."""
+    return font_choices(font.name for font in font_manager.fontManager.ttflist)
+
+
+def default_font(fonts):
+    """Font chosen when the window opens: DEFAULT_FONT if it is in fonts (or there is none), else the first one."""
+    if DEFAULT_FONT in fonts or not fonts:
+        return DEFAULT_FONT
+    return fonts[0]
+
+
+def table_x_units(table):
+    """Units of the "Use Only X Data In" box: the user_x_unit of the curves of the table of the folder (see
+    scan_folder), so a unit corrected by "Manual Edit" or "Correct All X Units To" is in it, each one once, as
+    sort_units gives them, with NO_X_UNIT always last, to plot only the curves with no unit (NO_UNIT), e.g.
+    ["ml", "min", "—"]. No curve with a unit: an empty list."""
+    units = sort_units(set(curves_of(table)["user_x_unit"]) - {"", NO_UNIT})
+    return units + [NO_X_UNIT] if units else []
+
+
+def kept_x_unit(chosen, units):
+    """Unit shown in the "Use Only X Data In" box when its list is made again: the chosen one while it is in the units,
+    else the first one; NO_X_UNIT if there is no unit."""
+    if chosen in units:
+        return chosen
+    return units[0] if units else NO_X_UNIT
+
+
+def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, convert_checked, convert_to_text,
+                    factor_text):
+    """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
+
+    The unit is the one typed in the field of "Correct All X Units To" when its button is marked (it replaces
+    the unit of the files in the table: see fill_x_units), else the one of the "Use Only X Data In" box
+    (NO_X_UNIT is no unit, ""). problem is the reason why the plot cannot go on, or None. notes are lines for
+    the report after the plot.
+    """
+    notes = []
+    if correct_all_checked:
+        unit = correct_all_text.strip()
+        if not unit:
+            unit = NO_UNIT
+            notes.append(f"X unit was empty: set to {NO_UNIT}")
+    else:
+        unit = '' if detected_unit == NO_X_UNIT else detected_unit
+    parameters = {"x_unit": unit, "convert_x_unit": convert_checked}
+    if not convert_checked:
+        return parameters, None, notes
+
+    convert_to = convert_to_text.strip()
+    if not unit:
+        return parameters, "choose or type the unit to convert from", notes
+    if not convert_to:
+        return parameters, "type the unit to convert to", notes
+    try:
+        factor = float(factor_text.strip().replace(',', '.'))
+    except ValueError:
+        return parameters, "the conversion factor must be a number", notes
+    parameters.update(convert_to_unit=convert_to, conversion_factor=factor)
+    return parameters, settings_problem(PlotConfig(**parameters)), notes
+
+
+def default_wavelengths(wavelengths):
+    """Wavelengths marked when the Source folder is chosen: only the first of PREFERRED_WAVELENGTHS in it, else its
+    lowest one, e.g. ['280']; none if the folder has no wavelength."""
+    preferred = [wavelength for wavelength in PREFERRED_WAVELENGTHS if wavelength in wavelengths]
+    return (preferred or sorted(wavelengths, key=int))[:1]
+
+
+def kept_wavelengths(chosen, wavelengths):
+    """Wavelengths marked when the list is made again after "Manual Edit": the chosen ones that are still
+    in the wavelengths, in the order they were marked; the others are unmarked."""
+    return [wavelength for wavelength in chosen if wavelength in wavelengths]
+
+
+def toggle_choice(chosen, item):
+    """A copy of chosen with the item unmarked if it was marked, else marked at the end.
+
+    Used by the lists of the window (the wavelengths, the curves of a y axis). The order of the clicks
+    is the order of the curves in the plot.
+    """
+    if item in chosen:
+        return [marked for marked in chosen if marked != item]
+    return chosen + [item]
+
+
+def choice_button_text(chosen):
+    """Text of the button of a list: only the first marked item and how many more, so long names do not
+    make the button too wide, e.g. "280   Selected +2 ▼", "280   Select more ▼" or "—   Select here ▼"."""
+    if not chosen:
+        return f"{NO_CHOICE}   {SELECT_HERE_TEXT}"
+    first = chosen[0]
+    if len(first) > CHOICE_NAME_MAX:
+        first = first[:CHOICE_NAME_MAX - 1] + "…"
+    if len(chosen) == 1:
+        return f"{first}   {SELECT_MORE_TEXT}"
+    return f"{first}   {SELECTED_MORE_TEXT.format(len(chosen) - 1)}"
+
+
+def curve_label(name, unit):
+    """Text of a curve in the lists of the y axes, e.g. "Cond", "mS/cm" -> "Cond (mS/cm)".
+
+    A curve with no unit (NO_UNIT) shows "-", so the user sees that none was found; only on the screen,
+    the column keeps its name.
+    """
+    return f"{name} ({'-' if unit == NO_UNIT else unit})"
+
+
+def single_choice_button_text(label):
+    """Text of the button of a list with one choice (a free x axis): the chosen item, or "—   Select here ▼".
+
+    A long name is cut, as in choice_button_text.
+    """
+    if not label:
+        return f"{NO_CHOICE}   {SELECT_HERE_TEXT}"
+    if len(label) > CHOICE_NAME_MAX:
+        label = label[:CHOICE_NAME_MAX - 1] + "…"
+    return f"{label}   ▼"
+
+
+def x_choice_button_text(labels):
+    """Text of the button of the list of a free x axis, from the columns that are its x axis in at least one file:
+    the column (see single_choice_button_text), or, with another column in some files, the first one and how many
+    more (see choice_button_text)."""
+    if len(labels) > 1:
+        return choice_button_text(labels)
+    return single_choice_button_text(labels[0] if labels else '')
+
+
+def custom_axes_settings(custom, y_axes, free_x=False, x_chosen=(False, False, False)):
+    """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
+
+    custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
+    a dict with chosen (the curves) and limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed
+    unit and the type are not sent: they are in the table of the folder (user_y1..., fill_typed_units, fill_axis_types).
+    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_chosen then says, for X1, X2 and X3, if the axis has a column
+    in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the reason why
+    the plot cannot go on, or None.
+    """
+    if not custom:
+        return {"custom_y_axes": False}, None
+    parameters = {"custom_y_axes": True, "free_x": free_x}
+    for number, axis in enumerate(y_axes, start=1):
+        for limit in ("min", "max"):
+            auto, value = axis["limits"][limit]
+            parameters[f"y{number}_{limit}_auto"] = auto
+            parameters[f"y{number}_{limit}"] = value
+    if not any(axis["chosen"] for axis in y_axes):
+        return parameters, f"choose a {'column' if free_x else 'curve'} for Y1, Y2 or Y3"
+    if free_x:
+        # Each y axis with columns is plotted against the x axis of the same number.
+        for number, (axis, has_x_column) in enumerate(zip(y_axes, x_chosen), start=1):
+            if axis["chosen"] and not has_x_column:
+                return parameters, f"choose a column for X{number}"
+    return parameters, None
+
+
+def fill_typed_units(table, y_axes, use_file_units, start_again=True):
+    """Write in the table of the folder (see scan_folder) the user_unit that the plot uses.
+
+    With start_again, what was written before does not count: with use_file_units ("Use File Units" marked)
+    every row takes the unit of its file (unit of the table); without it, a row with a kind (user_kind) takes the
+    fixed unit of its kind (FIXED_UNITS), and the others the unit of the file. Without start_again (after
+    "Manual Edit" was opened) every row keeps its unit. Then the rows in each y axis (user_y1, user_y2, user_y3)
+    that has "Correct All Yn Units To" on take the unit typed for that axis, whatever use_file_units. y_axes are Y1,
+    Y2 and Y3, with correct_all_checked and unit (the typed one); a row in more than one of these axes takes the unit
+    of the last one."""
+    if start_again:
+        fixed = table["user_kind"].map(FIXED_UNITS)
+        table["user_unit"] = table["unit"] if use_file_units else fixed.fillna(table["unit"])
+    for number, axis in enumerate(y_axes, start=1):
+        typed_unit = axis["unit"].strip() if axis["correct_all_checked"] else ""
+        if typed_unit:
+            table.loc[table[f"user_y{number}"], "user_unit"] = typed_unit
+
+
+def fill_axis_types(table, y_axes):
+    """Write in the table of the folder (see scan_folder) how each curve is drawn: user_data_type and user_draw_as.
+
+    The rows chosen in "Manual Format" (user_formatted) stay as they are. In the others, what was written before does
+    not count: every row is drawn as its kind (user_kind, see drawing_of_kind). Then the rows in each y axis (user_y1,
+    user_y2, user_y3) of type "cat" ("Text Values") are categorical, drawn as bars. y_axes are Y1, Y2 and Y3, with
+    their type ("num" or "cat"); none in the standard mode, which has no such type."""
+    free = ~table["user_formatted"].astype(bool)
+    drawings = [drawing_of_kind(kind) for kind in table["user_kind"]]
+    data_types = pd.Series([data_type for data_type, _ in drawings], index=table.index, dtype=object)
+    draw_as = pd.Series([draw_as for _, draw_as in drawings], index=table.index, dtype=object)
+    for number, axis in enumerate(y_axes, start=1):
+        if axis["type"] == "cat":
+            in_axis = table[f"user_y{number}"].astype(bool)
+            data_types[in_axis], draw_as[in_axis] = "categorical", "bar"
+    table["user_data_type"] = data_types.where(free, table["user_data_type"])
+    table["user_draw_as"] = draw_as.where(free, table["user_draw_as"])
+
+
+def forget_drawings_of_axis(table, number):
+    """The rows in the y axis number (1, 2 or 3) are no longer the ones chosen in "Manual Format" (user_formatted): a
+    click on the Type of the axis sets all its curves (see fill_axis_types)."""
+    table.loc[table[f"user_y{number}"].astype(bool), "user_formatted"] = False
+
+
+def set_drawing(table, rows, column, value):
+    """Write what was chosen in "Manual Format" for the rows (their index): value in the column (one of
+    FORMAT_COLUMNS, or a user_full_name). The two that the Type of an axis writes are then kept by fill_axis_types
+    (user_formatted), and a name by write_names (user_named_curve or user_named_column)."""
+    table.loc[rows, column] = value
+    for suffix in (CURVE, COLUMN):
+        if column == f"user_full_name{suffix}":
+            table.loc[rows, f"user_named{suffix}"] = True
+    if column in ("user_data_type", "user_draw_as"):
+        table.loc[rows, "user_formatted"] = True
+    if column == "user_bar_size":
+        table.loc[rows, "user_bar_sized"] = True
+
+
+def size_column(table, rows):
+    """The column of the table with the size of the rows (their index) of a curve: user_bar_size while they are drawn
+    as bars, else user_line_size (lines and points); None with both, e.g. a bar in a file and a line in another."""
+    bars = table.loc[rows, "user_draw_as"] == "bar"
+    if bars.all():
+        return "user_bar_size"
+    return None if bars.any() else "user_line_size"
+
+
+def style_column(table, rows):
+    """The column of the table with the style of the rows (their index) of a curve: user_line_style for lines,
+    user_marker for points; None for bars, which have no style, and for a curve not drawn the same in all its rows."""
+    drawings = set(table.loc[rows, "user_draw_as"])
+    return {"line": "user_line_style", "point": "user_marker"}.get(drawings.pop()) if len(drawings) == 1 else None
+
+
+def style_sample(column, style):
+    """A picture (PNG) of a style of the column: a line (user_line_style) or three points (user_marker), as the plot
+    draws them, STYLE_SAMPLE_SIZE big."""
+    width, height = STYLE_SAMPLE_SIZE
+    figure = Figure(figsize=(width / 100, height / 100), dpi=100)
+    axes = figure.add_axes([0, 0, 1, 1])
+    axes.axis('off')
+    if column == "user_line_style":
+        axes.plot([0, 1], [0, 0], color='black', linewidth=1.5, linestyle=LINE_STYLES[style])
+    else:
+        axes.plot([0.2, 0.5, 0.8], [0, 0, 0], color='black', linestyle='None', marker=style, markersize=7)
+    axes.set_xlim(-0.05, 1.05)
+    picture = io.BytesIO()
+    figure.savefig(picture, format='png', transparent=True)
+    return picture.getvalue()
+
+
+def bar_size_problem(text):
+    """Reason why the size of the bars of a curve (typed in "Manual Format", % of their space) is not accepted, or
+    None: a number above 0 and at most MAX_BAR_PERCENT."""
+    return range_problem([("Size", text, 0, MAX_BAR_PERCENT, False)])
+
+
+def fill_bar_sizes(table, fraction_size, other_size, custom):
+    """Write in the table of the folder the user_bar_size of the curves that did not get one in "Manual Format"
+    (user_bar_sized): fraction_size, the text of "Selected Frac Bar Size", for the fractions of the standard mode, and
+    other_size, the text of "Bar Width" (FORMAT), for the others and for every curve of the custom mode. While
+    one of them is not a size, e.g. the user is typing, nothing changes."""
+    if bar_size_problem(fraction_size) or bar_size_problem(other_size):
+        return
+    sizes = pd.Series(float(other_size), index=table.index)
+    if not custom:
+        sizes[table["user_kind"] == "Fraction"] = float(fraction_size)
+    table["user_bar_size"] = table["user_bar_size"].where(table["user_bar_sized"].astype(bool), sizes)
+
+
+def forget_bar_sizes(table, fractions, custom):
+    """The curves of one of the two bar sizes of the main window (see fill_bar_sizes) no longer have the size chosen in
+    "Manual Format": it was typed there, which sets all of them. fractions: "Selected Frac Bar Size", else "Bar
+    Width"."""
+    is_fraction = table["user_kind"] == "Fraction"
+    rows = is_fraction if fractions else ~is_fraction | custom
+    table.loc[rows, "user_bar_sized"] = False
+
+
+def fill_line_sizes(table, text):
+    """Give every curve of the table the line size typed in "Set All Line Sizes To" (user_line_size). A text that is
+    not a size (see line_size_problem), e.g. while the user is typing, changes nothing."""
+    if line_size_problem(text) is None:
+        table["user_line_size"] = float(text)
+
+
+def drawing_text(table, rows, column):
+    """Text of a field of "Manual Format" for the rows (their index): the value of the column (one of FORMAT_COLUMNS,
+    or a user_full_name) if it is the same in all of them, else AS_IN_FILES."""
+    values = table.loc[rows, column].unique()
+    if len(values) > 1:
+        return AS_IN_FILES
+    if column == "user_color":
+        return values[0] or AUTO_COLOR
+    if column in ("user_line_style", "user_marker", f"user_full_name{CURVE}", f"user_full_name{COLUMN}"):
+        return values[0]
+    return f"{values[0]:g}" if column in ("user_line_size", "user_bar_size") else values[0].capitalize()
+
+
+def format_rows(table, suffix):
+    """The rows of "Manual Format" by curve, for the curves (suffix CURVE) or the columns (COLUMN) of the table of the
+    folder (see shown_rows): ("<name> (<unit>)", index of its rows) of each curve, in the order of the table. The same
+    curve in all the files is one row (see column_key); the name and the unit are the ones the user gave."""
+    shown = shown_rows(table, suffix)
+    return [(f"{curve[f'user_full_name{suffix}'].iloc[0]} ({curve['user_unit'].iloc[0]})", list(curve.index))
+            for _, curve in shown.groupby([column_key(shown, suffix), shown["unit"]], sort=False)]
+
+
+def format_file_rows(table, suffix):
+    """The rows of "Manual Format" by file: (file, rows of its curves as format_rows gives them), in the order of the
+    table."""
+    return [(file, format_rows(rows, suffix)) for file, rows in table.groupby("file", sort=False)]
+
+
+def file_column(table, file, column_id):
+    """Which row of the table (True or False, one for each) is the column column_id of the file."""
+    return (table["file"] == file) & (table["column_id"] == column_id)
+
+
+def curve_rows(table, rows, suffix=CURVE):
+    """Which rows of the table of the curves (True or False, one for each) are the curve of the rows (True or False,
+    one for each, e.g. its row in one file) in all its files: the ones with its full name and unit (as the files
+    have them), by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see column_key)."""
+    full_names = column_key(table, suffix)
+    curve = set(zip(full_names.loc[rows], table.loc[rows, "unit"]))
+    return [pair in curve for pair in zip(full_names, table["unit"])]
+
+
+def named_rows(table, curve, suffix):
+    """Which rows of the table of the folder (True or False, one for each) are the curve, (full name, unit) as the files
+    have them, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see column_key), in all its
+    files."""
+    full_name, unit = curve
+    return (column_key(table, suffix) == full_name) & (table["unit"] == unit)
+
+
+def set_curve_axis(table, curve, number, in_axis, suffix):
+    """Put the curve, (full name, unit) as the files have them, in the custom y axis number (1, 2 or 3) in all its
+    files of the table of the folder, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see
+    named_rows; user_y1...), or take
+    it out."""
+    table.loc[named_rows(table, curve, suffix), f"user_y{number}"] = in_axis
+
+
+def set_x_column(table, rows, number):
+    """Make the rows of the table of the folder (True or False, one for each) the x axis number (1, 2 or 3) of the
+    free x axis in their files (user_x1...): the other columns of those files are no longer that x axis, as a file
+    has at most one; the other files do not change."""
+    column = f"user_x{number}"
+    table.loc[table["file"].isin(table.loc[rows, "file"]), column] = False
+    table.loc[rows, column] = True
+
+
+def mark_x_column(table, rows, number, on):
+    """A click on the x axis number (1, 2 or 3) of the rows of the table in "Manual Edit": on, the rows are
+    that x axis in their files (see set_x_column); off, only the rows stop being it."""
+    if on:
+        set_x_column(table, rows, number)
+    else:
+        table.loc[rows, f"user_x{number}"] = False
+
+
+def fill_x_units(table, x_unit, correct_all, start_again=True):
+    """Write in the table of the curves of the folder (see scan_folder) the user_x_unit: the right unit of the x axis
+    of each curve, which the conversion starts from.
+
+    x_unit is as x_unit_settings gives it. correct_all: the "Correct All X Units To" button is marked, with the
+    conversion on or off; every curve then takes x_unit (the typed unit), whatever the unit of its file. Without it,
+    with start_again every curve has the unit of its file (x_unit of the table), so what was written before does not
+    count; without start_again (after "Manual Edit" was opened) every curve keeps its unit.
+    """
+    if correct_all:
+        table["user_x_unit"] = x_unit
+    elif start_again:
+        table["user_x_unit"] = table["x_unit"]
+
+
+def write_names(table, names, suffix):
+    """Write the names (one for each row) in the user_full_name_curve (suffix CURVE) or the user_full_name_column
+    (COLUMN) of the table, except in the rows whose name was typed in "Manual Format" (user_named)."""
+    column = f"user_full_name{suffix}"
+    table[column] = table[column].where(table[f"user_named{suffix}"].astype(bool), names)
+
+
+def fill_full_names(table):
+    """Write in the table of the curves of the folder (see scan_folder) the user_full_name_curve, from the units
+    already written in it: the full name for a curve whose x unit is corrected (its user_x_unit is not the unit of the
+    file, and the file has one), so the name keeps the word of the unit of the file; else the name."""
+    corrected = (table["x_unit"] != NO_UNIT) & (table["user_x_unit"] != table["x_unit"])
+    write_names(table, table[f"full_name{CURVE}"].where(corrected, table[f"name{CURVE}"]), CURVE)
+
+
+def fill_column_full_names(table):
+    """Write in the table of the folder (see scan_folder) the user_full_name_column that the free x axis uses, from the
+    units already written in it: the header as it is (full_name) for a column whose unit was changed (its user_unit is
+    not the unit of the file, and the file has one), so the name keeps the word of the unit of the file; else the
+    name_column."""
+    changed = (table["unit"] != NO_UNIT) & (table["user_unit"] != table["unit"])
+    write_names(table, table[table_full_name(COLUMN)].where(changed, table[f"name{COLUMN}"]), COLUMN)
+
+
+def suggest_table_names(table, suffix):
+    """"Suggest Names": give every curve (suffix CURVE) the name of fill_full_names, from the x units of the table, or
+    every column (COLUMN) the name of fill_column_full_names, from its units. The names typed in "Manual Format" change
+    too."""
+    table[f"user_named{suffix}"] = False
+    if suffix == COLUMN:
+        fill_column_full_names(table)
+    else:
+        fill_full_names(table)
+
+
+def copy_full_names(table):
+    """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: done at the
+    first click on "Manual Edit" after the folder is read, so the window shows and edits the full names."""
+    write_names(table, table[f"full_name{CURVE}"], CURVE)
+
+
+def with_kind_texts(table):
+    """The table with each user_kind as its text in EDIT_KINDS, as "Manual Edit" shows it: a curve with no
+    kind or "UV_extra" has an empty text."""
+    kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
+    return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
+
+
+def edit_columns(suffix):
+    """The columns of the table that "Manual Edit" edits, with their titles: EDIT_COLUMNS for the curves
+    (suffix CURVE), FREE_EDIT_COLUMNS for the columns of the free x axis (COLUMN)."""
+    return EDIT_COLUMNS if suffix == CURVE else FREE_EDIT_COLUMNS
+
+
+def shown_rows(table, suffix):
+    """The rows of the table that "Manual Edit" shows: the curves (suffix CURVE, see curves_of), with the
+    kind as with_kind_texts gives it, or every column (COLUMN)."""
+    return with_kind_texts(curves_of(table)) if suffix == CURVE else table
+
+
+def file_rows(table, suffix=CURVE):
+    """The rows of "Manual Edit" by file for the curves (suffix CURVE) or the columns (COLUMN) of the table of
+    the folder (see scan_folder and shown_rows): each file, in the order of the table, as (file, [(index of the row of
+    a curve of the file, {column of edit_columns: text of its cell})]). Each cell has the value of its file."""
+    shown = shown_rows(table, suffix)
+    return [(file, [(index, {column: shown.at[index, column] for column in edit_columns(suffix)})
+                    for index in curves.index])
+            for file, curves in shown.groupby("file", sort=False)]
+
+
+def edit_rows(table, suffix=CURVE):
+    """The rows of "Manual Edit" for the curves (suffix CURVE) or the columns (COLUMN) of the table of the
+    folder (see scan_folder and shown_rows): one for each curve (its full name and unit, as the files have them, see
+    table_full_name), in the order of the table, as ((file, column_id) of its first row, {column of edit_columns: text
+    of its cell}).
+
+    A cell has the value of the column if it is the same in every file of the curve, else AS_IN_FILES. The name is
+    the user_full_name_curve (or user_full_name_column).
+    """
+    shown = shown_rows(table, suffix)
+    rows = []
+    for _, curve in shown.groupby([column_key(shown, suffix), shown["unit"]], sort=False):
+        rows.append(((curve["file"].iloc[0], curve["column_id"].iloc[0]),
+                     {column: curve[column].iloc[0] if curve[column].nunique() == 1 else AS_IN_FILES
+                      for column in edit_columns(suffix)}))
+    return rows
+
+
+def apply_edits(table, initial, edited, use_file_units, suffix=CURVE):
+    """Write in the table of the curves of the folder what "Manual Edit" got at OK, in every file of each
+    curve (suffix CURVE) or column (COLUMN). initial and edited are (file, column_id) -> {column of edit_columns: text},
+    as edit_rows gives them and as they are at OK.
+
+    A cell is written only if changed, and not left as AS_IN_FILES. A kind that is not UV erases the wavelength;
+    without use_file_units ("Use File Units" unmarked) the unit follows the kind (see fill_typed_units), unless a
+    unit was typed too.
+    """
+    for curve, cells in edited.items():
+        write_cells(table, curve_rows(table, file_column(table, *curve), suffix), initial[curve], cells,
+                    use_file_units)
+
+
+def apply_file_edits(table, initial, edited, use_file_units):
+    """Write in the table of the curves of the folder what "Manual Edit" by file got, each row only in its
+    file. initial and edited are index of the row -> {column of EDIT_COLUMNS: text}, as file_rows gives them and as
+    they are at the end; the cells are written as in apply_edits."""
+    for index, cells in edited.items():
+        write_cells(table, table.index == index, initial[index], cells, use_file_units)
+
+
+def write_cells(table, rows, initial, cells, use_file_units):
+    """Write the cells of one row of "Manual Edit" (column of EDIT_COLUMNS -> text, initial as the window
+    showed them) in the rows of the table, as apply_edits says."""
+    changed = {column: text.strip() for column, text in cells.items()
+               if text != initial[column] and text != AS_IN_FILES}
+    if "user_kind" in changed:
+        kind = EDIT_KINDS[changed["user_kind"]]
+        # Only a curve that becomes a fraction, or stops being one, changes how it is drawn.
+        other_drawing = (table["user_kind"] == "Fraction") != (kind == "Fraction")
+        switched = [in_curve and other for in_curve, other in zip(rows, other_drawing)]
+        table.loc[switched, ["user_data_type", "user_draw_as"]] = drawing_of_kind(kind)
+        table.loc[switched, "user_formatted"] = False
+        table.loc[rows, "user_kind"] = kind
+        if kind != "UV":
+            table.loc[rows, "user_wavelength"] = ""
+            changed.pop("user_wavelength", None)
+        if not use_file_units:
+            table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
+    for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit"):
+        if column in changed:
+            table.loc[rows, column] = changed[column]
+
+
+def standard_rows(table, kind, wavelength=None):
+    """Which rows of the table of the folder (True or False, one for each) are the curves of the kind (user_kind, e.g.
+    "UV"), and of the wavelength if given (user_wavelength): what an option of the standard mode chooses."""
+    rows = table["user_kind"] == kind
+    return rows if wavelength is None else rows & (table["user_wavelength"] == wavelength)
+
+
+def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
+    """Which rows of the table of the folder (True or False, one for each) the options of the standard mode choose: the
+    UV curves of the wavelengths (as plotted_wavelengths gives them), every UV curve with "Plot All Unique UV"
+    (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the fractions with their options. The unit
+    of the x axis is not looked at."""
+    uv = standard_rows(table, "UV")
+    chosen = uv & (all_wavelengths | table["user_wavelength"].isin(wavelengths))
+    for kind, plotted in (("Conc", plot_grad), ("Cond", plot_cond), ("Fraction", plot_frac)):
+        chosen |= standard_rows(table, kind) & plotted
+    return chosen
+
+
+def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
+    """The options of the standard mode after OK in "Manual Edit": an option whose curves are all off
+    (user_enabled) is unmarked, so the main window does not show a choice that will not be plotted. Returns them as a
+    dict: wavelengths (the ones that keep a UV curve on, in their order), all_wavelengths, plot_grad, plot_cond and
+    plot_frac."""
+    def any_on(kind, wavelength=None):
+        return bool((standard_rows(table, kind, wavelength) & table["user_enabled"].astype(bool)).any())
+
+    return {"wavelengths": [wavelength for wavelength in wavelengths if any_on("UV", wavelength)],
+            "all_wavelengths": all_wavelengths and any_on("UV"), "plot_grad": plot_grad and any_on("Conc"),
+            "plot_cond": plot_cond and any_on("Cond"), "plot_frac": plot_frac and any_on("Fraction")}
+
+
+def uv_options(clicked, all_on, pick_on):
+    """(Plot All Unique UV, Pick Found Ones) after a click on one of them ("all" or "pick"), given how they are after
+    the click: marking one unmarks the other, so they are never both marked; both unmarked is fine (no UV)."""
+    if clicked == "all" and all_on:
+        return True, False
+    if clicked == "pick" and pick_on:
+        return False, True
+    return all_on, pick_on
+
+
+def plotted_wavelengths(pick_on, chosen):
+    """Wavelengths for the plot: the ones marked in the list while "Pick Found Ones" is marked, else none."""
+    return tuple(chosen) if pick_on else ()
+
+
+def nothing_to_plot(table):
+    """True when the table of the folder has curves but none that the standard mode plots: on (user_enabled) and of a
+    kind that it draws. A plot with no absorbance is fine (e.g. only the fractions)."""
+    curves = curves_of(table)
+    plotted = curves["user_enabled"].astype(bool) & curves["user_kind"].isin(["UV", "Conc", "Cond", "Fraction"])
+    return not curves.empty and not plotted.any()
+
+
+def folders_missing(source_chosen, destination_chosen):
+    """True unless both the Source and the Destination folder were chosen with their buttons."""
+    return not (source_chosen and destination_chosen)
+
+
+def number_problem(fields):
+    """Reason why the plot cannot go on because of a typed number, or None if all are numbers.
+
+    fields are (name, text) of the number fields, in the order of the window; only the first wrong one is told.
+    """
+    for name, text in fields:
+        try:
+            number = float(text)
+        except ValueError:
+            return f"{name} must be a number"
+        if not math.isfinite(number):
+            return f"{name} must be a number"
+    return None
+
+
+def limits_order_problem(axes):
+    """Reason why the typed limits of an axis are not accepted, or None: the minimum must be less than the maximum.
+
+    axes are (name, min auto, min text, max auto, max text), in the order of the window; the texts are numbers
+    (auto is True when the limit is automatic). Only an axis with both limits typed is checked: an automatic one is only known when each
+    file is plotted. Only the first wrong one is told. The message has no "must be", so the balloon shows it whole
+    (see without_field_name): it is about the two fields, and it shows under either of them.
+    """
+    for name, min_auto, min_text, max_auto, max_text in axes:
+        if not min_auto and not max_auto and float(min_text) >= float(max_text):
+            return f"{name} min has to be less than {name} max"
+    return None
+
+
+def output_problem(pdf, png):
+    """Reason why the output formats marked in the window are not accepted, or None: with none, nothing is saved."""
+    if not (pdf or png):
+        return "Choose at least one output"
+    return None
+
+
+def figure_size_problem(dpi_text, width_text, height_text):
+    """Reason why the figure size (DPI, Width and Height typed in the window) is not accepted, or None.
+
+    Each field must be a number greater than 0, and the image that the three make, in pixels, must be
+    between MIN_FIGURE_PIXELS and MAX_FIGURE_PIXELS.
+    """
+    fields = [("DPI", dpi_text), ("Width (cm)", width_text), ("Height (cm)", height_text)]
+    problem = number_problem(fields)
+    if problem:
+        return problem
+    for name, text in fields:
+        if float(text) <= 0:
+            return f"{name} must be greater than 0"
+    dpi, width, height = (float(text) for _, text in fields)
+    pixels = (width * CM_TO_INCH * dpi) * (height * CM_TO_INCH * dpi)
+    if not MIN_FIGURE_PIXELS <= pixels <= MAX_FIGURE_PIXELS:
+        return "Figure size out of range: check Width, Height or DPI"
+    return None
+
+
+def section_text(title, items):
+    """The title and one line per (file name, message) in items."""
+    return "\n".join([title] + [f"  {name}: {message}" for name, message in items])
+
+
+def report_text(failures, warnings):
+    """Text of the window shown after plotting: files not plotted, then warnings, one line each.
+
+    failures and warnings are lists of (file name, message). Empty parts are left out.
+    """
+    parts = [section_text(title, items)
+             for title, items in (("Not plotted", failures), ("Warnings", warnings)) if items]
+    return "\n\n".join(parts)
+
+
+def folder_message(unreadable, file_count):
+    """Text of the window shown when the Source folder is chosen.
+
+    The files that could not be read; or, if there are none, that the folder has no .txt/.asc
+    files; or how many files were read (the number helps to notice a wrong folder).
+    """
+    if unreadable:
+        return section_text("Not read", unreadable)
+    if file_count == 0:
+        return "Empty folder: no .txt or .asc files found"
+    if file_count == 1:
+        return "1 file was read successfully"
+    return f"{file_count} files were read successfully"
+
+
+# The percentage fields of the bars, in the order of the window: the bars of the selected fractions, the bars of
+# TEXT VALUES, then the names of the fractions. Each one is (name, minimum, maximum, minimum_allowed): bars_problem
+# adds the typed text to each one and gives them to range_problem.
+BAR_PERCENT_FIELDS = (
+    ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
+    ("Selected Frac Mark Height", 0, MAX_BAR_PERCENT, False),
+    ("Selected Frac Mark Opacity", 0, 100, True),
+    ("Bar Width", 0, MAX_BAR_PERCENT, False),
+    ("Mark Height", 0, MAX_BAR_PERCENT, False),
+    ("Mark Opacity", 0, 100, True),
+    ("Name Label Size (% X Interval)", 0, MAX_BAR_PERCENT, False),
+    ("Name Label Distance (% Mark Height)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
+    ("Name Label Height Oscillate", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
+    ("Name Label Position", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True))
+
+
+def bars_problem(texts):
+    """Reason why the percentages of the bars typed in the window are not accepted, or None.
+
+    texts are the texts of the fields of BAR_PERCENT_FIELDS, in the same order. The first wrong one is told.
+    """
+    return range_problem([(name, text, minimum, maximum, minimum_allowed)
+                          for (name, minimum, maximum, minimum_allowed), text in zip(BAR_PERCENT_FIELDS, texts)])
+
+
+class RangeField(NamedTuple):
+    """A number field of the window and the range it accepts: from minimum to maximum, or only above minimum
+    when minimum_allowed is False; only whole numbers when whole is True."""
+    name: str
+    text: str
+    minimum: float
+    maximum: float
+    minimum_allowed: bool = True
+    whole: bool = False
+
+
+def range_problem(fields):
+    """Reason why a number typed in the window is not accepted, or None.
+
+    fields are RangeField (or tuples with the same items) in the order of the window. Only the first wrong one
+    is told.
+    """
+    for field in fields:
+        name, text, minimum, maximum, minimum_allowed, whole = RangeField(*field)
+        problem = number_problem([(name, text)])
+        if problem:
+            return problem
+        value = float(text)
+        inside = (minimum <= value if minimum_allowed else minimum < value) and value <= maximum
+        if not inside or (whole and value != int(value)):
+            if not minimum_allowed:
+                return f"{name} must be above {minimum} and up to {maximum}"
+            return f"{name} must be {'an integer ' if whole else ''}between {minimum} and {maximum}"
+    return None
+
+
+def without_field_name(message):
+    """The message of a problem without the name of the field, e.g. "DPI must be a number" -> "must be a number":
+    the error balloon is under the field. A message with no "must be", e.g. "Fractions list is empty", stays."""
+    _, must_be, rest = message.partition(" must be ")
+    return f"must be {rest}" if must_be else message
+
+
+def y_axes_distance_problem(text):
+    """Reason why the distance of the third y axis (typed in the window, in points) is not accepted, or None.
+
+    It must be a number from 0 to MAX_Y_AXES_DISTANCE: a negative one would put the axis over the second one."""
+    return range_problem([("Second-Third Y Axes Distance", text, 0, MAX_Y_AXES_DISTANCE)])
+
+
+def selected_fractions_problem(text):
+    """Reason why the fractions typed after "Selected:" are not accepted, or None: the list must have a name."""
+    if not parse_selected_fractions(text):
+        return "Fractions list is empty"
+    return None
+
+
+def legend_columns_problem(text):
+    """Reason why the number of columns of the legend (typed in the window) is not accepted, or None.
+    It must be a whole number from 1 to MAX_LEGEND_COLUMNS: with more columns the legend does not fit in the plot."""
+    return range_problem([("Legend Columns", text, 1, MAX_LEGEND_COLUMNS, True, True)])
+
+
+def line_size_problem(text):
+    """Reason why the thickness of the lines of the curves (typed in the window, in points) is not accepted,
+    or None. It must be a number above 0 and at most MAX_LINE_SIZE; it may have decimals, e.g. 0.5."""
+    return range_problem([("Size", text, 0, MAX_LINE_SIZE, False)])
+
+
+def title_distance_problem(text):
+    """Reason why the distance between the title and the graphic (typed in the window, in points) is not
+    accepted, or None. It must be a number from -MAX_TITLE_DISTANCE to MAX_TITLE_DISTANCE; a negative one puts
+    the title over the graphic."""
+    return range_problem([("Distance Title-Graphic", text, -MAX_TITLE_DISTANCE, MAX_TITLE_DISTANCE)])
+
+
+def font_sizes_problem(fields):
+    """Reason why a font size typed in the window is not accepted, or None.
+
+    fields are (name, text, whole) in the order of the window: whole is True when the size must be a whole
+    number. Each size must be a number from MIN_FONT_SIZE to MAX_FONT_SIZE; only the first wrong one is told.
+    """
+    return range_problem([(name, text, MIN_FONT_SIZE, MAX_FONT_SIZE, True, whole) for name, text, whole in fields])
