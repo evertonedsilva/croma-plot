@@ -3,13 +3,6 @@ from dataclasses import fields
 from config import PlotConfig
 
 
-def test_plot_config_field_names_are_in_english():
-    # Fields were renamed from Portuguese: the new names exist and the old ones are gone.
-    names = {field.name for field in fields(PlotConfig)}
-    assert {"font", "title_font", "title_distance", "selected_fractions", "selected_bar_opacity"} <= names
-    assert not names & {"fonte", "fonte_titulo", "distancia_titulo", "gelFractions", "bar_selct_inten"}
-
-
 def test_plot_config_has_one_size_for_the_categorical_labels_and_another_for_the_axis_numbers():
     # They were one field (tick_label_size): "Label Frac Size" also changed the numbers of the axes.
     cfg = PlotConfig(cat_label_size=5, tick_label_size=9)

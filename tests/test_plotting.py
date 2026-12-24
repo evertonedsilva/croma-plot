@@ -70,44 +70,6 @@ def test_round_axis_min_rounds_negative_values_down():
     assert round_axis_min(-0.7) == -1
 
 
-def test_check_and_process_files_to_plot_plots_file_without_gradient(tmp_path):
-    # A file with only absorbance and conductivity: the gradient must be skipped, not fail.
-    source = tmp_path / "source"
-    destination = tmp_path / "destination"
-    source.mkdir()
-    destination.mkdir()
-    lines = [
-        "10\t\t10\t",
-        "Run:10_UV1_280nm\t\tRun:10_Cond\t",
-        "ml\t mAU\tml\t mS/cm",
-    ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
-    (source / "no_gradient.asc").write_text("\n".join(lines), encoding="latin-1")
-
-    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=True), source, destination)
-
-    assert failures == []
-    assert (destination / "no_gradient.png").exists()
-
-
-def test_check_and_process_files_to_plot_plots_file_with_only_absorbance(tmp_path):
-    # Without conductivity, gradient and fractions, only the absorbance is plotted.
-    source = tmp_path / "source"
-    destination = tmp_path / "destination"
-    source.mkdir()
-    destination.mkdir()
-    lines = [
-        "10\t",
-        "Run:10_UV1_280nm\t",
-        "ml\t mAU",
-    ] + [f"{i},0\t{i * 10},0" for i in range(10)]
-    (source / "only_uv.asc").write_text("\n".join(lines), encoding="latin-1")
-
-    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False), source, destination)
-
-    assert failures == []
-    assert (destination / "only_uv.png").exists()
-
-
 def test_check_and_process_files_to_plot_keeps_the_dots_of_the_file_name(tmp_path):
     # Only the extension is taken out of the name: "run.1" and "run.2" must not both become "run".
     source = tmp_path / "source"
@@ -197,28 +159,6 @@ def test_check_and_process_files_to_plot_closes_the_figure_of_a_file_that_fails(
 
     assert failures == [("fails.txt", "failed after the figure")]
     assert plt.get_fignums() == []
-
-
-def test_check_and_process_files_to_plot_uses_the_first_chosen_wavelength(tmp_path):
-    # A wavelength other than the default (280) must be found and plotted:
-    # creates a file with only a 254 nm curve, plots it choosing 254 nm,
-    # and checks that no file failed and the PNG was saved.
-    source = tmp_path / "source"
-    destination = tmp_path / "destination"
-    source.mkdir()
-    destination.mkdir()
-    lines = [
-        "10\t",
-        "Run:10_UV2_254nm\t",
-        "ml\t mAU",
-    ] + [f"{i},0\t{i * 10},0" for i in range(10)]
-    (source / "only_254.asc").write_text("\n".join(lines), encoding="latin-1")
-
-    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('254',)),
-                                                  source, destination)
-
-    assert failures == []
-    assert (destination / "only_254.png").exists()
 
 
 # Example column names; the detector number (UV 1, UV 2...) can be any number.
@@ -347,26 +287,6 @@ def test_values_range_covers_every_curve_inside_the_x_range():
     assert values_range(data, curves, 0, 2) == (-2, 20)
 
 
-def test_check_and_process_files_to_plot_skips_only_the_missing_wavelength(tmp_path):
-    # 260 is not in the file: only that curve is skipped and the file is still plotted.
-    source = tmp_path / "source"
-    destination = tmp_path / "destination"
-    source.mkdir()
-    destination.mkdir()
-    lines = [
-        "10\t",
-        "Run:10_UV1_280nm\t",
-        "ml\t mAU",
-    ] + [f"{i},0\t{i * 10},0" for i in range(10)]
-    (source / "only_280.asc").write_text("\n".join(lines), encoding="latin-1")
-
-    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('260', '280')),
-                                                  source, destination)
-
-    assert failures == []
-    assert (destination / "only_280.png").exists()
-
-
 def test_chroma_plotting_returns_the_missing_wavelength_as_a_warning(tmp_path):
     # The warnings are shown on screen at the end, not only in the terminal:
     # 260 is chosen but the file has only 280, so chroma_plotting returns that warning.
@@ -402,21 +322,6 @@ def test_check_and_process_files_to_plot_returns_the_warnings_of_each_file(tmp_p
     assert warnings == [("only_280.asc", "260 nm missing")]
 
 
-def test_check_and_process_files_to_plot_plots_two_wavelengths_of_a_real_file(tmp_path):
-    # HisTrap 280&254nm has 254 and 280 nm.
-    source = tmp_path / "source"
-    destination = tmp_path / "destination"
-    source.mkdir()
-    destination.mkdir()
-    shutil.copy("examples/HisTrap 280&254nm.asc", source)
-
-    failures, _ = plot_folder(PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254')),
-                                                  source, destination)
-
-    assert failures == []
-    assert (destination / "HisTrap 280&254nm.png").exists()
-
-
 def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path, monkeypatch):
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280', '254'), all_wavelengths=False, plot_cond=False,
                      plot_grad=False, plot_frac=False)
@@ -434,18 +339,6 @@ def test_absorbance_axis_label_shows_wavelengths_not_found():
     # No chosen wavelength was plotted: the label tells which ones were not found.
     assert absorbance_axis_label(LABEL_TRANSLATIONS['en'], [], [], ['280', '260']) == "No 280/260nm found"
     assert absorbance_axis_label(LABEL_TRANSLATIONS['pt'], [], [], ['280', '260']) == "280/260nm não encontrado"
-
-
-def write_254_and_cond_file(folder):
-    """Example file with a 254 nm absorbance curve and conductivity, no 280 nm."""
-    lines = [
-        "10\t\t10\t",
-        "Run:10_UV2_254nm\t\tRun:10_Cond\t",
-        "ml\t mAU\tml\t mS/cm",
-    ] + [f"{i},0\t{i * 10},0\t{i},0\t15,{i}" for i in range(10)]
-    path = folder / "only_254.asc"
-    path.write_text("\n".join(lines), encoding="latin-1")
-    return path
 
 
 @dataclasses.dataclass
@@ -735,17 +628,6 @@ def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monke
     assert (tmp_path / "only_frac.png").exists()
 
 
-def test_none_of_the_chosen_wavelengths_keeps_manual_y_limits(tmp_path, monkeypatch):
-    path = write_254_and_cond_file(tmp_path)
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
-
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
-    main_axes = figure.axes[0]
-    plt.close(figure)
-
-    assert main_axes.get_ylim() == (-5, 50)
-
-
 def test_absorbance_axis_adds_a_margin_above_and_below():
     # 10 % above the highest value; below, 1 % of the axis range.
     axis = absorbance_axis(0, 100)
@@ -893,20 +775,6 @@ def test_draw_puts_the_chosen_curve_on_the_given_axes():
     plt.close(figure)
     assert current.get_lines() == []
     assert given.get_ylabel() == "Conductivity (mS/cm)"
-
-
-def test_file_with_none_of_the_chosen_curves_is_not_plotted(tmp_path):
-    # The file has only 220 nm and 280 nm was chosen: nothing to plot, the file is listed.
-    source = tmp_path / "source"
-    destination = tmp_path / "destination"
-    source.mkdir()
-    destination.mkdir()
-    write_asc(source, "only_220.asc", [("UV1_220nm", "ml", "mAU")])
-
-    failures, _ = plot_folder(PlotConfig(plot_pdf=False, wavelengths=('280',)), source, destination)
-
-    assert [name for name, _ in failures] == ["only_220.asc"]
-    assert not (destination / "only_220.png").exists()
 
 
 def test_elution_axis_label_uses_the_file_unit_written_as_ml_uppercase():

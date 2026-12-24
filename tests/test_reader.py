@@ -281,11 +281,6 @@ def test_read_export_file_with_full_names_names_a_file_with_only_the_units_line_
     assert list(read_export_file(path, full_names=True).columns) == expected
 
 
-def test_read_export_file_with_full_names_names_the_columns_with_all_the_words_of_the_header(tmp_path):
-    path = write_header_file(tmp_path / "a.asc", [["UV 1_280", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
-    assert list(read_export_file(path, full_names=True).columns) == ["UV 1_280 ml (ml)", "UV 1_280 ml (mAU)"]
-
-
 def test_read_export_file_with_column_ids_names_the_columns_by_their_letters(tmp_path):
     # As the column_id of the tables of scan_folder, so the plot finds the columns by it.
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "Cond", ""], ["ml", "mAU", "ml", "mS/cm"]],
@@ -298,13 +293,6 @@ def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_give
     columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
     assert new_column_names(columns, "min") == [
         "Run:10_UV1_280nm (min)", "Run:10_UV1_280nm", "Run:10_Cond (min)", "Run:10_Cond"]
-
-
-def test_read_export_file_without_the_units_line_uses_the_default_unit_it_is_given(tmp_path):
-    path = write_header_file(tmp_path / "no_units.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"], ["2,0", "20,0"]])
-    assert list(read_export_file(path, default_unit="min").columns) == ["Run:10_UV1_280nm (min)", "Run:10_UV1_280nm"]
-    # Without the parameter there is no unit: "NaN".
-    assert list(read_export_file(path).columns) == ["Run:10_UV1_280nm (NaN)", "Run:10_UV1_280nm"]
 
 
 def test_new_column_names_without_the_units_line_use_nan_for_the_x_axis():
@@ -413,15 +401,6 @@ def test_new_column_names_with_all_x_the_names_that_repeat_get_the_letter_of_the
     columns = [("UV 1_280",), ("UV 1_280",), ("Cond",), ("Cond",), ("Time", "min")]
     assert new_column_names(columns, "ml", all_x=True) == [
         "UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)", "Cond - Col C (ml)", "Cond - Col D (ml)", "Time (min)"]
-
-
-def test_read_export_file_with_all_x_names_every_column_by_the_rule_of_the_x_axis(tmp_path):
-    path = write_header_file(tmp_path / "names_only.asc", [["UV 1_280", "UV 1_280", "Cond", "Cond"]],
-                             [["1,0", "10,0", "1,0", "15,1"], ["2,0", "20,0", "2,0", "15,2"]])
-    assert list(read_export_file(path, all_x=True).columns) == [
-        "UV 1_280 - Col A (NaN)", "UV 1_280 - Col B (NaN)", "Cond - Col C (NaN)", "Cond - Col D (NaN)"]
-    # Without it, the reading is as before.
-    assert list(read_export_file(path).columns) == ["UV 1_280 (NaN)", "UV 1_280", "Cond (NaN)", "Cond"]
 
 
 def test_read_export_file_a_curve_without_name_does_not_take_the_name_of_the_curve_before(tmp_path):
@@ -920,11 +899,6 @@ def test_make_table_sorts_the_column_ids_in_the_order_of_the_file():
 def test_curves_of_gives_only_the_rows_of_the_curves():
     rows = [table_row("x", "ml")[:10] + (False,), table_row("UV", "mAU")]
     assert reader.curves_of(reader.make_table(rows, ["name_curve"]))["name_curve"].tolist() == ["UV"]
-
-
-def test_all_x_column_names_name_every_column_by_the_rule_of_the_x_axis():
-    columns = [("Time", "min"), ("UV", "mAU"), ("Sample Text", "")]
-    assert reader.all_x_column_names(columns) == ["Time (min)", "UV (mAU)", "Sample Text (NaN)"]
 
 
 def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):

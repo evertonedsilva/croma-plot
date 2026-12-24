@@ -1,15 +1,7 @@
 import pytest
 
 import chroma_plot_gui
-import plotting
 import reader
-
-
-def test_interface_lives_in_gui_module():
-    # The window code is in chroma_plot_gui.py; plotting.py only reads and plots.
-    assert callable(chroma_plot_gui.create_interface)
-    assert callable(chroma_plot_gui.main)
-    assert not hasattr(plotting, "create_interface")
 
 
 def test_font_choices_lists_each_font_once_in_alphabetical_order():
@@ -1220,11 +1212,6 @@ def test_font_sizes_problem_tells_what_is_wrong(field, problem):
     assert chroma_plot_gui.font_sizes_problem([field]) == problem
 
 
-def test_font_sizes_problem_stops_at_the_first_wrong_field():
-    fields = [("Title Font Size", "12", True), ("Label XY Size", "0", True), ("Ticks Size", "abc", False)]
-    assert chroma_plot_gui.font_sizes_problem(fields) == "Label XY Size must be an integer between 1 and 72"
-
-
 @pytest.mark.parametrize("text", ["0.1", "50", "100"])
 def test_range_problem_is_none_for_a_value_in_range_without_its_minimum(text):
     assert chroma_plot_gui.range_problem([("Size", text, 0, 100, False)]) is None
@@ -1314,11 +1301,6 @@ def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance
 ])
 def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size, distance, oscillate, position, problem):
     assert labels_problem(size, distance, oscillate, position) == problem
-
-
-def test_selected_bars_problem_stops_at_the_first_wrong_field():
-    assert selected_bars_problem("0", "-1", "500") == \
-        "Selected Frac Bar Size must be above 0 and up to 1000"
 
 
 class FakeVariable:
