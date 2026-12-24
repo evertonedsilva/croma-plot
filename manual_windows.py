@@ -12,7 +12,7 @@ from gui_rules import (folder_fractions, fractions_list_problem, selected_format
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
                        format_rows, has_size_units, mark_x_column, NO_CHOICE, set_drawing, set_size_unit, size_column,
-                       size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names)
+                       shown_rows, size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names)
 
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
 # which the window shows with a capital letter; none for the color, the size and the style, which have their own fields).
@@ -51,6 +51,9 @@ class ManualWindow:
             Radiobutton(mode_row, text=text, variable=self.mode, value=value,
                         command=self.change_mode).pack(side=LEFT, padx=5)
         Button(mode_row, text="Suggest Names", command=self.suggest_names).pack(side=LEFT, padx=(20, 5))
+        # Marked while every curve (or column) is on; a click turns them all on or off, in all the files.
+        self.all_on = BooleanVar(self.window)
+        self.all_rows = shown_rows(self.draft, suffix).index
         self.canvas = Canvas(self.window, height=400, highlightthickness=0)
         scroll_bar = Scrollbar(self.window, orient=VERTICAL, command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=scroll_bar.set)
@@ -70,6 +73,17 @@ class ManualWindow:
         suggest_table_names(self.draft, self.suffix)
         self.show_rows()
 
+    def add_enable_title(self, row, column):
+        """Put on the grid the title "Enable": the one of the first row is the box of all the curves (all_on)."""
+        title = Label(self.rows_frame, text="Enable") if row else Checkbutton(
+            self.rows_frame, text="Enable", variable=self.all_on, command=self.enable_all)
+        title.grid(row=row, column=column, padx=2, pady=(6, 1))
+
+    def enable_all(self):
+        self.draft.loc[self.all_rows, "user_enabled"] = self.all_on.get()
+        for show in self.on_off_boxes:
+            show()
+
     def add_on_off_box(self, row, column, rows, lock_fields):
         """Put on the grid the box "Enable" of a curve (rows: its rows in the copy of the table): marked while it is on
         (user_enabled, which the options of the main window turn on and off too, see sync_enabled). A click turns it on
@@ -79,6 +93,7 @@ class ManualWindow:
 
         def show():
             on.set(bool(self.draft.loc[rows, "user_enabled"].any()))
+            self.all_on.set(bool(self.draft.loc[self.all_rows, "user_enabled"].all()))
             lock_fields(on.get())
 
         def turn():
@@ -142,9 +157,10 @@ class ManualEdit(ManualWindow):
     def add_titles(self, row):
         """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the fields; in
         the custom mode, "Y Axes" too, and "X Axes" with the free x axis."""
-        titles = ["Enable"] + [self.titles_of[column] for column in self.columns] + (["Y Axes"] if self.custom else [])
+        self.add_enable_title(row, 1)
+        titles = [self.titles_of[column] for column in self.columns] + (["Y Axes"] if self.custom else [])
         titles += ["X Axes"] if self.free_columns else []
-        for index, title in enumerate(titles, start=1):
+        for index, title in enumerate(titles, start=2):
             Label(self.rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
     def add_axes_box(self, row, column, curve, index=None, letter="y"):
@@ -648,7 +664,7 @@ class ManualFormat(ManualWindow):
             (f"File: {file}", rows) for file, rows in format_file_rows(self.draft, self.suffix)]
         grid_row = 0
         for title, curves in blocks:
-            Label(self.rows_frame, text="Enable").grid(row=grid_row, column=0, padx=2, pady=(6, 1))
+            self.add_enable_title(grid_row, 0)
             Label(self.rows_frame, text=title).grid(row=grid_row, column=1, sticky='w', padx=2, pady=(6, 1))
             for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=2):
                 Label(self.rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))

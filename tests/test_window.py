@@ -111,7 +111,7 @@ def test_enable_of_manual_format_locks_the_curve_and_unmarks_its_option(use_wind
         named(window, tkinter.Button, "Manual Format").invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         # The UV, then the Cond.
-        uv, cond = widgets(manual, tkinter.Checkbutton)
+        enable_all, uv, cond = widgets(manual, tkinter.Checkbutton)
 
         def states(box):
             fields = box.master.grid_slaves(row=box.grid_info()["row"])
@@ -119,6 +119,10 @@ def test_enable_of_manual_format_locks_the_curve_and_unmarks_its_option(use_wind
 
         cond.invoke()
         assert (states(uv), states(cond)) == ({"readonly"}, {"disabled"})
+        # The Enable of the first title, unmarked as one is off, turns all of them on.
+        enable_all.invoke()
+        assert (states(uv), states(cond)) == ({"readonly"}, {"readonly"})
+        cond.invoke()
         named(manual, tkinter.Button, "OK").invoke()
         option = named(window, tkinter.Checkbutton, "Plot Conductivity")
         assert option.getvar(str(option["variable"])) == False
