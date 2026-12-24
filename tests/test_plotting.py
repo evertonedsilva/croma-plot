@@ -1049,6 +1049,18 @@ def test_column_labels_of_the_columns_name_a_value_column_by_the_full_name_of_it
     assert plotting.column_labels(table, "a.asc", reader.COLUMN) == {"A": "UV 280 ml (ml)", "B": "UV 280 ml (mAU)"}
 
 
+def test_a_row_turned_off_is_not_used_in_any_axis():
+    # user_enabled False ("On/Off" of Edit Curves - Manual): the row is left out of the y axes and of the x axes.
+    table = reader.make_table([("a.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
+                               ("a.asc", "UV", "UV", "mAU", "UV", "UV", "B", "UV", "", "min", True)], ["column_id"])
+    table[["user_y1", "user_x1"]] = True
+    table["user_enabled"] = False
+    assert plotting.axis_columns(table, "a.asc", 1) == []
+    assert plotting.file_x_column(table, "a.asc", 1) == ""
+    # The standard mode: the curves by kind.
+    assert plotting.table_curves(table, "a.asc", ["A", "B"], "min") == {}
+
+
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
     # The user_unit starts as the unit of the files; a typed unit replaces it.
     table = reader.make_table([("a.asc", "", "Cond", "mS/cm", "Cond", "", "B", "", "", "", False),

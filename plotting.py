@@ -532,8 +532,9 @@ def no_curve_message(file_warnings):
 
 def axis_columns(table, table_file, number):
     """column_id of the rows of the file table_file in the custom y axis number (1, 2 or 3): user_y1, user_y2 or
-    user_y3 True. Each one once, in the order of the table."""
-    rows = table[(table["file"] == table_file) & table[f"user_y{number}"].astype(bool)]
+    user_y3 True, and on (user_enabled). Each one once, in the order of the table."""
+    rows = table[(table["file"] == table_file) & table[f"user_y{number}"].astype(bool)
+                 & table["user_enabled"].astype(bool)]
     return list(dict.fromkeys(rows["column_id"]))
 
 
@@ -608,8 +609,10 @@ def free_name_and_unit(cfg, columns_table, table_file, column):
 
 def file_x_column(columns_table, table_file, number):
     """The column (column_id) of the x axis number (1, 2 or 3) of the free x axis in the file table_file, from
-    columns_table (user_x1...: at most one column of each file); "" if the file has none."""
-    rows = columns_table[(columns_table["file"] == table_file) & columns_table[f"user_x{number}"].astype(bool)]
+    columns_table (user_x1...: at most one column of each file); "" if the file has none or if it is off
+    (user_enabled): its pair is then not plotted (see find_free_x_pairs)."""
+    rows = columns_table[(columns_table["file"] == table_file) & columns_table[f"user_x{number}"].astype(bool)
+                         & columns_table["user_enabled"].astype(bool)]
     return rows["column_id"].iloc[0] if not rows.empty else ""
 
 
@@ -780,12 +783,12 @@ def file_curves(table, file_name, columns, source_unit):
 
     file_name is the name of the file with its extension, and columns are the names of its columns, read with
     column_ids: a curve is found by its column_id, and its x column is the one right before it. A curve not in the
-    columns is left out. The unit is the user_x_unit; a curve whose x axis has no unit (NO_UNIT) takes source_unit,
-    the unit chosen in the window, as the reading gives it to the x columns with no unit.
+    columns, or off (user_enabled), is left out. The unit is the user_x_unit; a curve whose x axis has no unit
+    (NO_UNIT) takes source_unit, the unit chosen in the window, as the reading gives it to the x columns with no unit.
     """
     columns = list(columns)
     for row in table[table["file"] == file_name].itertuples():
-        if row.user_kind and row.column_id in columns:
+        if row.user_kind and row.user_enabled and row.column_id in columns:
             unit = source_unit if row.user_x_unit == NO_UNIT else row.user_x_unit
             yield row, (columns[columns.index(row.column_id) - 1], row.column_id, unit)
 

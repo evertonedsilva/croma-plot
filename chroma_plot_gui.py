@@ -490,6 +490,29 @@ def write_cells(table, rows, initial, cells, use_file_units):
             table.loc[rows, column] = changed[column]
 
 
+def standard_rows(table, kind, wavelength=None):
+    """Which rows of the table of the folder (True or False, one for each) are the curves of the kind (user_kind, e.g.
+    "UV"), and of the wavelength if given (user_wavelength): what an option of the standard mode chooses."""
+    rows = table["user_kind"] == kind
+    return rows if wavelength is None else rows & (table["user_wavelength"] == wavelength)
+
+
+def screen_choice_rows(table, custom, free_x, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
+    """Which rows of the table of the folder (True or False, one for each) the main window chooses to plot, as the
+    plot finds them: in the custom mode the ones in a y axis (user_y1...), and in an x axis too with the free x axis
+    (user_x1...); in the standard mode the UV curves of the wavelengths (as plotted_wavelengths gives them), every UV
+    curve with "Plot All Unique UV" (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the
+    fractions with their options. The unit of the x axis is not looked at."""
+    if custom:
+        axes = ["user_y1", "user_y2", "user_y3"] + (["user_x1", "user_x2", "user_x3"] if free_x else [])
+        return table[axes].astype(bool).any(axis=1)
+    uv = standard_rows(table, "UV")
+    chosen = uv & (all_wavelengths | table["user_wavelength"].isin(wavelengths))
+    for kind, plotted in (("Conc", plot_grad), ("Cond", plot_cond), ("Fraction", plot_frac)):
+        chosen |= standard_rows(table, kind) & plotted
+    return chosen
+
+
 def uv_options(clicked, all_on, pick_on):
     """(Plot All Unique UV, Pick Found Ones) after a click on one of them ("all" or "pick"), given how they are after
     the click: marking one unmarks the other, so they are never both marked; both unmarked is fine (no UV)."""
@@ -1012,17 +1035,36 @@ def create_interface():
             mark.set(False)
         button.config(text=choice_button_text(chosen))
 
+    def turn_on(rows):
+        # A curve chosen in the main window is on again (user_enabled), if "On/Off" of Edit Curves - Manual turned it
+        # off: in all its files.
+        folder['table'].loc[rows, "user_enabled"] = True
+
     def toggle_uv_options(clicked):
-        # Called by "Plot All Unique UV" ("all") and "Pick Found Ones" ("pick"): never both marked.
+        # Called by "Plot All Unique UV" ("all") and "Pick Found Ones" ("pick"): never both marked. The UV curves
+        # they choose are on again (turn_on).
         all_on, pick_on = uv_options(clicked, all_wavelengths.get(), pick_wavelengths.get())
         all_wavelengths.set(all_on)
         pick_wavelengths.set(pick_on)
         wavelength_button.config(state=NORMAL if pick_on else DISABLED)
+        if all_on:
+            turn_on(standard_rows(folder['table'], "UV"))
+        if pick_on:
+            for wavelength in chosen_wavelengths:
+                turn_on(standard_rows(folder['table'], "UV", wavelength))
 
     def mark_wavelength(wavelength):
-        # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button.
+        # Called by a box of the list: marks or unmarks its wavelength and shows the result on the button. A marked
+        # wavelength is on again (turn_on).
         chosen_wavelengths[:] = toggle_choice(chosen_wavelengths, wavelength)
         wavelength_button.config(text=choice_button_text(chosen_wavelengths))
+        if wavelength in chosen_wavelengths:
+            turn_on(standard_rows(folder['table'], "UV", wavelength))
+
+    def turn_on_kind(plotted, kind):
+        # Called by "Plot Gradient", "Plot Conductivity" and "Plot Fractions": marked, their curves are on again.
+        if plotted.get():
+            turn_on(standard_rows(folder['table'], kind))
 
     def fill_wavelength_list(wavelengths, chosen):
         """Put the wavelengths of the folder in the list, with the chosen ones marked, after "—" (none)."""
@@ -1067,13 +1109,16 @@ def create_interface():
     curves_row.pack(anchor='w')
     # Plot the gradient (Conc) curve.
     plot_grad = BooleanVar(value=True)
-    Checkbutton(curves_row, text="Plot Gradient", variable=plot_grad).pack(side=LEFT, padx=(0, 60))
+    Checkbutton(curves_row, text="Plot Gradient", variable=plot_grad,
+                command=lambda: turn_on_kind(plot_grad, "Conc")).pack(side=LEFT, padx=(0, 60))
     # Plot the conductivity curve.
     plot_cond = BooleanVar(value=True)
-    Checkbutton(curves_row, text="Plot Conductivity", variable=plot_cond).pack(side=LEFT, padx=(0, 60))
+    Checkbutton(curves_row, text="Plot Conductivity", variable=plot_cond,
+                command=lambda: turn_on_kind(plot_cond, "Cond")).pack(side=LEFT, padx=(0, 60))
     # Plot the bars of the fractions.
     plot_frac = BooleanVar(value=True)
-    Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac).pack(side=LEFT, padx=(0, 60))
+    Checkbutton(curves_row, text="Plot Fractions", variable=plot_frac,
+                command=lambda: turn_on_kind(plot_frac, "Fraction")).pack(side=LEFT, padx=(0, 60))
     # Plot the names of the fractions (a categorical custom axis always shows its names).
     plot_frac_names = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
@@ -1367,12 +1412,14 @@ def create_interface():
 
     def choose_x_column(x_axis):
         # Called by an item of the list of a free x axis: its column is the x axis in all its files, and no other
-        # column is in any file ("—": none).
+        # column is in any file ("—": none). The chosen column is on again (turn_on).
         table = folder['table']
         table[f"user_x{x_axis['number']}"] = False
         label = x_axis['chosen'].get()
         if label:
-            set_x_column(table, named_rows(table, x_axis['columns'][label], COLUMN), x_axis['number'])
+            rows = named_rows(table, x_axis['columns'][label], COLUMN)
+            set_x_column(table, rows, x_axis['number'])
+            turn_on(rows)
         show_x_axis(x_axis)
 
     def fill_x_column_list(x_axis, items):
@@ -1410,9 +1457,13 @@ def create_interface():
         y_axis['button'].config(text=choice_button_text(labels))
 
     def mark_curve(y_axis, label):
-        # Called by a box of the list of a y axis: puts its curve in the axis in all its files, or takes it out.
-        set_curve_axis(folder['table'], y_axis['columns'][label], y_axis['number'], y_axis['marks'][label].get(),
+        # Called by a box of the list of a y axis: puts its curve in the axis in all its files, or takes it out. Put
+        # in, it is on again (turn_on).
+        in_axis = y_axis['marks'][label].get()
+        set_curve_axis(folder['table'], y_axis['columns'][label], y_axis['number'], in_axis,
                        TABLE_SUFFIXES[list_kind()])
+        if in_axis:
+            turn_on(named_rows(folder['table'], y_axis['columns'][label], TABLE_SUFFIXES[list_kind()]))
         show_axis(y_axis)
         write_typed_units()
 
@@ -1473,7 +1524,8 @@ def create_interface():
         (see fill_full_names). In the custom mode there is no Type column and the y axes of each curve are chosen
         too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are the
         columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
-        fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). OK writes what was
+        fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The last column,
+        "On/Off", turns each curve on or off for the plot (user_enabled, see add_on_off_box). OK writes what was
         changed and makes the copy the table of the folder; Cancel closes it with no change."""
         table = folder['table']
         # With "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, the window edits the columns (FREE_EDIT_COLUMNS).
@@ -1528,12 +1580,15 @@ def create_interface():
         # shown, to show them all again.
         free_columns = suffix == COLUMN
         x_boxes = []
+        # The show function of each box "On/Off" shown: marking an axis changes what the main window chooses.
+        on_off_boxes = []
 
         def add_titles(row, first, axes):
             """Put on the grid row the titles of the columns, from the grid column first; with axes, "Y Axes" too, and
-            "X Axes" with the free x axis."""
+            "X Axes" with the free x axis; last "On/Off"."""
             titles = [titles_of[column] for column in columns] + (["Y Axes"] if axes else [])
             titles += ["X Axes"] if axes and free_columns else []
+            titles += ["On/Off"]
             for index, title in enumerate(titles, start=first):
                 Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
@@ -1558,13 +1613,19 @@ def create_interface():
                     button.marks[name].set(in_axis(number))
 
             def mark_axis(number):
+                in_it = not in_axis(number)
                 if letter == "x":
-                    mark_x_column(draft, rows, number, not in_axis(number))
+                    mark_x_column(draft, rows, number, in_it)
                     for show in x_boxes:
                         show()
                 else:
-                    draft.loc[rows, f"user_y{number}"] = not in_axis(number)
+                    draft.loc[rows, f"user_y{number}"] = in_it
                     show_axes()
+                # Put in an axis, the curve is on again; in or out, what is chosen changed (see add_on_off_box).
+                if in_it:
+                    draft.loc[rows, "user_enabled"] = True
+                for show in on_off_boxes:
+                    show()
 
             # Kept with the button: a mark that Python lets go loses its check.
             button.marks = {name: BooleanVar(button, value=in_axis(number))
@@ -1576,9 +1637,40 @@ def create_interface():
                 x_boxes.append(show_axes)
             show_axes()
 
-        def add_row(row, values, first, curve=None, index=None):
+        def chosen_rows():
+            """Which rows of the copy of the table the main window chooses to plot now (see screen_choice_rows)."""
+            return screen_choice_rows(draft, custom, free_columns,
+                                      plotted_wavelengths(pick_wavelengths.get(), chosen_wavelengths),
+                                      all_wavelengths.get(), plot_grad.get(), plot_cond.get(), plot_frac.get())
+
+        def add_on_off_box(row, column, curve, index=None):
+            """Put on the grid the box "On/Off" of the curve ((file, column_id) of one of its rows), in all its files, or
+            only in the row index if given: marked while the main window chooses it (chosen_rows) and it is on
+            (user_enabled); locked while the main window does not choose it, as it would have no axis to be in. A
+            click turns it on or off in the copy of the table."""
+            rows = curve_rows(draft, file_column(draft, *curve), suffix) if index is None else draft.index == index
+            on = BooleanVar(rows_frame)
+
+            def turn():
+                draft.loc[rows, "user_enabled"] = on.get()
+
+            box = Checkbutton(rows_frame, variable=on, command=turn)
+            box.grid(row=row, column=column, padx=2, pady=1)
+            # Kept with the box: a mark that Python lets go loses its check.
+            box.on = on
+
+            def show():
+                chosen = bool(chosen_rows().loc[rows].any())
+                on.set(chosen and bool(draft.loc[rows, "user_enabled"].any()))
+                box.config(state=NORMAL if chosen else DISABLED)
+
+            on_off_boxes.append(show)
+            show()
+
+        def add_row(row, values, first, curve, index=None):
             """Put on the grid row, from the grid column first, the fields of one row of the window, with its values,
-            and the list of the y axes of the curve if given (see add_axes_box), and of its x axes with the free x axis;
+            in the custom mode the list of the y axes of the curve ((file, column_id) of one of its rows, see
+            add_axes_box), and of its x axes with the free x axis, and last its box "On/Off" (see add_on_off_box);
             return their texts."""
             texts = {column: StringVar(value=values[column]) for column in titles_of}
             fields = {}
@@ -1590,10 +1682,14 @@ def create_interface():
                     fields[column] = Entry(rows_frame, textvariable=texts[column],
                                            width=40 if column == f"user_full_name{suffix}" else 10)
                 fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
-            if curve is not None:
-                add_axes_box(row, first + len(columns), curve, index)
+            next_column = first + len(columns)
+            if custom:
+                add_axes_box(row, next_column, curve, index)
+                next_column += 1
                 if free_columns:
-                    add_axes_box(row, first + len(columns) + 1, curve, index, letter="x")
+                    add_axes_box(row, next_column, curve, index, letter="x")
+                    next_column += 1
+            add_on_off_box(row, next_column, curve, index)
 
             def follow_kind(*_):
                 # The nm field is on only with UV.
@@ -1613,10 +1709,11 @@ def create_interface():
             for child in rows_frame.winfo_children():
                 child.destroy()
             x_boxes.clear()
+            on_off_boxes.clear()
             if mode.get() == 'curve':
                 add_titles(0, 1, custom)
                 initial = dict(edit_rows(draft, suffix))
-                cells = {curve: add_row(row, values, 1, curve if custom else None)
+                cells = {curve: add_row(row, values, 1, curve)
                          for row, (curve, values) in enumerate(initial.items(), start=1)}
             else:
                 initial = {}
@@ -1629,7 +1726,7 @@ def create_interface():
                     for index, values in curves:
                         initial[index] = values
                         curve = (draft.at[index, "file"], draft.at[index, "column_id"])
-                        cells[index] = add_row(row, values, 1, curve if custom else None, index)
+                        cells[index] = add_row(row, values, 1, curve, index)
                         row += 1
             shown.update(mode=mode.get(), initial=initial, cells=cells)
             canvas.yview_moveto(0)

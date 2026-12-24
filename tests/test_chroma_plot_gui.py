@@ -680,6 +680,49 @@ def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_
                                                                              "C": "Level"}
 
 
+def screen_table():
+    """The table of a folder with an x axis column, a UV 280, a UV 254, a UV with no wavelength, a Cond and a Conc."""
+    rows = [("a.asc", "", "Time", "ml", "Time", "", "A", "", "", "", False),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV 280", "B", "UV", "280", "ml", True),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV 254", "D", "UV", "254", "ml", True),
+            ("a.asc", "UV", "UV", "mAU", "mAU", "UV", "F", "UV", "", "ml", True),
+            ("a.asc", "Cond", "Cond", "mS/cm", "mS/cm", "Cond", "H", "Cond", "", "ml", True),
+            ("a.asc", "Conc", "Conc", "%", "%", "Conc", "J", "Conc", "", "ml", True)]
+    return reader.make_table(rows, ["column_id"])
+
+
+def screen(table, **changes):
+    """The column_id of the rows that the main window chooses (screen_choice_rows), in the standard mode with only
+    the 280 nm picked; changes replace some options."""
+    options = dict(custom=False, free_x=False, wavelengths=('280',), all_wavelengths=False, plot_grad=False,
+                   plot_cond=False, plot_frac=False)
+    options.update(changes)
+    return list(table.loc[chroma_plot_gui.screen_choice_rows(table, **options), "column_id"])
+
+
+def test_screen_choice_rows_in_the_standard_mode_follow_the_options_of_the_window():
+    table = screen_table()
+    assert screen(table) == ["B"]
+    # "Plot All Unique UV": every UV, the one with no wavelength too.
+    assert screen(table, wavelengths=(), all_wavelengths=True) == ["B", "D", "F"]
+    assert screen(table, wavelengths=(), plot_cond=True, plot_grad=True) == ["H", "J"]
+
+
+def test_screen_choice_rows_in_the_custom_mode_are_the_rows_in_an_axis():
+    table = screen_table()
+    table.loc[table["column_id"] == "D", "user_y2"] = True
+    table.loc[table["column_id"] == "A", "user_x1"] = True
+    assert screen(table, custom=True) == ["D"]
+    # With the free x axis, the x columns too.
+    assert screen(table, custom=True, free_x=True) == ["A", "D"]
+
+
+def test_standard_rows_are_the_rows_of_a_kind_and_of_a_wavelength():
+    table = screen_table()
+    assert list(table.loc[chroma_plot_gui.standard_rows(table, "UV"), "column_id"]) == ["B", "D", "F"]
+    assert list(table.loc[chroma_plot_gui.standard_rows(table, "UV", "254"), "column_id"]) == ["D"]
+
+
 def test_uv_options_marking_one_unmarks_the_other():
     # (Plot All Unique UV, Pick Found Ones) after a click: never both marked.
     assert chroma_plot_gui.uv_options("pick", all_on=True, pick_on=True) == (False, True)

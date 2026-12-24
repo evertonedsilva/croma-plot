@@ -888,12 +888,12 @@ def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
     table = reader.make_table(rows, ["name_curve"])
     assert list(table.columns) == reader.TABLE_COLUMNS
     # The user_y1, user_y2 and user_y3 start False: no curve is in a custom y axis; the user_x1, user_x2 and user_x3
-    # too: no column is the x axis of a pair.
+    # too: no column is the x axis of a pair. The user_enabled starts True: every row can be used by the plot.
     assert table.values.tolist() == [
         ["a.asc", "A", "A", "y", "y", "A", "B", "", "", "ml", True, "y", "ml", "", "", "A", "A", False, False,
-         False, False, False, False],
+         False, False, False, False, True],
         ["a.asc", "b", "b", "x", "x", "b", "B", "", "", "ml", True, "x", "ml", "", "", "b", "b", False, False,
-         False, False, False, False]]
+         False, False, False, False, True]]
 
 
 def test_make_table_sorts_by_the_columns_it_is_told_to():
@@ -974,13 +974,13 @@ def test_scan_folder_gives_the_curves_of_every_file_in_order_of_file_and_column(
     assert curves.values.tolist() == [
         ["a.asc", "Run:10_UV2_254nm", "Col B", "mAU", "mAU", "Run:10_UV2_254nm ml", "B", "UV", "254",
          "ml", True, "mAU", "ml", "UV", "254", "Run:10_UV2_254nm", "Col B",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["a.asc", "Run:10_UV1_280nm", "Col D", "mAU", "mAU", "Run:10_UV1_280nm ml", "D", "UV", "280",
          "ml", True, "mAU", "ml", "UV", "280", "Run:10_UV1_280nm", "Col D",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["b.asc", "Run:10_UV1_280nm", "Col B", "mAU", "mAU", "Run:10_UV1_280nm ml", "B", "UV", "280",
          "ml", True, "mAU", "ml", "UV", "280", "Run:10_UV1_280nm", "Col B",
-         False, False, False, False, False, False]]
+         False, False, False, False, False, False, True]]
 
 
 def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_column(tmp_path):
@@ -997,22 +997,22 @@ def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_col
     assert table.values.tolist() == [
         ["a.asc", "", "Time", "min", "Time min", "", "A", "", "", "", False, "min", "", "", "",
          "", "Time",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["a.asc", "UV", "UV", "mAU", "UV mAU", "UV", "B", "UV", "", "min", True, "mAU", "min", "UV", "",
          "UV", "UV",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["a.asc", "", "Sample Text", "NaN", "Sample Text", "", "C", "", "", "", False, "NaN", "", "", "",
          "", "Sample Text",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["b.asc", "", "Time", "min", "Time min", "", "A", "", "", "", False, "min", "", "", "",
          "", "Time",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["b.asc", "Temp", "Temp", "C", "Temp C", "Temp", "B", "", "", "min", True, "C", "min", "", "",
          "Temp", "Temp",
-         False, False, False, False, False, False],
+         False, False, False, False, False, False, True],
         ["b.asc", "", "Cond", "mS/cm", "Cond mS/cm", "", "C", "", "", "", False, "mS/cm", "", "", "",
          "", "Cond",
-         False, False, False, False, False, False]]
+         False, False, False, False, False, False, True]]
 
 
 def test_scan_folder_marks_the_curves_with_curve_true_and_the_x_axis_columns_with_false(tmp_path):
@@ -1141,7 +1141,7 @@ def test_scan_folder_gives_the_fraction_curve_with_no_unit(tmp_path):
     assert reader.curves_of(scan_folder(tmp_path)[3]).values.tolist() == [
         ["fraction.asc", "Fraction", "Fraction", "NaN", "Fraction", "Fraction", "B", "Fraction", "", "ml", True,
          "NaN", "ml", "Fraction", "", "Fraction", "Fraction",
-         False, False, False, False, False, False]]
+         False, False, False, False, False, False, True]]
 
 
 def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
@@ -1149,7 +1149,7 @@ def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
     assert reader.curves_of(scan_folder(tmp_path)[3]).values.tolist() == [
         ["a.asc", "Sample", "Col B", "mAU", "mAU", "Sample ml", "B", "UV", "", "ml", True, "mAU", "ml", "UV", "",
          "Sample", "Col B",
-         False, False, False, False, False, False]]
+         False, False, False, False, False, False, True]]
 
 
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):

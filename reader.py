@@ -505,11 +505,12 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # start as kind and wavelength, and user_full_name_curve and user_full_name_column as name_curve and name_column.
 # Then user_y1, user_y2 and user_y3: the curve is in the custom y axis in this file (True or False, False at the
 # start). Last, user_x1, user_x2 and user_x3: the column is the x axis of the pair of the free x axis in this file (at
-# most one column of each file; False at the start). The columns with no user_ keep what came from the files and are
-# never edited.
+# most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
+# at the start; "On/Off" of "Edit Curves - Manual" turns it off). The columns with no user_ keep what came from the
+# files and are never edited.
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",
-                               "user_x3"]
+                               "user_x3", "user_enabled"]
 
 
 def table_full_name(suffix):
@@ -647,12 +648,14 @@ def make_table(rows, sort_by):
     e.g. ["name_curve", "unit"] (see sort_key). The user_unit and the user_x_unit of every row are
     the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
     the user_full_name_curve and the user_full_name_column are the name_curve and the name_column (the x unit is not
-    corrected yet), and the user_y1, user_y2, user_y3, user_x1, user_x2 and user_x3 are False."""
+    corrected yet), the user_y1, user_y2, user_y3, user_x1, user_x2 and user_x3 are False, and the user_enabled is
+    True."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
                                                                  f"user_full_name{COLUMN}": table[f"name{COLUMN}"]},
-                         user_y1=False, user_y2=False, user_y3=False, user_x1=False, user_x2=False, user_x3=False)
+                         user_y1=False, user_y2=False, user_y3=False, user_x1=False, user_x2=False, user_x3=False,
+                         user_enabled=True)
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 
