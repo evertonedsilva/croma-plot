@@ -5,9 +5,9 @@ from tkinter import colorchooser
 from tkinter import messagebox
 from tkinter import ttk
 
-from plotting import LINE_STYLES, MARKERS
+from plotting import is_non_fraction, LINE_STYLES, MARKERS
 from reader import COLUMN
-from gui_rules import (is_non_fraction, selected_format_problem, SELECTED_FORMAT_FIELDS, selected_fractions_problem,
+from gui_rules import (selected_format_problem, SELECTED_FORMAT_FIELDS, selected_fractions_problem,
                        SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
@@ -407,10 +407,12 @@ class ChooseFractions:
 
         top = Frame(self.window)
         top.pack(side=TOP, fill=X, pady=5)
-        for text, command in (("Select All", lambda: self.mark(names, True)),
-                              ("Deselect All", lambda: self.mark(names, False)),
-                              ("Deselect Non-Fractions", lambda: self.mark(filter(is_non_fraction, names), False))):
-            Button(top, text=text, command=command).pack(side=LEFT, expand=True, padx=5)
+        for text, on in (("Select All", True), ("Deselect All", False)):
+            Button(top, text=text, command=lambda on=on: self.mark(names, on)).pack(side=LEFT, expand=True, padx=5)
+        # While it is marked, Select All leaves out the names that are not of fractions; they can be marked by hand.
+        self.only_fractions = BooleanVar(self.window, value=True)
+        Checkbutton(top, text="Deselect Non-Fractions", variable=self.only_fractions, command=lambda: self.mark(
+            [name for name in names if self.marks[name].get()], True)).pack(side=LEFT, expand=True, padx=5)
         buttons = Frame(self.window)
         buttons.pack(side=BOTTOM, pady=5)
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
@@ -433,7 +435,7 @@ class ChooseFractions:
 
     def mark(self, names, on):
         for name in names:
-            self.marks[name].set(on)
+            self.marks[name].set(on and not (self.only_fractions.get() and is_non_fraction(name)))
 
     def ok(self):
         text = ",".join(name for name, mark in self.marks.items() if mark.get())

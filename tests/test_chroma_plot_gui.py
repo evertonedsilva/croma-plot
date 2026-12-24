@@ -843,12 +843,6 @@ def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves
     assert list(table["user_selected_fractions"]) == ["", "2,3", "7", "", ""]
 
 
-@pytest.mark.parametrize("name, non_fraction", [("12", False), ("A1", False), ("1.A.12", False), ("Waste", True),
-                                                ("Out 1", True), ("Injection", True)])
-def test_is_non_fraction_is_true_with_more_than_3_characters_that_are_not_digits(name, non_fraction):
-    assert gui_rules.is_non_fraction(name) == non_fraction
-
-
 def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
     for file, names in (("a.asc", ("1", "2", '"Waste"')), ("b.asc", ("2", "3"))):
         rows = "\n".join(f"{i},0\t{name}" for i, name in enumerate(names))

@@ -54,10 +54,14 @@ def test_parse_selected_fractions_splits_by_comma():
 
 
 def test_fraction_bar_widths():
-    # Each bar goes until the next fraction starts; Waste and the last fraction get no bar.
-    volumes = pd.Series([1.0, 3.0, 6.0, 10.0])
-    names = pd.Series(["1", "2", "Waste", "3"])
-    assert list(fraction_bar_widths(volumes, names)) == [2.0, 3.0, 0.0, 0.0]
+    # Each bar goes until the next fraction starts; the last fraction gets no bar.
+    assert list(fraction_bar_widths(pd.Series([1.0, 3.0, 6.0, 10.0]))) == [2.0, 3.0, 4.0, 0.0]
+
+
+@pytest.mark.parametrize("name, non_fraction", [("12", False), ("A1", False), ("1.A.12", False), ("Waste", True),
+                                                ("Out 1", True), ("Injection", True)])
+def test_is_non_fraction_is_true_with_more_than_3_characters_that_are_not_digits(name, non_fraction):
+    assert plotting.is_non_fraction(name) == non_fraction
 
 
 def test_mean_fraction_width_keeps_narrow_fractions():
@@ -1543,14 +1547,14 @@ def test_plot_fractions_finds_the_selected_fractions_when_all_the_names_are_numb
     assert [text.get_text() for text in axes.texts] == ["2"]
 
 
-def test_plot_fractions_hides_waste_and_out_1_unless_told_otherwise():
-    # The fractions hide "Waste" and "Out 1"; the categorical curves of the custom y axes hide nothing.
+def test_plot_fractions_hides_the_non_fractions_unless_told_otherwise():
+    # The fractions hide the names as "Waste"; the categorical curves of the custom y axes hide nothing.
     data = pd.DataFrame({"Frac (ml)": [1.0, 2.0, 3.0], "Frac (num)": ["1", "Waste", "3"]})
     figure, (default_axes, nothing_hidden) = plt.subplots(1, 2)
     plot_fractions(PlotConfig(), data, "Frac (ml)", "Frac (num)", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2),
                    default_axes)
     plot_fractions(PlotConfig(), data, "Frac (ml)", "Frac (num)", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2),
-                   nothing_hidden, hidden_names=())
+                   nothing_hidden, hide_non_fractions=False)
     plt.close(figure)
     assert "Waste" not in [text.get_text() for text in default_axes.texts]
     assert "Waste" in [text.get_text() for text in nothing_hidden.texts]

@@ -53,18 +53,16 @@ def parse_selected_fractions(text):
     return [name.strip() for name in text.split(',') if name.strip()]
 
 
-# Fraction names that get no bar and no name in the plot.
-HIDDEN_FRACTIONS = ('Waste', 'Out 1')
+def is_non_fraction(name):
+    """True for a name with more than 3 characters that are not digits, e.g. "Waste", "Out 1" or "Injection"."""
+    return len(re.sub(r'\d', '', name)) > 3
 
 
-def fraction_bar_widths(volumes, names, hidden_names=HIDDEN_FRACTIONS):
-    """Width (ml) of each fraction bar: from its start to the start of the next fraction.
-
-    The last fraction and the ones in hidden_names (Waste / Out 1) get width 0 (no bar).
-    """
+def fraction_bar_widths(volumes):
+    """Width (ml) of each fraction bar: from its start to the start of the next fraction; 0 for the last one."""
     widths = volumes.diff().shift(-1).round(2)
     widths.iloc[-1] = 0
-    return widths.where(~names.isin(hidden_names), 0)
+    return widths
 
 
 def fraction_name(value):
@@ -401,9 +399,9 @@ def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color
     a style with no color. Returns what goes in the legend with label, or None. A categorical curve is drawn as the
     fractions are (see plot_fractions)."""
     if not style.is_numeric:
-        # No name is hidden: "Waste" and "Out 1" are only for the fractions of the standard plot.
+        # No name is hidden: that is only for the fractions of the standard plot.
         return plot_fractions(categorical_config(cfg, style), data_raw, volume, column, label, x_axis, y_axis, axes,
-                              hidden_names=(), color=color, style=style)
+                              hide_non_fractions=False, color=color, style=style)
     color = style.color or color
     data = in_x_range(data_raw, volume, x_axis.min, x_axis.max)
     if style.draw_as == "bar":
@@ -476,8 +474,8 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     return [line for line in lines if line is not None]
 
 
-def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hidden_names=HIDDEN_FRACTIONS,
-                   warn=None, color='b', style=CurveStyle("categorical", "bar")):
+def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hide_non_fractions=True, warn=None,
+                   color='b', style=CurveStyle("categorical", "bar")):
     """Draw the fraction bars and names on axes, in color, with legend_label in the legend. Returns the bars for
     the legend, or None. Also draws any categorical curve (names in place of fractions). The height of a name is the
     one of its bar: with the draw_as of style "point" or "line" it is a point there, or the points are joined by a line.
@@ -487,9 +485,9 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     frac_marks_selected, drawn over the ones of all the fractions (frac_marks_all), and their names with
     frac_names_selected, in place of the ones that all the fractions have (fraction_names_auto).
 
-    The names in hidden_names (Waste / Out 1) get no bar and no name, unless they are selected fractions: "All" still
-    leaves them out. warn, if given, is called with the message "Fractions not found: ..." when a selected fraction is
-    not in the file.
+    With hide_non_fractions, the names that are not of fractions (see is_non_fraction, e.g. Waste) get no bar and no name,
+    unless they are selected fractions: "All" still leaves them out. warn, if given, is called with the message
+    "Fractions not found: ..." when a selected fraction is not in the file.
     """
     color = style.color or color
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
@@ -501,11 +499,10 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     # The selected fractions (e.g. the ones that went to a gel); none while "Selected" is off in the names and the marks.
     use_selected = cfg.frac_names_selected or cfg.frac_marks_selected
     selected_names = parse_selected_fractions(cfg.selected_fractions) if use_selected else []
-    never_shown = [name for name in hidden_names if name not in selected_names]
-    fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume], fraction_data[names], never_shown)
+    fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume])
     # False for a selected Waste or Out 1: it is not in "All", nor in the means (it can be much wider than a fraction).
-    fraction_data['in_all'] = ~fraction_data[names].isin(hidden_names)
-    fraction_data = fraction_data[~fraction_data[names].isin(never_shown)]
+    fraction_data['in_all'] = [not (hide_non_fractions and is_non_fraction(name)) for name in fraction_data[names]]
+    fraction_data = fraction_data[fraction_data['in_all'] | fraction_data[names].isin(selected_names)]
     if warn:
         names_in_file = set(fraction_data[names].astype(str))
         not_found = [name for name in selected_names if name not in names_in_file]

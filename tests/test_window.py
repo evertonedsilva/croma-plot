@@ -160,9 +160,19 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
         field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
         choose.invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        assert [box["text"] for box in widgets(opened, tkinter.Checkbutton)] == ["1", "2", "3", "Waste"]
+        deselect, *boxes = widgets(opened, tkinter.Checkbutton)
+        assert [box["text"] for box in boxes] == ["1", "2", "3", "Waste"]
+
+        def marked():
+            return [box.getvar(str(box["variable"])) for box in boxes]
+
+        # Marked at the start, Deselect Non-Fractions leaves the Waste out of Select All.
         named(opened, tkinter.Button, "Select All").invoke()
-        named(opened, tkinter.Button, "Deselect Non-Fractions").invoke()
+        assert marked() == [True, True, True, False]
+        deselect.invoke()
+        named(opened, tkinter.Button, "Select All").invoke()
+        assert marked() == [True, True, True, True]
+        deselect.invoke()
         named(opened, tkinter.Button, "OK").invoke()
         assert field.get() == "1,2,3"
 

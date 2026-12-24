@@ -3,7 +3,6 @@ the folder."""
 import io
 import math
 import os
-import re
 from typing import NamedTuple
 
 import pandas as pd
@@ -432,11 +431,6 @@ def fractions_list_problem(names):
     if len(names) > MAX_LISTED_FRACTIONS:
         return f"Too many fractions to show ({len(names)}): check the Type of the curves in Manual Curve Edit"
     return None
-
-
-def is_non_fraction(name):
-    """True for a name with more than 3 characters that are not digits, e.g. "Waste", "Out 1" or "Injection"."""
-    return len(re.sub(r'\d', '', name)) > 3
 
 
 def fill_line_sizes(table, text):
