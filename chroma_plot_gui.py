@@ -946,6 +946,455 @@ def set_enabled(enabled, widgets):
     for widget in widgets:
         widget.config(state=NORMAL if enabled else DISABLED)
 
+
+class ManualWindow:
+    """What "Manual Edit" and "Manual Format" have in common: a window with a scroll bar that edits a copy (draft) of the
+    table of the folder, "By Curve" in all the files of each curve or "By File" only in one. The rows are the curves
+    (suffix CURVE) or the columns (COLUMN) of the table. OK gives the copy to when_ok; Cancel closes with no change.
+    Each window has its title and makes its rows (show_rows)."""
+    title = ""
+
+    def __init__(self, table, suffix, when_ok):
+        self.draft = table.copy()
+        self.suffix = suffix
+        self.when_ok = when_ok
+        self.window = Toplevel()
+        self.window.title(self.title)
+        # While it is open, the main window waits: nothing changes the table under it.
+        self.window.grab_set()
+        buttons = Frame(self.window)
+        buttons.pack(side=BOTTOM, pady=5)
+        Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
+        Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
+        self.mode = StringVar(value='curve')
+        mode_row = Frame(self.window)
+        mode_row.pack(side=TOP, pady=5)
+        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
+        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
+            Radiobutton(mode_row, text=text, variable=self.mode, value=value,
+                        command=self.change_mode).pack(side=LEFT, padx=5)
+        Button(mode_row, text="Suggest Names", command=self.suggest_names).pack(side=LEFT, padx=(20, 5))
+        self.canvas = Canvas(self.window, height=400, highlightthickness=0)
+        scroll_bar = Scrollbar(self.window, orient=VERTICAL, command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=scroll_bar.set)
+        scroll_bar.pack(side=RIGHT, fill=Y)
+        self.canvas.pack(side=LEFT, fill=BOTH, expand=True)
+        self.rows_frame = Frame(self.canvas)
+        self.canvas.create_window((0, 0), window=self.rows_frame, anchor='nw')
+        # The canvas is as wide as the rows, and scrolls over all of them.
+        self.rows_frame.bind('<Configure>', lambda event: self.canvas.configure(
+            scrollregion=self.canvas.bbox('all'), width=self.rows_frame.winfo_reqwidth()))
+
+    def change_mode(self):
+        self.show_rows()
+
+    def suggest_names(self):
+        """Name every row from the units of the copy of the table (see suggest_table_names)."""
+        suggest_table_names(self.draft, self.suffix)
+        self.show_rows()
+
+    def ok(self):
+        self.when_ok(self.draft)
+        self.window.destroy()
+
+
+class ManualEdit(ManualWindow):
+    """Window "Manual Edit": "By Curve" shows a row for each curve of the folder (see edit_rows), "By File" each file
+    with a row for each of its curves (see file_rows). Changing the mode writes in the copy of the table what was changed
+    (see apply_edits and apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from
+    their x units (see fill_full_names). In the custom mode (custom) there is no Type column and the y axes of each curve
+    are chosen too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are
+    the columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
+    fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
+    "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File
+    Units" is marked."""
+    title = "Manual Edit"
+
+    def __init__(self, table, suffix, when_ok, custom, use_file_units):
+        super().__init__(table, suffix, when_ok)
+        self.custom = custom
+        self.use_file_units = use_file_units
+        # The first grid column has the names of the files: the same width in both modes (see show_rows).
+        self.rows_frame.grid_columnconfigure(0, minsize=200)
+        # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
+        # cells) and their fields.
+        self.shown = {'mode': None, 'initial': {}, 'cells': {}}
+        # The custom mode does not use the kinds: no Type column. A last column chooses the y axes of each curve, in
+        # the copy of the table (user_y1...): by curve in all its files, by file only in that file.
+        self.titles_of = edit_columns(suffix)
+        self.columns = [column for column in self.titles_of if not (custom and column == "user_kind")]
+        # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
+        # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
+        # shown, to show them all again.
+        self.free_columns = suffix == COLUMN
+        self.x_boxes = []
+        # The show function of each box "Enable" shown: marking an axis changes what the main window chooses.
+        self.on_off_boxes = []
+        self.show_rows()
+
+    def rows_of(self, curve, index):
+        """The rows of the copy of the table that a row of the window edits: the ones of the curve ((file, column_id) of
+        one of its rows) in all its files, or only the row index if given."""
+        if index is None:
+            return curve_rows(self.draft, file_column(self.draft, *curve), self.suffix)
+        return self.draft.index == index
+
+    def add_titles(self, row):
+        """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the fields; in
+        the custom mode, "Y Axes" too, and "X Axes" with the free x axis."""
+        titles = ["Enable"] + [self.titles_of[column] for column in self.columns] + (["Y Axes"] if self.custom else [])
+        titles += ["X Axes"] if self.free_columns else []
+        for index, title in enumerate(titles, start=1):
+            Label(self.rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
+
+    def add_axes_box(self, row, column, curve, index=None, letter="y"):
+        """Put on the grid the list of the y axes (letter "y") or of the x axes ("x") of the curve, to mark them in the
+        copy of the table (see rows_of). Its button shows the marked ones, e.g. "Y1, Y3". An x axis is marked by
+        mark_x_column."""
+        button = Menubutton(self.rows_frame, relief=RAISED, width=10)
+        menu = Menu(button, tearoff=0)
+        button.config(menu=menu)
+        button.grid(row=row, column=column, padx=2, pady=1)
+        rows = self.rows_of(curve, index)
+        axis_names = [f"{letter.upper()}{number}" for number in (1, 2, 3)]
+
+        def in_axis(number):
+            return bool(self.draft.loc[rows, f"user_{letter}{number}"].any())
+
+        def show_axes():
+            marked = [name for number, name in enumerate(axis_names, start=1) if in_axis(number)]
+            button.config(text=", ".join(marked) or NO_CHOICE)
+            for number, name in enumerate(axis_names, start=1):
+                button.marks[name].set(in_axis(number))
+
+        def mark_axis(number):
+            in_it = not in_axis(number)
+            if letter == "x":
+                mark_x_column(self.draft, rows, number, in_it)
+                for show in self.x_boxes:
+                    show()
+            else:
+                self.draft.loc[rows, f"user_y{number}"] = in_it
+                show_axes()
+            # Put in an axis, the curve is on again; in or out, what is chosen changed (see add_on_off_box).
+            if in_it:
+                self.draft.loc[rows, "user_enabled"] = True
+            for show in self.on_off_boxes:
+                show()
+
+        def clear_axes():
+            # Called by "—": takes the curve out of all the axes of the list.
+            self.draft.loc[rows, [f"user_{letter}{number}" for number in (1, 2, 3)]] = False
+            show_axes()
+
+        # Kept with the button: a mark that Python lets go loses its check.
+        button.marks = {name: BooleanVar(button, value=in_axis(number))
+                        for number, name in enumerate(axis_names, start=1)}
+        menu.add_command(label=NO_CHOICE, command=clear_axes)
+        for number, name in enumerate(axis_names, start=1):
+            menu.add_checkbutton(label=name, variable=button.marks[name],
+                                 command=lambda number=number: mark_axis(number))
+        if letter == "x":
+            self.x_boxes.append(show_axes)
+        show_axes()
+
+    def add_on_off_box(self, row, curve, index, lock_fields):
+        """Put on the grid the box "Enable" of the curve (see rows_of): marked while it is on (user_enabled, which the
+        options of the main window turn on and off too, see sync_enabled). A click turns it on or off in the copy of the
+        table; in the custom mode a curve on that is in no axis is still not plotted. lock_fields(on) locks the fields of
+        the row while it is off, and frees them while it is on."""
+        rows = self.rows_of(curve, index)
+        on = BooleanVar(self.rows_frame)
+
+        def show():
+            on.set(bool(self.draft.loc[rows, "user_enabled"].any()))
+            lock_fields(on.get())
+
+        def turn():
+            self.draft.loc[rows, "user_enabled"] = on.get()
+            show()
+
+        box = Checkbutton(self.rows_frame, variable=on, command=turn)
+        box.grid(row=row, column=1, padx=2, pady=1)
+        # Kept with the box: a mark that Python lets go loses its check.
+        box.on = on
+        self.on_off_boxes.append(show)
+        show()
+
+    def add_row(self, row, values, curve, index=None):
+        """Put on the grid row, from the grid column 1, the box "Enable" of the curve (see add_on_off_box and rows_of),
+        the fields of one row of the window, with its values, and in the custom mode the list of the y axes of the curve
+        (see add_axes_box), and of its x axes with the free x axis; return their texts. The fields can be changed only
+        while the box is marked; the lists of the axes always, so a curve can be put in an axis."""
+        texts = {column: StringVar(value=values[column]) for column in self.titles_of}
+        fields = {}
+        for grid_column, column in enumerate(self.columns, start=2):
+            if column == "user_kind":
+                fields[column] = ttk.Combobox(self.rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
+                                              state='readonly', width=12)
+            else:
+                fields[column] = Entry(self.rows_frame, textvariable=texts[column],
+                                       width=40 if column == f"user_full_name{self.suffix}" else 10)
+            fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
+        if self.custom:
+            self.add_axes_box(row, 2 + len(self.columns), curve, index)
+            if self.free_columns:
+                self.add_axes_box(row, 3 + len(self.columns), curve, index, letter="x")
+
+        def follow_kind(*_):
+            # The nm field is on only with UV.
+            fields["user_wavelength"].config(state=NORMAL if texts["user_kind"].get() == "UV" else DISABLED)
+
+        def lock_fields(plotted):
+            # Locked fields still show their values.
+            for column, field in fields.items():
+                if not plotted:
+                    field.config(state=DISABLED)
+                else:
+                    field.config(state='readonly' if column == "user_kind" else NORMAL)
+            if plotted and "user_wavelength" in fields:
+                follow_kind()
+
+        # The columns (free x axis) have no kind and no nm.
+        if "user_kind" in texts:
+            texts["user_kind"].trace_add('write', follow_kind)
+        self.add_on_off_box(row, curve, index, lock_fields)
+        return texts
+
+    def show_rows(self):
+        """Make the rows of the mode chosen from the copy of the table, in place of the ones shown: by curve, the titles
+        of the columns on top; by file, a row for each file with its name and the titles of the columns, the fields of
+        its curves under them. The first grid column, of the names of the files, is there in both modes (empty by
+        curve), so the columns and the window keep their place when the mode changes."""
+        for child in self.rows_frame.winfo_children():
+            child.destroy()
+        self.x_boxes.clear()
+        self.on_off_boxes.clear()
+        if self.mode.get() == 'curve':
+            self.add_titles(0)
+            initial = dict(edit_rows(self.draft, self.suffix))
+            cells = {curve: self.add_row(row, values, curve)
+                     for row, (curve, values) in enumerate(initial.items(), start=1)}
+        else:
+            initial = {}
+            cells = {}
+            row = 0
+            for file, curves in file_rows(self.draft, self.suffix):
+                Label(self.rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
+                self.add_titles(row)
+                row += 1
+                for index, values in curves:
+                    initial[index] = values
+                    curve = (self.draft.at[index, "file"], self.draft.at[index, "column_id"])
+                    cells[index] = self.add_row(row, values, curve, index)
+                    row += 1
+        self.shown.update(mode=self.mode.get(), initial=initial, cells=cells)
+        self.canvas.yview_moveto(0)
+
+    def write_fields(self):
+        """Write in the copy of the table what was changed in the rows shown."""
+        edited = {key: {column: text.get() for column, text in texts.items()}
+                  for key, texts in self.shown['cells'].items()}
+        if self.shown['mode'] == 'curve':
+            apply_edits(self.draft, self.shown['initial'], edited, self.use_file_units, self.suffix)
+        else:
+            apply_file_edits(self.draft, self.shown['initial'], edited, self.use_file_units)
+
+    def change_mode(self):
+        if self.mode.get() != self.shown['mode']:
+            self.write_fields()
+            self.show_rows()
+
+    def suggest_names(self):
+        self.write_fields()
+        super().suggest_names()
+
+    def ok(self):
+        self.write_fields()
+        super().ok()
+
+
+class ManualFormat(ManualWindow):
+    """Window "Manual Format": the name of each curve (or column) and how it is drawn (FORMAT_COLUMNS). A choice is
+    written in the copy of the table as soon as it is made (set_drawing)."""
+    title = "Manual Format"
+
+    def __init__(self, table, suffix, when_ok):
+        super().__init__(table, suffix, when_ok)
+        # The rows of each curve shown and the function that tells what is wrong with its size (None if fine), for OK.
+        self.size_fields = []
+        # The samples of the styles, kept while the window is open: a picture that Python lets go disappears. no_style
+        # is an empty one, so a button with a text is as big as the others.
+        self.style_images = {}
+        self.no_style = PhotoImage(width=STYLE_SAMPLE_SIZE[0], height=STYLE_SAMPLE_SIZE[1])
+        self.show_rows()
+
+    def name_field(self, rows):
+        """The name of the rows (their index) of a curve, written while it is typed, and its unit."""
+        column = f"user_full_name{self.suffix}"
+        field = Frame(self.rows_frame)
+        text = StringVar(value=drawing_text(self.draft, rows, column))
+        Entry(field, textvariable=text, width=40).pack(side=LEFT)
+        Label(field, text=f"({self.draft.at[rows[0], 'user_unit']})").pack(side=LEFT)
+        text.trace_add('write', lambda *_: set_drawing(self.draft, rows, column, text.get().strip()))
+        return field
+
+    def choice_field(self, rows, column):
+        """The list of choices of one column for the rows (their index) of a curve."""
+        field = ttk.Combobox(self.rows_frame, values=[value.capitalize() for value in FORMAT_COLUMNS[column][1]],
+                             state='readonly', width=12)
+        field.set(drawing_text(self.draft, rows, column))
+        field.bind('<<ComboboxSelected>>',
+                   lambda event: set_drawing(self.draft, rows, column, field.get().lower()))
+        return field
+
+    def link_to_draw_as(self, draw_field, *show_functions):
+        """What is chosen in draw_field changes other fields of its curve: show_functions show them again."""
+        def follow_draw_as(*_):
+            for show in show_functions:
+                show()
+
+        draw_field.bind('<<ComboboxSelected>>', follow_draw_as, add='+')
+        follow_draw_as()
+
+    def sample_image(self, column, style):
+        """The picture of a style (see style_sample), made only once: it is kept in style_images."""
+        if (column, style) not in self.style_images:
+            self.style_images[column, style] = PhotoImage(data=style_sample(column, style))
+        return self.style_images[column, style]
+
+    def style_field(self, rows):
+        """The style of the rows of a curve: a button with the sample of its line or of its points, which opens the
+        samples of all of them; off with no style to choose (see style_column). Returns the button and the function that
+        shows the style again."""
+        button = Menubutton(self.rows_frame, relief=RAISED, compound='center')
+        menu = Menu(button, tearoff=0)
+        button.config(menu=menu)
+
+        def write_style(column, style):
+            set_drawing(self.draft, rows, column, style)
+            show_style()
+
+        def show_style():
+            column = style_column(self.draft, rows)
+            menu.delete(0, END)
+            if column is None:
+                button.config(image=self.no_style, text="", state=DISABLED)
+                return
+            for style in LINE_STYLES if column == "user_line_style" else MARKERS:
+                menu.add_command(image=self.sample_image(column, style),
+                                 command=lambda style=style: write_style(column, style))
+            style = drawing_text(self.draft, rows, column)
+            if style == AS_IN_FILES:
+                button.config(image=self.no_style, text=AS_IN_FILES, state=NORMAL)
+            else:
+                button.config(image=self.sample_image(column, style), text="", state=NORMAL)
+
+        return button, show_style
+
+    def color_field(self, rows):
+        """The color of the rows of a curve: a sample of it and a button to choose it, or the automatic one."""
+        field = Frame(self.rows_frame)
+        sample = Label(field, width=2, relief=SUNKEN)
+        sample.pack(side=LEFT, padx=(0, 2))
+        no_color = sample.cget('background')
+        button = Menubutton(field, relief=RAISED, width=10)
+        button.pack(side=LEFT)
+        menu = Menu(button, tearoff=0)
+        button.config(menu=menu)
+
+        def show_color():
+            text = drawing_text(self.draft, rows, "user_color")
+            button.config(text=text)
+            sample.config(background=no_color if text in (AUTO_COLOR, AS_IN_FILES) else text)
+
+        def write_color(color):
+            set_drawing(self.draft, rows, "user_color", color)
+            show_color()
+
+        def choose_color():
+            color = colorchooser.askcolor(parent=self.window)[1]
+            if color:
+                write_color(color)
+
+        menu.add_command(label=AUTO_COLOR, command=lambda: write_color(""))
+        menu.add_command(label="Choose...", command=choose_color)
+        show_color()
+        return field
+
+    def size_field(self, rows):
+        """The size of the rows of a curve: of its lines or points (pt), or of its bars (%), see size_column. It is
+        written while it is typed, if it is a size (OK checks it). Returns the field and the function that shows the size
+        again; with bars and lines in the same curve, the field is off."""
+        field = Frame(self.rows_frame)
+        text = StringVar()
+        entry = Entry(field, textvariable=text, width=8)
+        entry.pack(side=LEFT)
+        unit = Label(field, width=2, anchor='w')
+        unit.pack(side=LEFT)
+
+        def problem():
+            column = size_column(self.draft, rows)
+            if column is None or text.get() == AS_IN_FILES:
+                return None
+            return (bar_size_problem if column == "user_bar_size" else line_size_problem)(text.get())
+
+        def write_size(*_):
+            column = size_column(self.draft, rows)
+            # The size that show_size shows is not a choice of the user.
+            if column and problem() is None and text.get() not in (AS_IN_FILES, drawing_text(self.draft, rows, column)):
+                set_drawing(self.draft, rows, column, float(text.get()))
+
+        def show_size():
+            column = size_column(self.draft, rows)
+            text.set(drawing_text(self.draft, rows, column) if column else AS_IN_FILES)
+            entry.config(state=NORMAL if column else DISABLED)
+            unit.config(text={"user_bar_size": "%", "user_line_size": "pt"}.get(column, ""))
+
+        text.trace_add('write', write_size)
+        self.size_fields.append((rows, problem))
+        return field, show_size
+
+    def show_rows(self):
+        """Make the rows of the mode chosen from the copy of the table, in place of the ones shown."""
+        for child in self.rows_frame.winfo_children():
+            child.destroy()
+        self.size_fields.clear()
+        blocks = [("Name", format_rows(self.draft, self.suffix))] if self.mode.get() == 'curve' else [
+            (f"File: {file}", rows) for file, rows in format_file_rows(self.draft, self.suffix)]
+        grid_row = 0
+        for title, curves in blocks:
+            Label(self.rows_frame, text=title).grid(row=grid_row, column=0, sticky='w', padx=2, pady=(6, 1))
+            for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=1):
+                Label(self.rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
+            for grid_row, (_, rows) in enumerate(curves, start=grid_row + 1):
+                self.name_field(rows).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
+                fields = {}
+                for grid_column, column in enumerate(FORMAT_COLUMNS, start=1):
+                    if column == "user_color":
+                        field = self.color_field(rows)
+                    elif column == "user_line_size":
+                        field, show_size = self.size_field(rows)
+                    elif column == "user_line_style":
+                        field, show_style = self.style_field(rows)
+                    else:
+                        field = self.choice_field(rows, column)
+                    field.grid(row=grid_row, column=grid_column, padx=2, pady=1)
+                    fields[column] = field
+                self.link_to_draw_as(fields["user_draw_as"], show_size, show_style)
+            grid_row += 1
+        self.canvas.yview_moveto(0)
+
+    def ok(self):
+        for rows, problem in self.size_fields:
+            if problem():
+                # The name as it is now: it may have been typed in this window.
+                name = format_rows(self.draft.loc[rows], self.suffix)[0][0]
+                messagebox.showwarning("Manual Format", f"{name}: {problem()}", parent=self.window)
+                return
+        super().ok()
+
+
 def create_interface():
     main_window = Tk()
     main_window.title('Chromatography Plot Generator')
@@ -1678,475 +2127,55 @@ def create_interface():
     # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
     edit_state = {'edit_window_opened': False}
 
-    def make_manual_window(title, change_mode, suggest_names, ok):
-        """Make the window "Manual Edit" or "Manual Format" (title), with no rows yet: "By Curve" and "By File" call
-        change_mode, "Suggest Names" suggest_names and OK ok; Cancel closes it. Returns the window, the variable of the
-        mode ('curve' or 'file'), the canvas that scrolls and the frame of the rows."""
-        window = Toplevel()
-        window.title(title)
-        # While it is open, the main window waits: nothing changes the table under it.
-        window.grab_set()
-        buttons = Frame(window)
-        buttons.pack(side=BOTTOM, pady=5)
-        Button(buttons, text="OK", width=10, command=ok).pack(side=LEFT, padx=5)
-        Button(buttons, text="Cancel", width=10, command=window.destroy).pack(side=LEFT, padx=5)
-        mode = StringVar(value='curve')
-        mode_row = Frame(window)
-        mode_row.pack(side=TOP, pady=5)
-        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
-        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
-            Radiobutton(mode_row, text=text, variable=mode, value=value, command=change_mode).pack(side=LEFT, padx=5)
-        Button(mode_row, text="Suggest Names", command=suggest_names).pack(side=LEFT, padx=(20, 5))
-        canvas = Canvas(window, height=400, highlightthickness=0)
-        scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll_bar.set)
-        scroll_bar.pack(side=RIGHT, fill=Y)
-        canvas.pack(side=LEFT, fill=BOTH, expand=True)
-        rows_frame = Frame(canvas)
-        canvas.create_window((0, 0), window=rows_frame, anchor='nw')
-        # The canvas is as wide as the rows, and scrolls over all of them.
-        rows_frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
-                                                                       width=rows_frame.winfo_reqwidth()))
-        return window, mode, canvas, rows_frame
+    def manual_suffix(title):
+        """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with "FREE CHOOSE ANY
+        COLUMN AS X or Y" in the custom mode, else the curves (CURVE); None, with a warning, with nothing to show."""
+        suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
+        if shown_rows(folder['table'], suffix).empty:
+            messagebox.showwarning(title, "Choose a Source folder with curves first")
+            return None
+        return suffix
 
     def open_edit_curves():
-        """Window "Manual Edit", with a scroll bar: "By Curve" shows a row for each curve of the folder (see
-        edit_rows), "By File" each file with a row for each of its curves (see file_rows). The window edits a copy of
-        the table of the folder: changing the mode writes in it what was changed (see apply_edits and
-        apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from their x units
-        (see fill_full_names). In the custom mode there is no Type column and the y axes of each curve are chosen
-        too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are the
-        columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
-        fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
-        "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). OK writes what was
-        changed and makes the copy the table of the folder; Cancel closes it with no change."""
-        table = folder['table']
-        # With "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, the window edits the columns (FREE_EDIT_COLUMNS).
-        suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
-        if shown_rows(table, suffix).empty:
-            messagebox.showwarning("Manual Edit", "Choose a Source folder with curves first")
+        suffix = manual_suffix("Manual Edit")
+        if suffix is None:
             return
         if not edit_state['edit_window_opened']:
-            copy_full_names(table)
+            copy_full_names(folder['table'])
             edit_state['edit_window_opened'] = True
-        draft = table.copy()
-        window, mode, canvas, rows_frame = make_manual_window("Manual Edit", lambda: change_mode(),
-                                                              lambda: suggest_names(), lambda: ok())
-        # The first grid column has the names of the files: the same width in both modes (see show_rows).
-        rows_frame.grid_columnconfigure(0, minsize=200)
-        # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
-        # cells) and their fields.
-        shown = {'mode': None, 'initial': {}, 'cells': {}}
-        # The custom mode does not use the kinds: no Type column. A last column chooses the y axes of each curve, in
-        # the copy of the table (user_y1...): by curve in all its files, by file only in that file.
-        custom = plot_mode.get() == 'custom'
-        titles_of = edit_columns(suffix)
-        columns = [column for column in titles_of if not (custom and column == "user_kind")]
-        # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
-        # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
-        # shown, to show them all again.
-        free_columns = suffix == COLUMN
-        x_boxes = []
-        # The show function of each box "Enable" shown: marking an axis changes what the main window chooses.
-        on_off_boxes = []
+        ManualEdit(folder['table'], suffix, use_edited_table, plot_mode.get() == 'custom', use_file_units.get())
 
-        def add_titles(row):
-            """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the
-            fields; in the custom mode, "Y Axes" too, and "X Axes" with the free x axis."""
-            titles = ["Enable"] + [titles_of[column] for column in columns] + (["Y Axes"] if custom else [])
-            titles += ["X Axes"] if free_columns else []
-            for index, title in enumerate(titles, start=1):
-                Label(rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
-
-        def add_axes_box(row, column, curve, index=None, letter="y"):
-            """Put on the grid the list of the y axes (letter "y") or of the x axes ("x") of the curve ((file,
-            column_id) of one of its rows), to mark them in the copy of the table: in all its files, or only in the row
-            index if given. Its button shows the marked ones, e.g. "Y1, Y3". An x axis is marked by mark_x_column."""
-            button = Menubutton(rows_frame, relief=RAISED, width=10)
-            menu = Menu(button, tearoff=0)
-            button.config(menu=menu)
-            button.grid(row=row, column=column, padx=2, pady=1)
-            rows = curve_rows(draft, file_column(draft, *curve), suffix) if index is None else draft.index == index
-            axis_names = [f"{letter.upper()}{number}" for number in (1, 2, 3)]
-
-            def in_axis(number):
-                return bool(draft.loc[rows, f"user_{letter}{number}"].any())
-
-            def show_axes():
-                marked = [name for number, name in enumerate(axis_names, start=1) if in_axis(number)]
-                button.config(text=", ".join(marked) or NO_CHOICE)
-                for number, name in enumerate(axis_names, start=1):
-                    button.marks[name].set(in_axis(number))
-
-            def mark_axis(number):
-                in_it = not in_axis(number)
-                if letter == "x":
-                    mark_x_column(draft, rows, number, in_it)
-                    for show in x_boxes:
-                        show()
-                else:
-                    draft.loc[rows, f"user_y{number}"] = in_it
-                    show_axes()
-                # Put in an axis, the curve is on again; in or out, what is chosen changed (see add_on_off_box).
-                if in_it:
-                    draft.loc[rows, "user_enabled"] = True
-                for show in on_off_boxes:
-                    show()
-
-            def clear_axes():
-                # Called by "—": takes the curve out of all the axes of the list.
-                draft.loc[rows, [f"user_{letter}{number}" for number in (1, 2, 3)]] = False
-                show_axes()
-
-            # Kept with the button: a mark that Python lets go loses its check.
-            button.marks = {name: BooleanVar(button, value=in_axis(number))
-                            for number, name in enumerate(axis_names, start=1)}
-            menu.add_command(label=NO_CHOICE, command=clear_axes)
-            for number, name in enumerate(axis_names, start=1):
-                menu.add_checkbutton(label=name, variable=button.marks[name],
-                                     command=lambda number=number: mark_axis(number))
-            if letter == "x":
-                x_boxes.append(show_axes)
-            show_axes()
-
-        def add_on_off_box(row, curve, index, lock_fields):
-            """Put on the grid the box "Enable" of the curve ((file, column_id) of one of its rows), in all its files, or
-            only in the row index if given: marked while it is on (user_enabled, which the options of the main window
-            turn on and off too, see sync_enabled). A click turns it on or off in the copy of the table; in the custom
-            mode a curve on that is in no axis is still not plotted. lock_fields(on) locks the fields of the row while
-            it is off, and frees them while it is on."""
-            rows = curve_rows(draft, file_column(draft, *curve), suffix) if index is None else draft.index == index
-            on = BooleanVar(rows_frame)
-
-            def show():
-                on.set(bool(draft.loc[rows, "user_enabled"].any()))
-                lock_fields(on.get())
-
-            def turn():
-                draft.loc[rows, "user_enabled"] = on.get()
-                show()
-
-            box = Checkbutton(rows_frame, variable=on, command=turn)
-            box.grid(row=row, column=1, padx=2, pady=1)
-            # Kept with the box: a mark that Python lets go loses its check.
-            box.on = on
-            on_off_boxes.append(show)
-            show()
-
-        def add_row(row, values, curve, index=None):
-            """Put on the grid row, from the grid column 1, the box "Enable" of the curve ((file, column_id) of one
-            of its rows, see add_on_off_box), the fields of one row of the window, with its values, and in the custom
-            mode the list of the y axes of the curve (see add_axes_box), and of its x axes with the free x axis; return
-            their texts. The fields can be changed only while the box is marked; the lists of the axes always, so a
-            curve can be put in an axis."""
-            texts = {column: StringVar(value=values[column]) for column in titles_of}
-            fields = {}
-            for grid_column, column in enumerate(columns, start=2):
-                if column == "user_kind":
-                    fields[column] = ttk.Combobox(rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
-                                                  state='readonly', width=12)
-                else:
-                    fields[column] = Entry(rows_frame, textvariable=texts[column],
-                                           width=40 if column == f"user_full_name{suffix}" else 10)
-                fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
-            if custom:
-                add_axes_box(row, 2 + len(columns), curve, index)
-                if free_columns:
-                    add_axes_box(row, 3 + len(columns), curve, index, letter="x")
-
-            def follow_kind(*_):
-                # The nm field is on only with UV.
-                fields["user_wavelength"].config(state=NORMAL if texts["user_kind"].get() == "UV" else DISABLED)
-
-            def lock_fields(plotted):
-                # Locked fields still show their values.
-                for column, field in fields.items():
-                    if not plotted:
-                        field.config(state=DISABLED)
-                    else:
-                        field.config(state='readonly' if column == "user_kind" else NORMAL)
-                if plotted and "user_wavelength" in fields:
-                    follow_kind()
-
-            # The columns (free x axis) have no kind and no nm.
-            if "user_kind" in texts:
-                texts["user_kind"].trace_add('write', follow_kind)
-            add_on_off_box(row, curve, index, lock_fields)
-            return texts
-
-        def show_rows():
-            """Make the rows of the mode chosen from the copy of the table, in place of the ones shown: by curve, the
-            titles of the columns on top; by file, a row for each file with its name and the titles of the columns,
-            the fields of its curves under them. The first grid column, of the names of the files, is there in both
-            modes (empty by curve), so the columns and the window keep their place when the mode changes."""
-            for child in rows_frame.winfo_children():
-                child.destroy()
-            x_boxes.clear()
-            on_off_boxes.clear()
-            if mode.get() == 'curve':
-                add_titles(0)
-                initial = dict(edit_rows(draft, suffix))
-                cells = {curve: add_row(row, values, curve)
-                         for row, (curve, values) in enumerate(initial.items(), start=1)}
-            else:
-                initial = {}
-                cells = {}
-                row = 0
-                for file, curves in file_rows(draft, suffix):
-                    Label(rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
-                    add_titles(row)
-                    row += 1
-                    for index, values in curves:
-                        initial[index] = values
-                        curve = (draft.at[index, "file"], draft.at[index, "column_id"])
-                        cells[index] = add_row(row, values, curve, index)
-                        row += 1
-            shown.update(mode=mode.get(), initial=initial, cells=cells)
-            canvas.yview_moveto(0)
-
-        def write_fields():
-            """Write in the copy of the table what was changed in the rows shown."""
-            edited = {key: {column: text.get() for column, text in texts.items()}
-                      for key, texts in shown['cells'].items()}
-            if shown['mode'] == 'curve':
-                apply_edits(draft, shown['initial'], edited, use_file_units.get(), suffix)
-            else:
-                apply_file_edits(draft, shown['initial'], edited, use_file_units.get())
-
-        def change_mode():
-            if mode.get() != shown['mode']:
-                write_fields()
-                show_rows()
-
-        def suggest_names():
-            """Name every row from the units of the window (see suggest_table_names)."""
-            write_fields()
-            suggest_table_names(draft, suffix)
-            show_rows()
-
-        show_rows()
-
-        def ok():
-            write_fields()
-            folder['table'] = draft
-            # A curve that became a fraction, or stopped being one, has the other bar size of the main window.
-            write_bar_sizes()
-            # The x units may have changed: the list of the Use Only X Data In box is made again.
-            refresh_x_units_box()
-            # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
-            # wavelengths still in it.
-            wavelengths = table_wavelengths(curves_of(draft))
-            chosen = kept_wavelengths(chosen_wavelengths, wavelengths)
-            # An option of the standard mode with all its curves turned off here is unmarked in the main window.
-            still_on = options_still_on(draft, chosen, all_wavelengths.get(), plot_grad.get(), plot_cond.get(),
-                                        plot_frac.get())
-            for option, name in ((all_wavelengths, "all_wavelengths"), (plot_grad, "plot_grad"),
-                                 (plot_cond, "plot_cond"), (plot_frac, "plot_frac")):
-                option.set(still_on[name])
-            fill_wavelength_list(wavelengths, still_on["wavelengths"])
-            if custom:
-                # The lists of the y axes show the curves marked in the window, now in the table, and the lists of
-                # the x axes the columns.
-                for y_axis in y_axes_columns:
-                    show_axis(y_axis)
-                for x_axis in x_axes_boxes:
-                    show_x_axis(x_axis)
-                write_typed_units()
-            window.destroy()
+    def use_edited_table(table):
+        """OK in "Manual Edit": its table is the one of the folder, and the main window follows it."""
+        folder['table'] = table
+        # A curve that became a fraction, or stopped being one, has the other bar size of the main window.
+        write_bar_sizes()
+        # The x units may have changed: the list of the Use Only X Data In box is made again.
+        refresh_x_units_box()
+        # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
+        # wavelengths still in it.
+        wavelengths = table_wavelengths(curves_of(table))
+        chosen = kept_wavelengths(chosen_wavelengths, wavelengths)
+        # An option of the standard mode with all its curves turned off here is unmarked in the main window.
+        still_on = options_still_on(table, chosen, all_wavelengths.get(), plot_grad.get(), plot_cond.get(),
+                                    plot_frac.get())
+        for option, name in ((all_wavelengths, "all_wavelengths"), (plot_grad, "plot_grad"),
+                             (plot_cond, "plot_cond"), (plot_frac, "plot_frac")):
+            option.set(still_on[name])
+        fill_wavelength_list(wavelengths, still_on["wavelengths"])
+        if plot_mode.get() == 'custom':
+            # The lists of the y axes show the curves marked in the window, now in the table, and the lists of
+            # the x axes the columns.
+            for y_axis in y_axes_columns:
+                show_axis(y_axis)
+            for x_axis in x_axes_boxes:
+                show_x_axis(x_axis)
+            write_typed_units()
 
     def open_manual_format():
-        """Window "Manual Format", with a scroll bar: the name of each curve and how it is drawn (FORMAT_COLUMNS), "By
-        Curve" in all its files or "By File" only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode,
-        each column. A choice is written in a copy of the table of the folder (set_drawing): OK makes the copy the
-        table of the folder, Cancel closes the window with no change."""
-        suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
-        draft = folder['table'].copy()
-        if shown_rows(draft, suffix).empty:
-            messagebox.showwarning("Manual Format", "Choose a Source folder with curves first")
-            return
-        window, mode, canvas, rows_frame = make_manual_window("Manual Format", lambda: show_rows(),
-                                                              lambda: suggest_names(), lambda: ok())
-
-        # The rows of each curve shown and the function that tells what is wrong with its size (None if fine), for OK.
-        size_fields = []
-        # The samples of the styles, kept while the window is open: a picture that Python lets go disappears. no_style
-        # is an empty one, so a button with a text is as big as the others.
-        style_images = {}
-        no_style = PhotoImage(width=STYLE_SAMPLE_SIZE[0], height=STYLE_SAMPLE_SIZE[1])
-
-        def name_field(rows):
-            """The name of the rows (their index) of a curve, written while it is typed, and its unit."""
-            column = f"user_full_name{suffix}"
-            field = Frame(rows_frame)
-            text = StringVar(value=drawing_text(draft, rows, column))
-            Entry(field, textvariable=text, width=40).pack(side=LEFT)
-            Label(field, text=f"({draft.at[rows[0], 'user_unit']})").pack(side=LEFT)
-
-            text.trace_add('write', lambda *_: set_drawing(draft, rows, column, text.get().strip()))
-            return field
-
-        def choice_field(rows, column):
-            """The list of choices of one column for the rows (their index) of a curve."""
-            field = ttk.Combobox(rows_frame, values=[value.capitalize() for value in FORMAT_COLUMNS[column][1]],
-                                 state='readonly', width=12)
-            field.set(drawing_text(draft, rows, column))
-            field.bind('<<ComboboxSelected>>',
-                       lambda event: set_drawing(draft, rows, column, field.get().lower()))
-            return field
-
-        def link_to_draw_as(draw_field, *show_functions):
-            """What is chosen in draw_field changes other fields of its curve: show_functions show them again."""
-            def follow_draw_as(*_):
-                for show in show_functions:
-                    show()
-
-            draw_field.bind('<<ComboboxSelected>>', follow_draw_as, add='+')
-            follow_draw_as()
-
-        def sample_image(column, style):
-            """The picture of a style (see style_sample), made only once: it is kept in style_images."""
-            if (column, style) not in style_images:
-                style_images[column, style] = PhotoImage(data=style_sample(column, style))
-            return style_images[column, style]
-
-        def style_field(rows):
-            """The style of the rows of a curve: a button with the sample of its line or of its points, which opens the
-            samples of all of them; off with no style to choose (see style_column). Returns the button and the
-            function that shows the style again."""
-            button = Menubutton(rows_frame, relief=RAISED, compound='center')
-            menu = Menu(button, tearoff=0)
-            button.config(menu=menu)
-
-            def write_style(column, style):
-                set_drawing(draft, rows, column, style)
-                show_style()
-
-            def show_style():
-                column = style_column(draft, rows)
-                menu.delete(0, END)
-                if column is None:
-                    button.config(image=no_style, text="", state=DISABLED)
-                    return
-                for style in LINE_STYLES if column == "user_line_style" else MARKERS:
-                    menu.add_command(image=sample_image(column, style),
-                                     command=lambda style=style: write_style(column, style))
-                style = drawing_text(draft, rows, column)
-                if style == AS_IN_FILES:
-                    button.config(image=no_style, text=AS_IN_FILES, state=NORMAL)
-                else:
-                    button.config(image=sample_image(column, style), text="", state=NORMAL)
-
-            return button, show_style
-
-        def color_field(rows):
-            """The color of the rows of a curve: a sample of it and a button to choose it, or the automatic one."""
-            field = Frame(rows_frame)
-            sample = Label(field, width=2, relief=SUNKEN)
-            sample.pack(side=LEFT, padx=(0, 2))
-            no_color = sample.cget('background')
-            button = Menubutton(field, relief=RAISED, width=10)
-            button.pack(side=LEFT)
-            menu = Menu(button, tearoff=0)
-            button.config(menu=menu)
-
-            def show_color():
-                text = drawing_text(draft, rows, "user_color")
-                button.config(text=text)
-                sample.config(background=no_color if text in (AUTO_COLOR, AS_IN_FILES) else text)
-
-            def write_color(color):
-                set_drawing(draft, rows, "user_color", color)
-                show_color()
-
-            def choose_color():
-                color = colorchooser.askcolor(parent=window)[1]
-                if color:
-                    write_color(color)
-
-            menu.add_command(label=AUTO_COLOR, command=lambda: write_color(""))
-            menu.add_command(label="Choose...", command=choose_color)
-            show_color()
-            return field
-
-        def size_field(rows):
-            """The size of the rows of a curve: of its lines or points (pt), or of its bars (%), see size_column. It is
-            written while it is typed, if it is a size (OK checks it). Returns the field and the function that shows
-            the size again; with bars and lines in the same curve, the field is off."""
-            field = Frame(rows_frame)
-            text = StringVar()
-            entry = Entry(field, textvariable=text, width=8)
-            entry.pack(side=LEFT)
-            unit = Label(field, width=2, anchor='w')
-            unit.pack(side=LEFT)
-
-            def problem():
-                column = size_column(draft, rows)
-                if column is None or text.get() == AS_IN_FILES:
-                    return None
-                return (bar_size_problem if column == "user_bar_size" else line_size_problem)(text.get())
-
-            def write_size(*_):
-                column = size_column(draft, rows)
-                # The size that show_size shows is not a choice of the user.
-                if column and problem() is None and text.get() not in (AS_IN_FILES, drawing_text(draft, rows, column)):
-                    set_drawing(draft, rows, column, float(text.get()))
-
-            def show_size():
-                column = size_column(draft, rows)
-                text.set(drawing_text(draft, rows, column) if column else AS_IN_FILES)
-                entry.config(state=NORMAL if column else DISABLED)
-                unit.config(text={"user_bar_size": "%", "user_line_size": "pt"}.get(column, ""))
-
-            text.trace_add('write', write_size)
-            size_fields.append((rows, problem))
-            return field, show_size
-
-        def show_rows():
-            """Make the rows of the mode chosen from the copy of the table, in place of the ones shown."""
-            for child in rows_frame.winfo_children():
-                child.destroy()
-            size_fields.clear()
-            blocks = [("Name", format_rows(draft, suffix))] if mode.get() == 'curve' else [
-                (f"File: {file}", rows) for file, rows in format_file_rows(draft, suffix)]
-            grid_row = 0
-            for title, curves in blocks:
-                Label(rows_frame, text=title).grid(row=grid_row, column=0, sticky='w', padx=2, pady=(6, 1))
-                for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=1):
-                    Label(rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
-                for grid_row, (_, rows) in enumerate(curves, start=grid_row + 1):
-                    name_field(rows).grid(row=grid_row, column=0, sticky='w', padx=(15, 10), pady=1)
-                    fields = {}
-                    for grid_column, column in enumerate(FORMAT_COLUMNS, start=1):
-                        if column == "user_color":
-                            field = color_field(rows)
-                        elif column == "user_line_size":
-                            field, show_size = size_field(rows)
-                        elif column == "user_line_style":
-                            field, show_style = style_field(rows)
-                        else:
-                            field = choice_field(rows, column)
-                        field.grid(row=grid_row, column=grid_column, padx=2, pady=1)
-                        fields[column] = field
-                    link_to_draw_as(fields["user_draw_as"], show_size, show_style)
-                grid_row += 1
-            canvas.yview_moveto(0)
-
-        def suggest_names():
-            """Name every row from the units of the table (see suggest_table_names)."""
-            suggest_table_names(draft, suffix)
-            show_rows()
-
-        def ok():
-            for rows, problem in size_fields:
-                if problem():
-                    # The name as it is now: it may have been typed in this window.
-                    name = format_rows(draft.loc[rows], suffix)[0][0]
-                    messagebox.showwarning("Manual Format", f"{name}: {problem()}", parent=window)
-                    return
-            folder['table'] = draft
-            window.destroy()
-
-        show_rows()
+        suffix = manual_suffix("Manual Format")
+        if suffix is not None:
+            ManualFormat(folder['table'], suffix, lambda table: folder.update(table=table))
 
     def list_items(kind):
         """(text, (full name, unit)) of each curve of the table of the folder of the kind ('curves': only the curves,
