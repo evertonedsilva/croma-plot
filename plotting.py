@@ -520,9 +520,14 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
 
     def draw_heights(rows, look, bar_height, widths, opacity):
         if look.draw_as != "bar":
-            heights = [y_axis.min + delta_y * bar_height] * len(rows)
-            return plot_line_or_points(rows[volume] + widths / 2, heights, look, axes, color, legend_label,
-                                       alpha=opacity)
+            x_values = rows[volume] + widths / 2
+            if look.draw_as == "line" and len(rows) == 1:
+                # A line needs two points: the one of a fraction alone is as wide as its bar would be (the last fraction
+                # of the file has no width: the mean interval).
+                start = rows[volume].iloc[0]
+                x_values = [start, start + (widths.iloc[0] or mean_interval())]
+            heights = [y_axis.min + delta_y * bar_height] * len(x_values)
+            return plot_line_or_points(x_values, heights, look, axes, color, legend_label, alpha=opacity)
         return axes.bar(rows[volume], delta_y * bar_height, color=color, label=legend_label, width=widths,
                         bottom=y_axis.min, align='edge', alpha=opacity)
 
@@ -531,12 +536,15 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     # Points in one x unit, with the width of the axes now (tight_layout changes it a little later).
     points_per_x = axes.get_window_extent().width * 72 / axes.figure.dpi / delta_x
 
-    def interval_size(part, draw_as):
-        """The size (points) of a line or of the points that is a part of the mean x interval of the fractions."""
+    def mean_interval():
+        """The mean x interval of the fractions; 0 with none."""
         # The last fraction of the file has width 0 (no next one): it does not count in the mean.
         intervals = in_range.loc[in_range['in_all'] & (in_range['bar_width'] > 0), 'bar_width']
-        interval = 0 if intervals.empty else mean_fraction_width(intervals)
-        return part * interval * points_per_x / (POINT_WIDTH if draw_as == "point" else 1)
+        return 0 if intervals.empty else mean_fraction_width(intervals)
+
+    def interval_size(part, draw_as):
+        """The size (points) of a line or of the points that is a part of the mean x interval of the fractions."""
+        return part * mean_interval() * points_per_x / (POINT_WIDTH if draw_as == "point" else 1)
 
     def mark_widths(rows, width, in_points):
         """The width of the bars; the lines and the dots go in the middle of it. In points, it is the same for all the
