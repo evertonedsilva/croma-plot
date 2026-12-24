@@ -28,14 +28,12 @@ def test_plot_config_x_unit_starts_empty_which_means_no_unit():
     assert (cfg.convert_to_unit, cfg.conversion_factor) == ("min", 0.5)
 
 
-def test_plot_config_y_axes_start_off_numeric_and_automatic():
+def test_plot_config_y_axes_start_off_and_automatic():
     # The curves of each y axis are not here: they are in the table of the folder (user_y1...).
     cfg = PlotConfig()
     # The custom y axes start off: the plot is the one of today.
     assert cfg.custom_y_axes is False
     assert not hasattr(cfg, "y1_columns")
-    # Each custom y axis starts numeric (lines); "cat" draws bars with names, like the fractions.
-    assert (cfg.y1_type, cfg.y2_type, cfg.y3_type) == ("num", "num", "num")
     # The limits of each custom y axis start automatic (True), the min and the max apart.
     assert (cfg.y1_min_auto, cfg.y1_max_auto, cfg.y2_min_auto, cfg.y2_max_auto,
             cfg.y3_min_auto, cfg.y3_max_auto) == (True,) * 6

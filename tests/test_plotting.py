@@ -451,13 +451,17 @@ def write_254_and_cond_file(folder):
 @dataclasses.dataclass
 class AxesConfig(PlotConfig):
     """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)") and the column
-    chosen in the lists of X1, X2 and X3 ((full_name, unit); () = none), which mark_axes writes in the table."""
+    chosen in the lists of X1, X2 and X3 ((full_name, unit); () = none), and the Type of Y1, Y2 and Y3 ("cat" = Text
+    Values), which mark_axes writes in the table."""
     y1_columns: tuple = ()
     y2_columns: tuple = ()
     y3_columns: tuple = ()
     x1_column: tuple = ()
     x2_column: tuple = ()
     x3_column: tuple = ()
+    y1_type: str = "num"
+    y2_type: str = "num"
+    y3_type: str = "num"
 
 
 def mark_axes(cfg, table):
@@ -471,6 +475,8 @@ def mark_axes(cfg, table):
         x_column = getattr(cfg, f"x{number}_column", ())
         if cfg.free_x and x_column:
             chroma_plot_gui.set_x_column(table, chroma_plot_gui.named_rows(table, x_column, reader.COLUMN), number)
+        if getattr(cfg, f"y{number}_type", "num") == "cat":
+            table.loc[table[f"user_y{number}"], ["user_data_type", "user_draw_as"]] = ["categorical", "bar"]
     return table
 
 

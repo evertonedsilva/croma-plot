@@ -102,9 +102,9 @@ def test_single_choice_button_text_shows_the_chosen_item_or_select_here():
 
 
 def y_axis(**changes):
-    """One custom y axis as the window shows it: nothing chosen, the unit of the files (no correction), numeric,
-    automatic limits."""
-    axis = {"chosen": [], "correct_all_checked": False, "unit": "", "type": "num",
+    """One custom y axis as the window shows it: nothing chosen, the unit of the files (no correction), automatic
+    limits."""
+    axis = {"chosen": [], "correct_all_checked": False, "unit": "",
             "limits": {"min": (True, 0.0), "max": (True, 100.0)}}
     axis.update(changes)
     return axis
@@ -116,11 +116,11 @@ def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off
     assert problem is None
 
 
-def test_custom_axes_settings_send_the_type_and_limits_of_each_axis():
-    # The curves and the typed unit are not sent here: they are in the table of the folder.
+def test_custom_axes_settings_send_the_limits_of_each_axis():
+    # The curves, the typed unit and the type are not sent here: they are in the table of the folder.
     y_axes = [
         y_axis(chosen=["Cond (mS/cm)", "pH (pH)"]),
-        y_axis(chosen=["Fraction (Fraction)"], type="cat", limits={"min": (False, 2.0), "max": (True, 100.0)}),
+        y_axis(chosen=["Fraction (Fraction)"], limits={"min": (False, 2.0), "max": (True, 100.0)}),
         y_axis(chosen=["UV 1_280 (mAU)"], correct_all_checked=True, unit="  AU ",
                limits={"min": (True, 0.0), "max": (False, 305.0)}),
     ]
@@ -128,18 +128,15 @@ def test_custom_axes_settings_send_the_type_and_limits_of_each_axis():
     assert problem is None
     assert parameters == {
         "custom_y_axes": True,
-        "y1_type": "num",
         "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
-        "y2_type": "cat",
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
-        "y3_type": "num",
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
         # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axis is off. The x columns are not sent: they are in
         # the table of the folder (user_x1...).
         "free_x": False,
     }
     # The PlotConfig takes all of them.
-    assert chroma_plot_gui.PlotConfig(**parameters).y2_type == "cat"
+    assert chroma_plot_gui.PlotConfig(**parameters).y2_min == 2.0
 
 
 def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
@@ -675,6 +672,24 @@ def test_nothing_to_plot_is_true_with_no_curve_with_a_kind_on():
 def test_nothing_to_plot_is_false_in_a_folder_with_no_curve():
     # The report of the plot says what is wrong with the folder.
     assert not chroma_plot_gui.nothing_to_plot(reader.empty_table())
+
+
+def test_fill_axis_types_make_categorical_bars_only_of_the_curves_in_an_axis_of_text_values():
+    table = screen_table()
+    table.loc[table["column_id"] == "J", "user_kind"] = "Fraction"
+    table.loc[table["column_id"].isin(["B", "H"]), "user_y2"] = True
+
+    def bars(*types):
+        chroma_plot_gui.fill_axis_types(table, [{"type": axis_type} for axis_type in types])
+        return list(table.loc[(table["user_data_type"] == "categorical") & (table["user_draw_as"] == "bar"),
+                              "column_id"])
+
+    # The fraction (J) is always one, by its kind.
+    assert bars("num", "cat", "num") == ["B", "H", "J"]
+    # Back to "Numeric", or in the standard mode (no axis): each curve is drawn as its kind again.
+    assert bars("num", "num", "num") == ["J"]
+    assert bars("num", "cat", "num") == ["B", "H", "J"]
+    assert bars() == ["J"]
 
 
 def test_fill_column_full_names_gives_the_full_name_only_to_a_column_whose_unit_was_changed():

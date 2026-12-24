@@ -270,7 +270,6 @@ class CurveStyle:
 
 
 NUMERIC_LINE = CurveStyle()
-CATEGORICAL_BAR = CurveStyle("categorical", "bar")
 
 
 def table_styles(table, file_name):
@@ -802,16 +801,12 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
 
     axes_curves has, for each y axis, its curves as (name, x column, y column, unit); at least one curve.
     x_label is the label of the x axis. Each axis has its own typed limits. styles are y column -> CurveStyle (see
-    table_styles); an axis of type "cat" (Text Values) draws all its curves as bars with names. Returns what was
-    drawn, for the legend. Raises ValueError when no curve can be drawn (see drawable_curves).
+    table_styles). Returns what was drawn, for the legend. Raises ValueError when no curve can be drawn (see
+    drawable_curves).
     """
     data_raw = data_raw.copy()
-    types = (cfg.y1_type, cfg.y2_type, cfg.y3_type)
-    axes_styles = [{column: CATEGORICAL_BAR for column in styles} if axis_type == "cat" else styles
-                   for axis_type in types]
     names = {column: name for found in axes_curves for name, _, column, _ in found}
-    axes_curves = [drawable_curves(data_raw, found, axis_styles, names.get, warn)
-                   for found, axis_styles in zip(axes_curves, axes_styles)]
+    axes_curves = [drawable_curves(data_raw, found, styles, names.get, warn) for found in axes_curves]
     if not any(axes_curves):
         raise ValueError("none of the chosen curves has values to plot")
     all_curves = [curve for found in axes_curves for curve in found]
@@ -837,7 +832,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
               (cfg.y2_min_auto, cfg.y2_min, cfg.y2_max_auto, cfg.y2_max),
               (cfg.y3_min_auto, cfg.y3_min, cfg.y3_max_auto, cfg.y3_max))
     legend_items = []
-    for position, (found, axis_styles, axis_limits) in enumerate(zip(axes_curves, axes_styles, limits), start=1):
+    for position, (found, axis_limits) in enumerate(zip(axes_curves, limits), start=1):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
@@ -848,7 +843,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
         curves = [(name, volume, column) for name, volume, column, _ in found]
         # The names of the categorical curves have no y value: the axis is the one of the numeric curves, or, with none,
         # from 0 to 1.
-        numeric = [curve for curve in curves if axis_styles[column_of(curve)].is_numeric]
+        numeric = [curve for curve in curves if styles[column_of(curve)].is_numeric]
         y_axis = FRACTION_AXIS
         if numeric:
             y_axis = manual_y_limits(f"Y{position}", curves_axis(data_raw, numeric, x_axis), *axis_limits)
@@ -856,7 +851,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
         # fractions.
         colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] if curve in numeric else 'b'
                   for i, curve in enumerate(curves)]
-        legend_items += plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes, axis_styles)
+        legend_items += plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes, styles)
     # The numbers of the x axis shown in the figure are the ones of the main axes: they take the style always,
     # whatever the y axes with curves.
     plt.setp(main_axes.get_xticklabels(), **tick_style(cfg))

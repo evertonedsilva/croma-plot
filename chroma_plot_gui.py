@@ -273,8 +273,8 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_chosen=(False, False, F
     """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
     custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
-    a dict with chosen (the curves), type ("num" or "cat") and limits ({"min": (auto, value), "max": (auto, value)}).
-    The curves and the typed unit are not sent: they are in the table of the folder (user_y1..., fill_typed_units).
+    a dict with chosen (the curves) and limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed
+    unit and the type are not sent: they are in the table of the folder (user_y1..., fill_typed_units, fill_axis_types).
     free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_chosen then says, for X1, X2 and X3, if the axis has a column
     in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the reason why
     the plot cannot go on, or None.
@@ -283,7 +283,6 @@ def custom_axes_settings(custom, y_axes, free_x=False, x_chosen=(False, False, F
         return {"custom_y_axes": False}, None
     parameters = {"custom_y_axes": True, "free_x": free_x}
     for number, axis in enumerate(y_axes, start=1):
-        parameters[f"y{number}_type"] = axis["type"]
         for limit in ("min", "max"):
             auto, value = axis["limits"][limit]
             parameters[f"y{number}_{limit}_auto"] = auto
@@ -315,6 +314,21 @@ def fill_typed_units(table, y_axes, use_file_units, start_again=True):
         typed_unit = axis["unit"].strip() if axis["correct_all_checked"] else ""
         if typed_unit:
             table.loc[table[f"user_y{number}"], "user_unit"] = typed_unit
+
+
+def fill_axis_types(table, y_axes):
+    """Write in the table of the folder (see scan_folder) how each curve is drawn: user_data_type and user_draw_as.
+
+    What was written before does not count: every row is drawn as its kind (user_kind, see drawing_of_kind). Then the
+    rows in each y axis (user_y1, user_y2, user_y3) of type "cat" ("Text Values") are categorical, drawn as bars.
+    y_axes are Y1, Y2 and Y3, with their type ("num" or "cat"); none in the standard mode, which has no such type."""
+    drawings = [drawing_of_kind(kind) for kind in table["user_kind"]]
+    table["user_data_type"] = [data_type for data_type, _ in drawings]
+    table["user_draw_as"] = [draw_as for _, draw_as in drawings]
+    for number, axis in enumerate(y_axes, start=1):
+        if axis["type"] == "cat":
+            in_axis = table[f"user_y{number}"].astype(bool)
+            table.loc[in_axis, ["user_data_type", "user_draw_as"]] = ["categorical", "bar"]
 
 
 def file_column(table, file, column_id):
@@ -1384,8 +1398,10 @@ def create_interface():
         type_row = Frame(column)
         type_row.grid(column=0, row=4, columnspan=4, sticky='w')
         Label(type_row, text="Type:").pack(side=LEFT)
-        Radiobutton(type_row, text="Numeric", variable=axis_type, value='num').pack(side=LEFT)
-        Radiobutton(type_row, text="Text Values", variable=axis_type, value='cat').pack(side=LEFT)
+        Radiobutton(type_row, text="Numeric", variable=axis_type, value='num',
+                    command=lambda: write_axis_types()).pack(side=LEFT)
+        Radiobutton(type_row, text="Text Values", variable=axis_type, value='cat',
+                    command=lambda: write_axis_types()).pack(side=LEFT)
         # Limits of the axis: automatic, or typed by the user (the field is on only with "Custom:").
         limits = {}
         limit_fields = {}
@@ -1513,12 +1529,19 @@ def create_interface():
         # The names of the columns (free x axis) follow their units, until "Edit Curves - Manual" is opened.
         if not edit_state['edit_window_opened']:
             fill_column_full_names(folder['table'])
+        write_axis_types()
+
+    def write_axis_types():
+        # The Type of the custom y axes writes in the table of the folder as soon as it is clicked, a curve of an axis
+        # is marked or the mode changes. The standard mode does not have it: its curves are drawn as their kinds.
+        custom = plot_mode.get() == 'custom'
+        fill_axis_types(folder['table'], [{"type": y_axis['type'].get()} for y_axis in y_axes_columns] if custom else [])
 
     def y_axis_values(y_axis):
         """What the window shows of a custom y axis, as custom_axes_settings wants it."""
         return {"chosen": [y_axis['columns'][label] for label in axis_labels(y_axis)],
                 "correct_all_checked": y_axis['correct_all_unit'].get(),
-                "unit": y_axis['unit'].get(), "type": y_axis['type'].get(),
+                "unit": y_axis['unit'].get(),
                 "limits": {limit: (auto.get(), value.get()) for limit, (auto, value) in y_axis['limits'].items()}}
 
     def fill_curve_list(y_axis, items):

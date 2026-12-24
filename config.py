@@ -40,11 +40,7 @@ class PlotConfig:
     # user_x3). Used only with custom_y_axes.
     free_x: bool = False
     # The curves of each custom y axis are not here: they are in the table of the folder (user_y1, user_y2, user_y3).
-    # Type of each custom y axis: "num" = lines (like the wavelengths); "cat" = bars with names (like the
-    # fractions). Used only with custom_y_axes.
-    y1_type: str = "num"
-    y2_type: str = "num"
-    y3_type: str = "num"
+    # How each curve is drawn is in the table too (user_data_type, user_draw_as).
     # Limits of each custom y axis, like the ones of the standard plot below (True = automatic,
     # False = use the value). Used only with custom_y_axes.
     y1_min_auto: bool = True
