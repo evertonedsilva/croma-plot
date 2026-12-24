@@ -191,10 +191,16 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
         # Only the fraction curve has its field on, with the fractions of the main window.
         field = next(entry for entry in widgets(manual, tkinter.Entry) if entry.get() == "2,3,4,5")
         assert str(field["state"]) == "normal"
-        field.delete(0, "end")
-        field.insert(0, "1,2")
+        next(button for button in widgets(manual, tkinter.Button)
+             if button["text"] == "Pick" and button["state"] == "normal").invoke()
+        picker = next(child for child in window.winfo_children()
+                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Fractions")
+        named(picker, tkinter.Checkbutton, "1").invoke()
+        named(picker, tkinter.Button, "OK").invoke()
+        # "Manual Curve Edit" keeps the main window waiting.
+        assert window.grab_current() == manual
         named(manual, tkinter.Button, "OK").invoke()
-        assert main_field.get() == "1,2"
+        assert main_field.get() == "1,2,3,4,5"
 
     use_window(text, steps)
 

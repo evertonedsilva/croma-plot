@@ -6,7 +6,7 @@ from tkinter import scrolledtext
 from tkinter import ttk
 
 from config import PlotConfig
-from plotting import check_and_process_files_to_plot, parse_selected_fractions
+from plotting import check_and_process_files_to_plot
 from reader import COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, scan_folder, table_wavelengths
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
@@ -14,7 +14,7 @@ from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_
                        fill_selected_fractions,
                        fill_typed_units, fill_x_units,
                        folder_fractions, folder_message, folders_missing, font_sizes_problem,
-                       forget_drawings_of_axis, fractions_list_problem,
+                       forget_drawings_of_axis,
                        installed_fonts, kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
                        line_size_problem, named_rows, NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem,
                        options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
@@ -23,7 +23,7 @@ from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_
                        single_choice_button_text,
                        standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
                        without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
-from manual_windows import ChooseFractions, ManualEdit, ManualFormat, MarksFormat, NamesFormat
+from manual_windows import ManualEdit, ManualFormat, MarksFormat, NamesFormat, pick_fractions
 
 # Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
 # "Select ..." always fits.
@@ -512,12 +512,7 @@ class PlotOptions:
         if self.found_fractions is None:
             self.found_fractions = folder_fractions(self.window.folder['table'],
                                                     self.window.folders.source_dir_var.get())
-        problem = fractions_list_problem(self.found_fractions)
-        if problem:
-            messagebox.showwarning("Pick Fractions", problem)
-            return
-        ChooseFractions(self.found_fractions, parse_selected_fractions(self.fraction_names_user.get()),
-                        self.fraction_names_user.set)
+        pick_fractions(self.found_fractions, self.fraction_names_user)
 
     def keep_plot_options_by_mode(self, opened):
         """Opening the PLOT OPTIONS block shows all of its widgets; in the custom mode the frame of the
@@ -1399,7 +1394,7 @@ class MainWindow:
             copy_full_names(self.folder['table'])
             self.edit_state['edit_window_opened'] = True
         ManualEdit(self.folder['table'], suffix, self.use_edited_table, self.options.plot_mode.get() == 'custom',
-                   self.options.use_file_units.get())
+                   self.options.use_file_units.get(), self.folders.source_dir_var.get())
 
     def use_edited_table(self, table):
         """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""

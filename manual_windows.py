@@ -5,10 +5,10 @@ from tkinter import colorchooser
 from tkinter import messagebox
 from tkinter import ttk
 
-from plotting import is_non_fraction, LINE_STYLES, MARKERS
+from plotting import is_non_fraction, LINE_STYLES, MARKERS, parse_selected_fractions
 from reader import COLUMN
-from gui_rules import (selected_format_problem, SELECTED_FORMAT_FIELDS, selected_fractions_problem,
-                       SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
+from gui_rules import (folder_fractions, fractions_list_problem, selected_format_problem, SELECTED_FORMAT_FIELDS,
+                       selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
                        format_rows, has_size_units, mark_x_column, NO_CHOICE, set_drawing, set_size_unit, size_column,
@@ -109,8 +109,9 @@ class ManualEdit(ManualWindow):
     Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, custom, use_file_units):
+    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder):
         super().__init__(table, suffix, when_ok)
+        self.folder = folder
         self.custom = custom
         self.use_file_units = use_file_units
         # The first grid column has the names of the files: the same width in both modes (see show_rows).
@@ -212,6 +213,12 @@ class ManualEdit(ManualWindow):
                 fields[column] = Entry(self.rows_frame, textvariable=texts[column],
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
             fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
+        if "user_selected_fractions" in fields:
+            # The fractions of the files of the row: the type chosen here may not be in the copy of the table yet.
+            fields["pick"] = Button(self.rows_frame, text="Pick", command=lambda: pick_fractions(folder_fractions(
+                self.draft.loc[self.rows_of(curve, index)].assign(user_kind="Fraction"), self.folder),
+                texts["user_selected_fractions"]))
+            fields["pick"].grid(row=row, column=2 + len(self.columns), padx=2, pady=1)
         if self.custom:
             self.add_axes_box(row, 2 + len(self.columns), curve, index)
             if self.free_columns:
@@ -219,7 +226,7 @@ class ManualEdit(ManualWindow):
 
         def follow_kind(*_):
             # The nm field is on only with UV, and the selected fractions only with Fraction.
-            for column, kind in (("user_wavelength", "UV"), ("user_selected_fractions", "Fraction")):
+            for column, kind in (("user_wavelength", "UV"), ("user_selected_fractions", "Fraction"), ("pick", "Fraction")):
                 if column in fields:
                     fields[column].config(state=NORMAL if texts["user_kind"].get() == kind else DISABLED)
 
@@ -392,6 +399,15 @@ class MarksFormat(SelectedFormat):
             box.config(state='readonly' if chosen else DISABLED)
 
 
+def pick_fractions(names, text):
+    """Open "Pick Fractions" with the fractions of names, for the text (StringVar) of a field, or tell why it cannot."""
+    problem = fractions_list_problem(names)
+    if problem:
+        messagebox.showwarning("Pick Fractions", problem)
+    else:
+        ChooseFractions(names, parse_selected_fractions(text.get()), text.set)
+
+
 class ChooseFractions:
     """Window "Pick Fractions": a box to mark for each fraction of names, with the ones in chosen marked. OK gives the
     marked ones to when_ok, as the text of the field "Selected Fractions"; Cancel closes with no change."""
@@ -401,7 +417,10 @@ class ChooseFractions:
         self.when_ok = when_ok
         self.window = Toplevel()
         self.window.title("Pick Fractions")
-        # While it is open, the main window waits.
+        # While it is open, the window that opened it waits; "Manual Edit" then goes on keeping the main window waiting.
+        opener = self.window.grab_current()
+        if opener:
+            self.window.bind('<Destroy>', lambda event: opener.grab_set())
         self.window.grab_set()
         self.marks = {name: BooleanVar(self.window, value=name in chosen) for name in names}
 
