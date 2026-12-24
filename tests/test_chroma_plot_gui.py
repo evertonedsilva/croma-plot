@@ -53,7 +53,7 @@ def test_default_wavelengths_marks_only_the_preferred_wavelength():
 
 
 def test_kept_wavelengths_keeps_marked_the_ones_still_in_the_list_in_their_order():
-    # After "Edit Curves - Manual": 254 is gone, 280 and 220 stay marked; 300, new, is not marked.
+    # After "Manual Edit": 254 is gone, 280 and 220 stay marked; 300, new, is not marked.
     assert chroma_plot_gui.kept_wavelengths(['280', '254', '220'], ['220', '280', '300']) == ['280', '220']
     assert chroma_plot_gui.kept_wavelengths(['254'], ['280']) == []
 
@@ -232,7 +232,7 @@ def test_fill_typed_units_starts_from_the_units_of_the_files_so_unmarking_correc
 
 
 def test_fill_typed_units_without_start_again_keeps_the_units_and_only_gives_the_typed_ones():
-    # After "Edit Curves - Manual" was opened: the unit typed in it stays, and unmarking Correct All Y1 keeps "AU".
+    # After "Manual Edit" was opened: the unit typed in it stays, and unmarking Correct All Y1 keeps "AU".
     table = two_curves_table()
     table.loc[named(table, "UV (mAU)"), "user_unit"] = "mV"
     fill_units_of_axes(table, [y_axis(chosen=["Cond (mS/cm)"], correct_all_checked=True, unit="AU"),
@@ -328,7 +328,7 @@ def test_fill_x_units_starts_from_the_units_of_the_files_so_unmarking_correct_al
 
 
 def test_fill_x_units_without_start_again_keeps_the_units_when_correct_all_x_is_unmarked():
-    # After "Edit Curves - Manual" was opened: unmarking Correct All X keeps "min".
+    # After "Manual Edit" was opened: unmarking Correct All X keeps "min".
     table = x_units_table()
     chroma_plot_gui.fill_x_units(table, "min", correct_all=True, start_again=False)
     chroma_plot_gui.fill_x_units(table, "", correct_all=False, start_again=False)
@@ -358,7 +358,7 @@ def edit_table():
     return reader.make_table(rows, ["file", "name_curve"])
 
 
-# The curves of edit_table, as "Edit Curves - Manual" by curve gives them: (file, column_id) of their first row.
+# The curves of edit_table, as "Manual Edit" by curve gives them: (file, column_id) of their first row.
 UV_X, COND_X, EXTRA_X = ("a.asc", "B"), ("a.asc", "D"), ("a.asc", "F")
 
 
@@ -540,7 +540,7 @@ def columns_edit_table():
     return reader.make_table(rows, ["file", "column_id"])
 
 
-# The columns of columns_edit_table, as "Edit Curves - Manual" by column gives them: (file, column_id) of their first
+# The columns of columns_edit_table, as "Manual Edit" by column gives them: (file, column_id) of their first
 # row.
 TIME, UV = ("a.asc", "A"), ("a.asc", "B")
 
@@ -627,7 +627,7 @@ def test_set_x_column_makes_the_rows_the_x_axis_of_their_files_and_unmarks_the_o
 
 
 def test_mark_x_column_marks_with_set_x_column_and_unmarks_only_the_rows():
-    # Edit Curves - Manual: a click on X1 of a column marks it (the other columns of its files are unmarked) or
+    # Manual Edit: a click on X1 of a column marks it (the other columns of its files are unmarked) or
     # unmarks it (the others stay as they are).
     table = columns_edit_table()
     chroma_plot_gui.mark_x_column(table, table.index == 1, 1, True)
@@ -882,7 +882,7 @@ def test_screen_choice_rows_follow_the_options_of_the_window():
 
 
 def test_options_still_on_unmark_an_option_with_all_its_curves_off():
-    # Edit Curves - Manual turned off the UV 280 and the Cond: "280" and "Plot Conductivity" are unmarked; "254"
+    # Manual Edit turned off the UV 280 and the Cond: "280" and "Plot Conductivity" are unmarked; "254"
     # and "Plot Gradient" keep a curve on.
     table = screen_table()
     table["user_enabled"] = ~table["column_id"].isin(["B", "H"])
@@ -942,7 +942,7 @@ def test_table_x_units_are_the_user_x_units_of_the_curves_with_no_unit_last():
     # A curve in ml and one with no unit (NaN): "—" comes last, to plot only the curves with no unit.
     table = x_units_table()
     assert chroma_plot_gui.table_x_units(table) == ["ml", chroma_plot_gui.NO_X_UNIT]
-    # A unit corrected in the table (e.g. by "Edit Curves - Manual") is in the list.
+    # A unit corrected in the table (e.g. by "Manual Edit") is in the list.
     # "—" is always the last option, even when every curve has a unit.
     table["user_x_unit"] = ["min", "ml"]
     assert chroma_plot_gui.table_x_units(table) == ["ml", "min", chroma_plot_gui.NO_X_UNIT]
@@ -1130,14 +1130,14 @@ def test_bars_problem_is_none_for_selected_bars_in_range(size, height, opacity):
 
 @pytest.mark.parametrize("size, height, opacity, problem", [
     ("abc", "20", "50", "Selected Frac Bar Size must be a number"),
-    ("80", "", "50", "Selected Frac Bar Height must be a number"),
-    ("80", "20", "nan", "Selected Frac Bar Opacity must be a number"),
+    ("80", "", "50", "Selected Frac Mark Height must be a number"),
+    ("80", "20", "nan", "Selected Frac Mark Opacity must be a number"),
     ("0", "20", "50", "Selected Frac Bar Size must be above 0 and up to 1000"),
     ("1000.5", "20", "50", "Selected Frac Bar Size must be above 0 and up to 1000"),
-    ("80", "-1", "50", "Selected Frac Bar Height must be above 0 and up to 1000"),
-    ("80", "1001", "50", "Selected Frac Bar Height must be above 0 and up to 1000"),
-    ("80", "20", "-1", "Selected Frac Bar Opacity must be between 0 and 100"),
-    ("80", "20", "101", "Selected Frac Bar Opacity must be between 0 and 100"),
+    ("80", "-1", "50", "Selected Frac Mark Height must be above 0 and up to 1000"),
+    ("80", "1001", "50", "Selected Frac Mark Height must be above 0 and up to 1000"),
+    ("80", "20", "-1", "Selected Frac Mark Opacity must be between 0 and 100"),
+    ("80", "20", "101", "Selected Frac Mark Opacity must be between 0 and 100"),
 ])
 def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, opacity, problem):
     assert selected_bars_problem(size, height, opacity) == problem
@@ -1145,7 +1145,7 @@ def test_bars_problem_names_the_selected_bars_field_that_is_wrong(size, height, 
 
 @pytest.mark.parametrize("message, expected", [
     ("DPI must be a number", "must be a number"),
-    ("Name Label Distance (% Bar Height) must be between -1000 and 1000", "must be between -1000 and 1000"),
+    ("Name Label Distance (% Mark Height) must be between -1000 and 1000", "must be between -1000 and 1000"),
     ("Legend Columns must be an integer between 1 and 7", "must be an integer between 1 and 7"),
     ("Fractions list is empty", "Fractions list is empty"),
     ("Figure size out of range: check Width, Height or DPI", "Figure size out of range: check Width, Height or DPI"),
@@ -1291,10 +1291,10 @@ def test_bars_problem_is_none_for_text_values_bars_in_range(width, height, opaci
 
 @pytest.mark.parametrize("width, height, opacity, problem", [
     ("abc", "20", "50", "Bar Width must be a number"),
-    ("80", "0", "50", "Bar Height must be above 0 and up to 1000"),
+    ("80", "0", "50", "Mark Height must be above 0 and up to 1000"),
     ("1001", "20", "50", "Bar Width must be above 0 and up to 1000"),
-    ("80", "20", "101", "Bar Opacity must be between 0 and 100"),
-    ("80", "20", "-1", "Bar Opacity must be between 0 and 100"),
+    ("80", "20", "101", "Mark Opacity must be between 0 and 100"),
+    ("80", "20", "-1", "Mark Opacity must be between 0 and 100"),
 ])
 def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, opacity, problem):
     assert text_values_bars_problem(width, height, opacity) == problem
@@ -1334,10 +1334,10 @@ def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance
 
 
 @pytest.mark.parametrize("size, distance, oscillate, position, problem", [
-    ("abc", "20", "75", "75", "Name Label Size (% Bar Width) must be a number"),
-    ("0", "20", "75", "75", "Name Label Size (% Bar Width) must be above 0 and up to 1000"),
-    ("1001", "20", "75", "75", "Name Label Size (% Bar Width) must be above 0 and up to 1000"),
-    ("100", "1001", "75", "75", "Name Label Distance (% Bar Height) must be between -1000 and 1000"),
+    ("abc", "20", "75", "75", "Name Label Size (% X Interval) must be a number"),
+    ("0", "20", "75", "75", "Name Label Size (% X Interval) must be above 0 and up to 1000"),
+    ("1001", "20", "75", "75", "Name Label Size (% X Interval) must be above 0 and up to 1000"),
+    ("100", "1001", "75", "75", "Name Label Distance (% Mark Height) must be between -1000 and 1000"),
     ("100", "20", "-1001", "75", "Name Label Height Oscillate must be between -1000 and 1000"),
     ("100", "20", "75", "1001", "Name Label Position must be between -1000 and 1000"),
 ])

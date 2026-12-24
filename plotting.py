@@ -1043,8 +1043,8 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                                                   cfg.conversion_factor)
     find = partial(find_table_curve, table_found, elution_unit=elution_unit)
 
-    # The curves plotted are the ones on (user_enabled): the options of the window turn them on, and Edit Curves -
-    # Manual can turn each one on or off. The warnings of what is missing are only for the options: a curve turned
+    # The curves plotted are the ones on (user_enabled): the options of the window turn them on, and Manual
+    # Edit can turn each one on or off. The warnings of what is missing are only for the options: a curve turned
     # off in this file is not missing (file_rows has them all, on or off).
     file_rows = table[table["file"] == os.path.basename(file_path)]
     for wavelength in missing_wavelengths(cfg, set(file_rows.loc[file_rows["user_kind"] == "UV", "user_wavelength"])):

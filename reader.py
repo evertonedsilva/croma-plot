@@ -506,7 +506,7 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # Then user_y1, user_y2 and user_y3: the curve is in the custom y axis in this file (True or False, False at the
 # start). Then user_x1, user_x2 and user_x3: the column is the x axis of the pair of the free x axis in this file (at
 # most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
-# at the start; "Enable" of "Edit Curves - Manual" turns it off). Then data_type ("numeric", or "categorical" for a
+# at the start; "Enable" of "Manual Edit" turns it off). Then data_type ("numeric", or "categorical" for a
 # column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
 # drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
 # Format", so the Type of a custom axis no longer changes them by itself (False at the start). Last, color (e.g.

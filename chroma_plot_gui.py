@@ -104,7 +104,7 @@ MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
 # Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
 FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
-# "Edit Curves - Manual": the columns of the table that it edits, in the order of the window, and their titles; the
+# "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
@@ -170,7 +170,7 @@ def x_unit_state(units):
 
 def table_x_units(table):
     """Units of the "Use Only X Data In" box: the user_x_unit of the curves of the table of the folder (see
-    scan_folder), so a unit corrected by "Edit Curves - Manual" or "Correct All X Units To" is in it, each one once, as
+    scan_folder), so a unit corrected by "Manual Edit" or "Correct All X Units To" is in it, each one once, as
     sort_units gives them, with NO_X_UNIT always last, to plot only the curves with no unit (NO_UNIT), e.g.
     ["ml", "min", "—"]. No curve with a unit: an empty list."""
     units = sort_units(set(curves_of(table)["user_x_unit"]) - {"", NO_UNIT})
@@ -225,7 +225,7 @@ def default_wavelengths(wavelengths):
 
 
 def kept_wavelengths(chosen, wavelengths):
-    """Wavelengths marked when the list is made again after "Edit Curves - Manual": the chosen ones that are still
+    """Wavelengths marked when the list is made again after "Manual Edit": the chosen ones that are still
     in the wavelengths, in the order they were marked; the others are unmarked."""
     return [wavelength for wavelength in chosen if wavelength in wavelengths]
 
@@ -317,8 +317,8 @@ def fill_typed_units(table, y_axes, use_file_units, start_again=True):
 
     With start_again, what was written before does not count: with use_file_units ("Use File Units" marked)
     every row takes the unit of its file (unit of the table); without it, a row with a kind (user_kind) takes the
-    fixed unit of its kind (FIXED_UNITS), and the others the unit of the file. Without start_again (after "Edit
-    Curves - Manual" was opened) every row keeps its unit. Then the rows in each y axis (user_y1, user_y2, user_y3)
+    fixed unit of its kind (FIXED_UNITS), and the others the unit of the file. Without start_again (after
+    "Manual Edit" was opened) every row keeps its unit. Then the rows in each y axis (user_y1, user_y2, user_y3)
     that has "Correct All Yn Units To" on take the unit typed for that axis, whatever use_file_units. y_axes are Y1,
     Y2 and Y3, with correct_all_checked and unit (the typed one); a row in more than one of these axes takes the unit
     of the last one."""
@@ -412,7 +412,7 @@ def bar_size_problem(text):
 def fill_bar_sizes(table, fraction_size, other_size, custom):
     """Write in the table of the folder the user_bar_size of the curves that did not get one in "Manual Format"
     (user_bar_sized): fraction_size, the text of "Selected Frac Bar Size", for the fractions of the standard mode, and
-    other_size, the text of "Bar Width" (TEXT VALUES), for the others and for every curve of the custom mode. While
+    other_size, the text of "Bar Width" (FORMAT), for the others and for every curve of the custom mode. While
     one of them is not a size, e.g. the user is typing, nothing changes."""
     if bar_size_problem(fraction_size) or bar_size_problem(other_size):
         return
@@ -506,7 +506,7 @@ def set_x_column(table, rows, number):
 
 
 def mark_x_column(table, rows, number, on):
-    """A click on the x axis number (1, 2 or 3) of the rows of the table in "Edit Curves - Manual": on, the rows are
+    """A click on the x axis number (1, 2 or 3) of the rows of the table in "Manual Edit": on, the rows are
     that x axis in their files (see set_x_column); off, only the rows stop being it."""
     if on:
         set_x_column(table, rows, number)
@@ -521,7 +521,7 @@ def fill_x_units(table, x_unit, correct_all, start_again=True):
     x_unit is as x_unit_settings gives it. correct_all: the "Correct All X Units To" button is marked, with the
     conversion on or off; every curve then takes x_unit (the typed unit), whatever the unit of its file. Without it,
     with start_again every curve has the unit of its file (x_unit of the table), so what was written before does not
-    count; without start_again (after "Edit Curves - Manual" was opened) every curve keeps its unit.
+    count; without start_again (after "Manual Edit" was opened) every curve keeps its unit.
     """
     if correct_all:
         table["user_x_unit"] = x_unit
@@ -566,31 +566,31 @@ def suggest_table_names(table, suffix):
 
 def copy_full_names(table):
     """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: done at the
-    first click on "Edit Curves - Manual" after the folder is read, so the window shows and edits the full names."""
+    first click on "Manual Edit" after the folder is read, so the window shows and edits the full names."""
     write_names(table, table[f"full_name{CURVE}"], CURVE)
 
 
 def with_kind_texts(table):
-    """The table with each user_kind as its text in EDIT_KINDS, as "Edit Curves - Manual" shows it: a curve with no
+    """The table with each user_kind as its text in EDIT_KINDS, as "Manual Edit" shows it: a curve with no
     kind or "UV_extra" has an empty text."""
     kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
     return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
 
 
 def edit_columns(suffix):
-    """The columns of the table that "Edit Curves - Manual" edits, with their titles: EDIT_COLUMNS for the curves
+    """The columns of the table that "Manual Edit" edits, with their titles: EDIT_COLUMNS for the curves
     (suffix CURVE), FREE_EDIT_COLUMNS for the columns of the free x axis (COLUMN)."""
     return EDIT_COLUMNS if suffix == CURVE else FREE_EDIT_COLUMNS
 
 
 def shown_rows(table, suffix):
-    """The rows of the table that "Edit Curves - Manual" shows: the curves (suffix CURVE, see curves_of), with the
+    """The rows of the table that "Manual Edit" shows: the curves (suffix CURVE, see curves_of), with the
     kind as with_kind_texts gives it, or every column (COLUMN)."""
     return with_kind_texts(curves_of(table)) if suffix == CURVE else table
 
 
 def file_rows(table, suffix=CURVE):
-    """The rows of "Edit Curves - Manual" by file for the curves (suffix CURVE) or the columns (COLUMN) of the table of
+    """The rows of "Manual Edit" by file for the curves (suffix CURVE) or the columns (COLUMN) of the table of
     the folder (see scan_folder and shown_rows): each file, in the order of the table, as (file, [(index of the row of
     a curve of the file, {column of edit_columns: text of its cell})]). Each cell has the value of its file."""
     shown = shown_rows(table, suffix)
@@ -600,7 +600,7 @@ def file_rows(table, suffix=CURVE):
 
 
 def edit_rows(table, suffix=CURVE):
-    """The rows of "Edit Curves - Manual" for the curves (suffix CURVE) or the columns (COLUMN) of the table of the
+    """The rows of "Manual Edit" for the curves (suffix CURVE) or the columns (COLUMN) of the table of the
     folder (see scan_folder and shown_rows): one for each curve (its full name and unit, as the files have them, see
     table_full_name), in the order of the table, as ((file, column_id) of its first row, {column of edit_columns: text
     of its cell}).
@@ -618,7 +618,7 @@ def edit_rows(table, suffix=CURVE):
 
 
 def apply_edits(table, initial, edited, use_file_units, suffix=CURVE):
-    """Write in the table of the curves of the folder what "Edit Curves - Manual" got at OK, in every file of each
+    """Write in the table of the curves of the folder what "Manual Edit" got at OK, in every file of each
     curve (suffix CURVE) or column (COLUMN). initial and edited are (file, column_id) -> {column of edit_columns: text},
     as edit_rows gives them and as they are at OK.
 
@@ -632,7 +632,7 @@ def apply_edits(table, initial, edited, use_file_units, suffix=CURVE):
 
 
 def apply_file_edits(table, initial, edited, use_file_units):
-    """Write in the table of the curves of the folder what "Edit Curves - Manual" by file got, each row only in its
+    """Write in the table of the curves of the folder what "Manual Edit" by file got, each row only in its
     file. initial and edited are index of the row -> {column of EDIT_COLUMNS: text}, as file_rows gives them and as
     they are at the end; the cells are written as in apply_edits."""
     for index, cells in edited.items():
@@ -640,7 +640,7 @@ def apply_file_edits(table, initial, edited, use_file_units):
 
 
 def write_cells(table, rows, initial, cells, use_file_units):
-    """Write the cells of one row of "Edit Curves - Manual" (column of EDIT_COLUMNS -> text, initial as the window
+    """Write the cells of one row of "Manual Edit" (column of EDIT_COLUMNS -> text, initial as the window
     showed them) in the rows of the table, as apply_edits says."""
     changed = {column: text.strip() for column, text in cells.items()
                if text != initial[column] and text != AS_IN_FILES}
@@ -682,7 +682,7 @@ def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond
 
 
 def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
-    """The options of the standard mode after OK in "Edit Curves - Manual": an option whose curves are all off
+    """The options of the standard mode after OK in "Manual Edit": an option whose curves are all off
     (user_enabled) is unmarked, so the main window does not show a choice that will not be plotted. Returns them as a
     dict: wavelengths (the ones that keep a UV curve on, in their order), all_wavelengths, plot_grad, plot_cond and
     plot_frac."""
@@ -824,13 +824,13 @@ def show_report(text, title="Plot report"):
 # adds the typed text to each one and gives them to range_problem.
 BAR_PERCENT_FIELDS = (
     ("Selected Frac Bar Size", 0, MAX_BAR_PERCENT, False),
-    ("Selected Frac Bar Height", 0, MAX_BAR_PERCENT, False),
-    ("Selected Frac Bar Opacity", 0, 100, True),
+    ("Selected Frac Mark Height", 0, MAX_BAR_PERCENT, False),
+    ("Selected Frac Mark Opacity", 0, 100, True),
     ("Bar Width", 0, MAX_BAR_PERCENT, False),
-    ("Bar Height", 0, MAX_BAR_PERCENT, False),
-    ("Bar Opacity", 0, 100, True),
-    ("Name Label Size (% Bar Width)", 0, MAX_BAR_PERCENT, False),
-    ("Name Label Distance (% Bar Height)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
+    ("Mark Height", 0, MAX_BAR_PERCENT, False),
+    ("Mark Opacity", 0, 100, True),
+    ("Name Label Size (% X Interval)", 0, MAX_BAR_PERCENT, False),
+    ("Name Label Distance (% Mark Height)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
     ("Name Label Height Oscillate", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
     ("Name Label Position", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True))
 
@@ -1093,7 +1093,8 @@ def create_interface():
     plot_title = Button(content_frame, relief=FLAT, anchor='w')
     plot_title.grid(column=0, row=row_interface, padx=2, pady=1, sticky='nw')
     plot_options = Frame(content_frame)
-    plot_options.grid(column=1, row=row_interface+1, pady=1, sticky='nw', columnspan=20)
+    # The row between first_rows and plot_options has the button "Manual Edit".
+    plot_options.grid(column=1, row=row_interface+2, pady=1, sticky='nw', columnspan=20)
     for column, width in PLOT_OPTIONS_COLUMN_WIDTHS.items():
         plot_options.columnconfigure(column, minsize=width)
 
@@ -1176,6 +1177,7 @@ def create_interface():
 
     row_interface +=1
     row_interface +=1
+    row_interface +=1
     plot_last_row = row_interface - 1
 
     # row with the wavelengths
@@ -1221,7 +1223,7 @@ def create_interface():
     def sync_enabled(rows=None):
         """The options of the standard mode turn on (user_enabled) the curves they choose and off the others (see
         screen_choice_rows), in all their files: only in the rows given (the ones of the option clicked), else in
-        every row (a new folder). Edit Curves - Manual can then turn each one on or off. The two modes have the same
+        every row (a new folder). Manual Edit can then turn each one on or off. The two modes have the same
         curves on, as they have the same names and units: changing the mode does not change them."""
         table = folder['table']
         chosen = screen_choice_rows(table, plotted_wavelengths(pick_wavelengths.get(), chosen_wavelengths),
@@ -1319,12 +1321,10 @@ def create_interface():
     # Plot the names of the fractions (a categorical custom axis always shows its names).
     plot_frac_names = BooleanVar(value=True)
     Checkbutton(curves_row, text="Plot Fraction Names", variable=plot_frac_names).pack(side=LEFT)
-    # Row with the button of the window to edit the curves by hand (the columns with the free x and y columns: see
-    # open_edit_curves).
-    edit_curves_row = Frame(first_rows)
-    edit_curves_row.pack(anchor='w')
-    edit_curves_button = Button(edit_curves_row, text="Edit Curves - Manual", command=lambda: open_edit_curves())
-    edit_curves_button.pack(side=LEFT, pady=(2, 0))
+    # Button of the window to edit the curves by hand (the columns with the free x and y columns: see
+    # open_edit_curves): alone in its row, in the center, as "Manual Format".
+    Button(content_frame, text="Manual Edit", command=lambda: open_edit_curves()).grid(
+        column=0, row=plot_first_row + 1, pady=(2, 0), columnspan=21)
 
     # Row with the choice of the fraction names to show, in one frame. The distance of the right axes,
     # which was at its left, is under the unit of the x axis.
@@ -1355,11 +1355,11 @@ def create_interface():
     percBar_width_selec_frac.trace_add('write', lambda *_: type_bar_size(fractions=True))
     selected_bar_size_field = Entry(selected_bars_row, textvariable=percBar_width_selec_frac, width=5)
     selected_bar_size_field.pack(side=LEFT, padx=(2, 5))
-    Label(selected_bars_row, text="Selected Frac Bar Height (Y %):").pack(side=LEFT, padx=(25, 2))
+    Label(selected_bars_row, text="Selected Frac Mark Height (Y %):").pack(side=LEFT, padx=(25, 2))
     percBar_height_selec_frac = DoubleVar(value=DEFAULT_SELECTED_BAR_HEIGHT)
     selected_bar_height_field = Entry(selected_bars_row, textvariable=percBar_height_selec_frac, width=5)
     selected_bar_height_field.pack(side=LEFT, padx=(2, 5))
-    Label(selected_bars_row, text="Selected Frac Bar Opacity (%):").pack(side=LEFT, padx=(25, 2))
+    Label(selected_bars_row, text="Selected Frac Mark Opacity (%):").pack(side=LEFT, padx=(25, 2))
     bar_select_inten = DoubleVar(value=DEFAULT_SELECTED_BAR_OPACITY)
     selected_bar_opacity_field = Entry(selected_bars_row, textvariable=bar_select_inten, width=5)
     selected_bar_opacity_field.pack(side=LEFT, padx=(2, 5))
@@ -1367,7 +1367,7 @@ def create_interface():
     # Row with the options of the selected fractions.
     # Show only the bars of the selected fractions.
     only_selected_frac_bars = BooleanVar(value=True)
-    only_selected_frac_bars_button = Checkbutton(plot_options, text="Show Only Bars Selected", variable=only_selected_frac_bars, state = DISABLED)
+    only_selected_frac_bars_button = Checkbutton(plot_options, text="Show Only Selected Frac(s)", variable=only_selected_frac_bars, state = DISABLED)
     only_selected_frac_bars_button.grid(column=4, row=4, sticky="e", columnspan=3)
 
     # Highlight the bars of the selected fractions.
@@ -1677,13 +1677,13 @@ def create_interface():
         # "Correct All Yn Units To" writes in the table of the folder as soon as it is marked, its unit typed or a
         # curve of its axis marked, not at PLOT; "Use File Units" too, when it is marked or unmarked. Only what
         # fill_typed_units reads, so a field being typed in (e.g. a limit) does not matter. The custom mode does not
-        # use the kinds: it always takes the units of the files, as with "Use File Units" marked. After "Edit Curves -
-        # Manual" was opened the units stay (see fill_typed_units), unless start_again ("Use File Units" clicked).
+        # use the kinds: it always takes the units of the files, as with "Use File Units" marked. After "Manual
+        # Edit" was opened the units stay (see fill_typed_units), unless start_again ("Use File Units" clicked).
         y_axes = [{"correct_all_checked": y_axis['correct_all_unit'].get(), "unit": y_axis['unit'].get()}
                   for y_axis in y_axes_columns]
         take_file_units = use_file_units.get() or plot_mode.get() == 'custom'
         fill_typed_units(folder['table'], y_axes, take_file_units, start_again or not edit_state['edit_window_opened'])
-        # The names of the columns (free x axis) follow their units, until "Edit Curves - Manual" is opened.
+        # The names of the columns (free x axis) follow their units, until "Manual Edit" is opened.
         if not edit_state['edit_window_opened']:
             fill_column_full_names(folder['table'])
         write_axis_types()
@@ -1736,12 +1736,12 @@ def create_interface():
 
     # What the Source folder has for the lists of the custom axes and for the plot: its table (scan_folder).
     folder = {'table': empty_table()}
-    # After the first click on "Edit Curves - Manual", the names are the ones of that window (copy_full_names):
+    # After the first click on "Manual Edit", the names are the ones of that window (copy_full_names):
     # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
     edit_state = {'edit_window_opened': False}
 
     def open_edit_curves():
-        """Window "Edit Curves - Manual", with a scroll bar: "By Curve" shows a row for each curve of the folder (see
+        """Window "Manual Edit", with a scroll bar: "By Curve" shows a row for each curve of the folder (see
         edit_rows), "By File" each file with a row for each of its curves (see file_rows). The window edits a copy of
         the table of the folder: changing the mode writes in it what was changed (see apply_edits and
         apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from their x units
@@ -1755,14 +1755,14 @@ def create_interface():
         # With "FREE CHOOSE ANY COLUMN AS X or Y" in the custom mode, the window edits the columns (FREE_EDIT_COLUMNS).
         suffix = COLUMN if plot_mode.get() == 'custom' and free_x.get() else CURVE
         if shown_rows(table, suffix).empty:
-            messagebox.showwarning("Edit Curves - Manual", "Choose a Source folder with curves first")
+            messagebox.showwarning("Manual Edit", "Choose a Source folder with curves first")
             return
         if not edit_state['edit_window_opened']:
             copy_full_names(table)
             edit_state['edit_window_opened'] = True
         draft = table.copy()
         window = Toplevel()
-        window.title("Edit Curves - Manual")
+        window.title("Manual Edit")
         # While it is open, the main window waits: nothing changes the table under it.
         window.grab_set()
         buttons = Frame(window)
@@ -2333,19 +2333,17 @@ def create_interface():
         if plot_mode.get() == 'standard':
             wavelength_row.pack(anchor='w', after=size_row)
             curves_row.pack(anchor='w', after=wavelength_row)
-            edit_curves_row.pack(anchor='w', after=curves_row)
             plot_options.grid()
             y_limits.pack(side=LEFT, padx=(40, 0))
             custom_axes_block.grid_remove()
         else:
             wavelength_row.pack_forget()
             curves_row.pack_forget()
-            edit_curves_row.pack(anchor='w', after=size_row)
             # The whole frame: a frame whose rows are all taken out keeps its last size.
             plot_options.grid_remove()
             y_limits.pack_forget()
             axes_block(True)
-        # The units follow the mode, unless "Edit Curves - Manual" was opened: its units stay (see write_typed_units).
+        # The units follow the mode, unless "Manual Edit" was opened: its units stay (see write_typed_units).
         write_typed_units()
 
     
@@ -2422,7 +2420,7 @@ def create_interface():
     graphic_bold_opt.pack(side=LEFT)
     row_interface +=1
 
-    # Row below "Graphic Font": size of the numbers of the axes and thickness of the lines.
+    # Row below "Graphic Font": size of the numbers of the axes, thickness of the lines and width of the bars.
     # The fields are in the same columns as the ones of the legend row.
     Label(content_frame, text="Ticks Size:").grid(column=1, row=row_interface, padx=(5, 2), pady=1, sticky='e', columnspan=2)
     tick_label_size = DoubleVar(value=DEFAULT_TICKS_SIZE)
@@ -2445,14 +2443,21 @@ def create_interface():
     line_size.trace_add('write', write_line_sizes)
     line_size_field = Entry(content_frame, textvariable=line_size, width=5, state=DISABLED)
     line_size_field.grid(column=6, row=row_interface, padx=(2, 5), pady=1, sticky='w')
-    # Window to choose how each curve is drawn.
-    Button(content_frame, text="Manual Format", command=lambda: open_manual_format()).grid(
-        column=7, row=row_interface, padx=(20, 5), pady=1, sticky='w', columnspan=2)
+    # The width of the bars is in a frame, so it does not depend on the columns of the other rows.
+    bar_width_row = Frame(content_frame)
+    bar_width_row.grid(column=7, row=row_interface, pady=1, sticky='w', columnspan=20)
+    Label(bar_width_row, text="Bar Width (% X Interval):").pack(side=LEFT, padx=(20, 2))
+    cat_bar_width_percent = DoubleVar(value=DEFAULT_BAR_WIDTH)
+    cat_bar_width_percent.trace_add('write', lambda *_: type_bar_size(fractions=False))
+    cat_bar_width_field = Entry(bar_width_row, textvariable=cat_bar_width_percent, width=5)
+    cat_bar_width_field.pack(side=LEFT, padx=(2, 5))
     balloon_on_focus_out({line_size_field: (line_size, DEFAULT_LINE_SIZE)},
                          lambda: line_size_problem(line_size_field.get()))
     row_interface +=1
 
-   
+    # Window to choose how each curve is drawn: its button is alone in the row, in the center.
+    Button(content_frame, text="Manual Format", command=lambda: open_manual_format()).grid(
+        column=0, row=row_interface, pady=5, columnspan=21)
     row_interface +=1
 
     
@@ -2482,36 +2487,30 @@ def create_interface():
     # Empty row that separates the blocks.
     Label(content_frame, text = '').grid(column=0, row=row_interface,padx = 2, pady=10, sticky='e')
 
-    # Size, height and opacity of the bars of the categorical values, in one frame,
+    # Height and opacity of the bars of the categorical values (their width is in FORMAT), in one frame,
     # so their texts are not cut by the columns of the other rows.
     # Centered in the row, like the fields beside it (the empty row above makes the row taller).
-    # The button of the block and "BARS:" share the cell of the first column: the button on the left and
-    # "BARS:" at the right edge, where "GRAPHIC:", "LEGEND:" and "LABELS:" also end.
+    # The button of the block and "MARKS:" share the cell of the first column: the button on the left and
+    # "MARKS:" at the right edge, where "GRAPHIC:", "LEGEND:" and "LABELS:" also end.
     bars_cell = Frame(content_frame)
     bars_cell.grid(column=0, row=row_interface, padx=2, pady=(10, 2), sticky='we')
     bars_cell.columnconfigure(1, weight=1)
     bars_title = Button(bars_cell, relief=FLAT, anchor='w')
     bars_title.grid(column=0, row=0, sticky='w')
-    bars_name = Label(bars_cell, text='BARS:')
+    bars_name = Label(bars_cell, text='MARKS:')
     bars_name.grid(column=1, row=0, sticky='e', padx=(10, 0))
     frac_bars = Frame(content_frame)
     frac_bars.grid(column=1, row=row_interface, pady=1, sticky='w', columnspan=20)
     # First row: the bars of all the categorical values (all the fractions).
-    Label(frac_bars, text="Bar Width (% of Interval):").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
-    cat_bar_width_percent = DoubleVar(value=DEFAULT_BAR_WIDTH)
-    cat_bar_width_percent.trace_add('write', lambda *_: type_bar_size(fractions=False))
-    cat_bar_width_field = Entry(frac_bars, textvariable=cat_bar_width_percent, width=5)
-    cat_bar_width_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
-
-    Label(frac_bars, text="Bar Height (Y %):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
+    Label(frac_bars, text="Height (Y %):").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     cat_bar_height_percent = DoubleVar(value=DEFAULT_BAR_HEIGHT)
     cat_bar_height_field = Entry(frac_bars, textvariable=cat_bar_height_percent, width=5)
-    cat_bar_height_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
+    cat_bar_height_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_bars, text="Bar Opacity (%):").grid(column=4, row=0, padx=(25, 2), pady=1, sticky='e')
+    Label(frac_bars, text="Opacity (%):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_bar_opacity_percent = DoubleVar(value=DEFAULT_BAR_OPACITY)
     cat_bar_opacity_field = Entry(frac_bars, textvariable=cat_bar_opacity_percent, width=5)
-    cat_bar_opacity_field.grid(column=5, row=0, padx=(2, 5), pady=1, sticky='w')
+    cat_bar_opacity_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
 
     row_interface +=1
     # Empty row that separates the blocks.
@@ -2524,33 +2523,33 @@ def create_interface():
     # At the top of the row, like the title, so the title stays at the height of the first row of fields.
     frac_labels.grid(column=1, row=row_interface, pady=1, sticky='nw', columnspan=20)
     # Largest size of the names of the categorical values (the fractions).
-    Label(frac_labels, text="Name Label Size:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
+    Label(frac_labels, text="Name Size:").grid(column=0, row=0, padx=(5, 2), pady=1, sticky='e')
     cat_label_size = DoubleVar(value=DEFAULT_NAME_LABEL_SIZE)
     cat_label_size_field = Entry(frac_labels, textvariable=cat_label_size, width=5)
     cat_label_size_field.grid(column=1, row=0, padx=(2, 5), pady=1, sticky='w')
     balloon_for_font_size(cat_label_size_field, cat_label_size, DEFAULT_NAME_LABEL_SIZE, "Name Label Size", False)
 
-    Label(frac_labels, text="Name Label Size (% Bar Width):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
+    Label(frac_labels, text="Name Size (% X Interval):").grid(column=2, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_label_size_percent = DoubleVar(value=DEFAULT_LABEL_SIZE_PERCENT)
     cat_label_size_percent_field = Entry(frac_labels, textvariable=cat_label_size_percent, width=5)
     cat_label_size_percent_field.grid(column=3, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_labels, text="Name Label Distance (% Bar Height):").grid(column=4, row=0, padx=(25, 2), pady=1, sticky='e')
+    Label(frac_labels, text="Name Distance (% Mark Height):").grid(column=4, row=0, padx=(25, 2), pady=1, sticky='e')
     cat_label_distance_percent = DoubleVar(value=DEFAULT_LABEL_DISTANCE)
     cat_label_distance_field = Entry(frac_labels, textvariable=cat_label_distance_percent, width=5)
     cat_label_distance_field.grid(column=5, row=0, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_labels, text="Name Label Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
+    Label(frac_labels, text="Name Height Oscillate (%):").grid(column=0, row=1, padx=(5, 2), pady=1, sticky='e')
     cat_label_height_offset_percent = DoubleVar(value=DEFAULT_LABEL_OSCILLATE)
     cat_label_oscillate_field = Entry(frac_labels, textvariable=cat_label_height_offset_percent, width=5)
     cat_label_oscillate_field.grid(column=1, row=1, padx=(2, 5), pady=1, sticky='w')
 
-    Label(frac_labels, text="Name Label Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, sticky='e')
+    Label(frac_labels, text="Name Position (%):").grid(column=2, row=1, padx=(25, 2), pady=1, sticky='e')
     cat_label_center_percent = DoubleVar(value=DEFAULT_LABEL_POSITION)
     cat_label_position_field = Entry(frac_labels, textvariable=cat_label_center_percent, width=5)
     cat_label_position_field.grid(column=3, row=1, padx=(2, 5), pady=1, sticky='w')
 
-    # The percentages of the bars (of the selected fractions, of TEXT VALUES and of the names of the fractions) are
+    # The percentages of the bars (of the selected fractions, of FORMAT, of TEXT VALUES and of the names of the fractions) are
     # checked together, in the order of BAR_PERCENT_FIELDS: the fields, each with its variable and default value.
     bar_percent_fields = [
         (selected_bar_size_field, percBar_width_selec_frac, DEFAULT_SELECTED_BAR_SIZE),

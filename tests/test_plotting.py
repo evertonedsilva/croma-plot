@@ -671,7 +671,7 @@ def test_without_absorbance_the_fraction_names_are_above_the_bars_inside_y1(tmp_
 
 
 def test_fraction_name_distance_is_a_percentage_of_the_bar_height(tmp_path, monkeypatch):
-    # "Name Label Distance (% Bar Height)": with 0.5, the lowest name is half of the height of a bar
+    # "Name Label Distance (% Mark Height)": with 0.5, the lowest name is half of the height of a bar
     # above the top of the bars.
     lines = [
         "10\t\t10\t",
@@ -1069,7 +1069,7 @@ def test_column_labels_of_the_columns_name_a_value_column_by_the_full_name_of_it
 
 
 def test_a_row_turned_off_is_not_used_in_any_axis():
-    # user_enabled False ("Enable" of Edit Curves - Manual): the row is left out of the y axes and of the x axes.
+    # user_enabled False ("Enable" of Manual Edit): the row is left out of the y axes and of the x axes.
     table = reader.make_table([("a.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
                                ("a.asc", "UV", "UV", "mAU", "UV", "UV", "B", "UV", "", "min", True)], ["column_id"])
     table[["user_y1", "user_x1"]] = True
@@ -1252,7 +1252,7 @@ def test_custom_y_axes_with_the_table_find_the_curve_by_its_full_name_and_name_i
 
 
 def test_custom_y_axes_name_the_curve_by_the_user_full_name_curve_of_the_table(tmp_path, monkeypatch):
-    # A name edited in "Edit Curves - Manual" is the one of the plot.
+    # A name edited in "Manual Edit" is the one of the plot.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
     table["user_full_name_curve"] = "My UV"
@@ -1265,7 +1265,7 @@ def test_custom_y_axes_name_the_curve_by_the_user_full_name_curve_of_the_table(t
 
 
 def test_the_standard_plot_draws_the_curves_on_whatever_the_options(tmp_path, monkeypatch):
-    # Only 280 nm is picked, but Edit Curves - Manual turned the 254 on and the 280 off: only the 254 is plotted.
+    # Only 280 nm is picked, but Manual Edit turned the 254 on and the 280 off: only the 254 is plotted.
     path = write_asc(tmp_path, "two_uv.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU")])
     cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="ml",
                      wavelengths=('280',), all_wavelengths=False)
@@ -2162,7 +2162,7 @@ def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_pa
 
 
 def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(tmp_path, monkeypatch):
-    # "Show Only Bars Selected", "Show Fraction Names: Selected" and "Emphasize" are only for the fractions:
+    # "Show Only Selected Frac(s)", "Show Fraction Names: Selected" and "Emphasize" are only for the fractions:
     # the categorical axis shows all its bars and all its names.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
@@ -2200,7 +2200,7 @@ def test_standard_fractions_hide_the_names_when_plot_fraction_names_is_off(tmp_p
 
 
 def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
-    # Even with "Show Only Bars Selected" on (the default), which keeps the fractions of the standard plot
+    # Even with "Show Only Selected Frac(s)" on (the default), which keeps the fractions of the standard plot
     # out of the legend.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
