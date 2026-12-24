@@ -57,7 +57,6 @@ class PlotConfig:
     y3_max: float = 100
 
     # Fractions only
-    plot_frac_names: bool = True  # names of the fractions; a categorical custom axis always shows its names
     selected_fractions: str = '2,3,4,5'  # the plot takes the ones of each curve from the table (user_selected_fractions)
     fraction_names_auto: bool = True  # names of all the fractions
     frac_names_selected: bool = False  # names of the selected fractions, with their own format

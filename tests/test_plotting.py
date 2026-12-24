@@ -2150,10 +2150,10 @@ def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(t
 
 
 def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
-    # "Plot Fraction Names" is only for the fractions: the text axis shows its names even when it is off.
+    # "Fraction Names" is only for the fractions: the text axis shows its names even with none marked.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
-                        plot_frac_names=False)
+                        fraction_names_auto=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -2161,9 +2161,9 @@ def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
     assert len(figure.axes[1].texts) == 10
 
 
-def test_standard_fractions_hide_the_names_when_plot_fraction_names_is_off(tmp_path, monkeypatch):
+def test_standard_fractions_hide_the_names_with_no_fraction_names_marked(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_cond=False, plot_grad=False, plot_frac_names=False)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_cond=False, plot_grad=False, fraction_names_auto=False)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)

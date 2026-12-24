@@ -392,7 +392,7 @@ def categorical_config(cfg, style):
     """The settings to draw a categorical curve that is not a fraction of the standard plot. The options of the
     fractions are only for the fractions: all the bars, with the size of the CurveStyle, and all the names, with the
     categorical sizes (the names go above these bars)."""
-    return replace(cfg, frac_marks_all=True, frac_marks_selected=False, plot_frac_names=True, fraction_names_auto=True,
+    return replace(cfg, frac_marks_all=True, frac_marks_selected=False, fraction_names_auto=True,
                    frac_names_selected=False, cat_bar_width=style.bar_size / 100)
 
 
@@ -571,7 +571,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
             legend_bars = selected_marks
 
     named = in_range[(in_range['in_all'] & cfg.fraction_names_auto) | (is_selected & cfg.frac_names_selected)]
-    if cfg.plot_frac_names and not named.empty:
+    if not named.empty:
         measured = named[named['in_all']] if named['in_all'].any() else named
         bar_width_mean = mean_fraction_width(measured['bar_width'])
         # Labels alternate between two heights so neighbours don't overlap.

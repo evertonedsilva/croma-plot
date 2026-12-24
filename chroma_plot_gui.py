@@ -434,9 +434,6 @@ class PlotOptions:
         self.plot_frac = BooleanVar(value=True)
         Checkbutton(self.curves_row, text="Plot Fractions", variable=self.plot_frac,
                     command=lambda: self.sync_kind("Fraction")).pack(side=LEFT, padx=(0, 60))
-        # Plot the names of the fractions (a categorical custom axis always shows its names).
-        self.plot_frac_names = BooleanVar(value=True)
-        Checkbutton(self.curves_row, text="Plot Fraction Names", variable=self.plot_frac_names).pack(side=LEFT)
         # Button of the window to edit the curves by hand (the columns with the free x and y columns: see
         # open_edit_curves): alone in its row, in the center, as "Manual Format".
         Button(self.window.content_frame, text="Manual Curve Edit", command=self.window.open_edit_curves).grid(
@@ -1578,7 +1575,6 @@ class MainWindow:
         parameters['plot_grad']=self.options.plot_grad.get()
         parameters['plot_cond']=self.options.plot_cond.get()
         parameters['plot_frac']=self.options.plot_frac.get()
-        parameters['plot_frac_names']=self.options.plot_frac_names.get()
         parameters['raw_col_names']=self.options.raw_col_names.get()
 
         parameters['second_y_axis_distance']=self.custom_axes.second_y_axes_dist.get()
