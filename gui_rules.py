@@ -49,8 +49,8 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
-EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
-                "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_axis": "Y Axis",
+EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Signal", "user_data_type": "Type",
+                "user_wavelength": "nm", "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_axis": "Y Axis",
                 "user_selected_fractions": "Fractions"}
 # With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
@@ -60,6 +60,8 @@ STYLE_SAMPLE_SIZE = (80, 16)
 # What the color field shows for a curve with the automatic color of the plot ("" in the table).
 AUTO_COLOR = "Auto"
 EDIT_KINDS = {NO_CHOICE: "", "Fraction": "Fraction", "Gradient": "Conc", "UV": "UV", "Conductivity": "Cond"}
+# The types of the lists of "Manual Edit" and "Manual Format" (text -> user_data_type).
+EDIT_DATA_TYPES = {"Numeric": "numeric", "Text": "categorical"}
 
 
 def font_choices(names):
@@ -447,7 +449,7 @@ def fractions_list_problem(names):
     if not names:
         return "No fractions found in the files of the Source folder"
     if len(names) > MAX_LISTED_FRACTIONS:
-        return f"Too many fractions to show ({len(names)}): check the Type of the curves in Manual Curve Edit"
+        return f"Too many fractions to show ({len(names)}): check the Signal of the curves in Manual Curve Edit"
     return None
 
 
@@ -467,6 +469,8 @@ def drawing_text(table, rows, column):
         return AS_IN_FILES
     if column == "user_color":
         return values[0] or AUTO_COLOR
+    if column == "user_data_type":
+        return next(text for text, value in EDIT_DATA_TYPES.items() if value == values[0])
     if column in ("user_line_style", "user_marker", f"user_full_name{CURVE}", f"user_full_name{COLUMN}"):
         return values[0]
     return f"{values[0]:g}" if column.endswith("_size") else values[0].capitalize()
@@ -600,6 +604,7 @@ def reset_edits(table, suffix, use_file_units):
     else:
         copy_full_names(table)
         switched = (table["user_kind"] == "Fraction") != (table["kind"] == "Fraction")
+        switched |= table["user_data_type"] != table["data_type"]
         for column in ("data_type", "draw_as"):
             table.loc[switched, f"user_{column}"] = table[column]
         table.loc[switched, "user_formatted"] = False
@@ -613,9 +618,10 @@ def reset_edits(table, suffix, use_file_units):
 
 def with_kind_texts(table):
     """The table with each user_kind as its text in EDIT_KINDS, as "Manual Edit" shows it: a curve with no
-    kind or "UV_extra" is "—" (NO_CHOICE)."""
+    kind or "UV_extra" is "—" (NO_CHOICE); and with each user_data_type as its text in EDIT_DATA_TYPES."""
     kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
-    return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(NO_CHOICE))
+    return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(NO_CHOICE),
+                        user_data_type=table["user_data_type"].map({"numeric": "Numeric", "categorical": "Text"}))
 
 
 def with_axes(table):
@@ -712,6 +718,8 @@ def write_cells(table, rows, initial, cells, use_file_units):
             changed.pop("user_selected_fractions", None)
         if not use_file_units:
             table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
+    if "user_data_type" in changed:
+        set_drawing(table, rows, "user_data_type", EDIT_DATA_TYPES[changed["user_data_type"]])
     for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit",
                    "user_axis", "user_selected_fractions"):
         if column in changed:

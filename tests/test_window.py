@@ -242,6 +242,43 @@ def test_manual_curve_edit_chooses_the_y_axis_of_a_curve(use_window):
     use_window(WITH_UNITS, steps)
 
 
+def test_the_type_of_manual_curve_edit_follows_the_fractions_and_can_be_chosen(use_window):
+    def steps(window):
+        def open_edit():
+            named(window, tkinter.Button, "Manual Curve Edit").invoke()
+            manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+            boxes = widgets(manual, ttk.Combobox)
+            kind = next(box for box in boxes if box.get() in ("Conductivity", "Fraction"))
+            types = [box for box in boxes if "Numeric" in box["values"]]
+            return manual, kind, next(box for box in types if box.grid_info()["row"] == kind.grid_info()["row"])
+
+        manual, kind, data_type = open_edit()
+        assert data_type.get() == "Numeric"
+        kind.set("Fraction")
+        assert data_type.get() == "Text"
+        kind.set("Conductivity")
+        assert data_type.get() == "Numeric"
+        # The type chosen after the kind is the one that counts.
+        kind.set("Fraction")
+        data_type.set("Numeric")
+        named(manual, tkinter.Button, "OK").invoke()
+        manual, kind, data_type = open_edit()
+        assert (kind.get(), data_type.get()) == ("Fraction", "Numeric")
+        named(manual, tkinter.Button, "OK").invoke()
+        # What is chosen in Manual Curve Format is in Manual Curve Edit.
+        named(window, tkinter.Button, "Manual Curve Format").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        types = [box for box in widgets(manual, ttk.Combobox) if "Text" in box["values"]]
+        assert [box.get() for box in types] == ["Numeric", "Numeric"]
+        for box in types:
+            box.set("Text")
+            box.event_generate("<<ComboboxSelected>>")
+        named(manual, tkinter.Button, "OK").invoke()
+        assert open_edit()[2].get() == "Text"
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("chosen, warned", [("ml", True), ("min", False)])
 def test_manual_curve_edit_chooses_the_x_unit_and_warns_of_the_curves_left_out(use_window, monkeypatch, chosen, warned):
     def steps(window):

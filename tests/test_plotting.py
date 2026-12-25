@@ -1753,7 +1753,7 @@ def two_of_a_kind_file(folder, unit, second_values):
 
 def table_with_kind(cfg, path, name, kind):
     """The table that the window gives for the folder of the file, with the curve of name ("<full name> (<unit>)")
-    made of kind by the user, who has to turn it on first (its Type is locked while "Enable" is unmarked)."""
+    made of kind by the user, who has to turn it on first (its Signal is locked while "Enable" is unmarked)."""
     table = window_table(cfg, path.parent)
     table.loc[named(table, name), ["user_enabled", "user_kind", "user_data_type", "user_draw_as"]] = [
         True, kind, *reader.drawing_of_kind(kind)]

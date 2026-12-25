@@ -359,11 +359,11 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     gui_rules.copy_full_names(table)
     rows = dict(gui_rules.edit_rows(table))
     assert list(rows) == [COND_X, EXTRA_X, UV_X]
-    assert rows[UV_X] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_wavelength": "280",
-                          "user_unit": "mAU", "user_x_unit": "As in Files", "user_axis": "Y1",
+    assert rows[UV_X] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_data_type": "Numeric",
+                          "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "As in Files", "user_axis": "Y1",
                           "user_selected_fractions": ""}
-    assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity", "user_wavelength": "",
-                            "user_unit": "uS/cm", "user_x_unit": "ml", "user_axis": "Y2",
+    assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity",
+                            "user_data_type": "Numeric", "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml", "user_axis": "Y2",
                             "user_selected_fractions": ""}
     assert rows[EXTRA_X]["user_kind"] == "—"
 
@@ -499,10 +499,23 @@ def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
     files = dict(gui_rules.file_rows(table))
     assert list(files) == ["a.asc", "b.asc"]
     assert [table.at[index, "name_curve"] for index, _ in files["a.asc"]] == ["Cond", "Extra", "UV"]
-    assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV",
+    assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_data_type": "Numeric",
                                        "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "min",
                                        "user_axis": "Y1", "user_selected_fractions": ""}
     assert dict(files["b.asc"])[3]["user_kind"] == "—"
+
+
+def test_the_type_chosen_is_written_as_in_manual_format_and_reset_values_gives_the_first_one_again():
+    table = edit_table()
+    # Chosen with the kind, it is the one that counts.
+    edit_and_apply(table, {UV_X: {"user_data_type": "Text"},
+                           EXTRA_X: {"user_kind": "Fraction", "user_data_type": "Text"}})
+    assert column_of(table, "UV x (mAU)", "user_data_type") == {"a.asc": "categorical", "b.asc": "categorical"}
+    assert column_of(table, "UV x (mAU)", "user_formatted") == {"a.asc": True, "b.asc": True}
+    assert column_of(table, "Cond x (uS/cm)", "user_data_type") == {"a.asc": "numeric"}
+    gui_rules.reset_edits(table, "_curve", True)
+    assert list(table["user_data_type"]) == ["numeric"] * 5
+    assert not table["user_formatted"].any()
 
 
 def test_the_y_axis_chosen_is_written_and_reset_values_gives_the_first_one_again():
@@ -887,7 +900,7 @@ def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
 @pytest.mark.parametrize("count, problem", [
     (0, "No fractions found in the files of the Source folder"),
     (500, None),
-    (501, "Too many fractions to show (501): check the Type of the curves in Manual Curve Edit"),
+    (501, "Too many fractions to show (501): check the Signal of the curves in Manual Curve Edit"),
 ])
 def test_fractions_list_problem_tells_none_or_too_many(count, problem):
     assert gui_rules.fractions_list_problem([str(number) for number in range(count)]) == problem

@@ -11,17 +11,20 @@ from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, impo
                        selected_format_problem, SELECTED_FORMAT_FIELDS,
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
-                       drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
-                       format_rows, has_size_units, mark_x_column, NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing,
-                       set_size_unit, size_column, shown_rows, size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE,
-                       suggest_table_names, table_x_units)
+                       drawing_text, edit_columns, EDIT_DATA_TYPES, EDIT_KINDS, edit_rows, file_column, file_rows,
+                       format_file_rows, format_rows, has_size_units, mark_x_column, NO_CHOICE, NO_X_UNIT, reset_edits,
+                       set_drawing, set_size_unit, size_column, shown_rows, size_unit, style_column, style_sample,
+                       STYLE_SAMPLE_SIZE, suggest_table_names, table_x_units)
 
-# "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
-# which the window shows with a capital letter; none for the color, the size and the style, which have their own fields).
-FORMAT_COLUMNS = {"user_data_type": ("Data", ("numeric", "categorical")),
-                  "user_draw_as": ("Draw As", ("line", "point", "bar")), "user_color": ("Color", ()),
+# "Manual Format": the columns of the table that it edits, with their titles and their choices (as the window shows
+# them; none for the color, the size and the style, which have their own fields).
+FORMAT_COLUMNS = {"user_data_type": ("Type", list(EDIT_DATA_TYPES)),
+                  "user_draw_as": ("Draw As", ("Line", "Point", "Bar")), "user_color": ("Color", ()),
                   "user_line_size": ("Size", ()),
                   "user_line_style": ("Style", ())}
+# "Manual Edit": the columns with a list of choices.
+EDIT_CHOICES = {"user_kind": list(EDIT_KINDS), "user_data_type": list(EDIT_DATA_TYPES),
+                "user_axis": ["Y1", "Y2", "Y3"]}
 
 
 def scrolled_frame(window, height):
@@ -210,7 +213,7 @@ class ManualEdit(ManualWindow):
     """Window "Manual Edit": "By Curve" shows a row for each curve of the folder (see edit_rows), "By File" each file
     with a row for each of its curves (see file_rows). Changing the mode writes in the copy of the table what was changed
     (see apply_edits and apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from
-    their x units (see fill_full_names). In the custom mode (custom) there is no Type column and the y axes of each curve
+    their x units (see fill_full_names). In the custom mode (custom) there is no Signal column and the y axes of each curve
     are chosen too: by curve in all its files, by file only in one; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are
     the columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
     fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
@@ -336,12 +339,12 @@ class ManualEdit(ManualWindow):
         (see add_axes_box), and of its x axes with the free x axis; return their texts. The fields can be changed only
         while the box is marked; the lists of the axes always, so a curve can be put in an axis."""
         texts = {column: StringVar(value=values[column]) for column in self.titles_of}
+        first_kind, first_data_type = values.get("user_kind"), values.get("user_data_type")
         fields = {}
         for grid_column, column in enumerate(self.columns, start=2):
-            if column in ("user_kind", "user_axis"):
-                fields[column] = ttk.Combobox(self.rows_frame, textvariable=texts[column], state='readonly', width=12 if
-                                              column == "user_kind" else 9, values=list(EDIT_KINDS) if
-                                              column == "user_kind" else ["Y1", "Y2", "Y3"])
+            if column in EDIT_CHOICES:
+                fields[column] = ttk.Combobox(self.rows_frame, textvariable=texts[column], values=EDIT_CHOICES[column],
+                                              state='readonly', width=11)
             else:
                 fields[column] = Entry(self.rows_frame, textvariable=texts[column],
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
@@ -363,9 +366,17 @@ class ManualEdit(ManualWindow):
             for column, kind in (("user_wavelength", "UV"), ("user_selected_fractions", "Fraction"), ("pick", "Fraction")):
                 if column in fields:
                     fields[column].config(state=NORMAL if texts["user_kind"].get() == kind else DISABLED)
+            fraction = texts["user_kind"].get() == "Fraction"
             # The fractions are always on the first y axis.
             if "user_axis" in fields:
-                fields["user_axis"].config(state=DISABLED if texts["user_kind"].get() == "Fraction" else 'readonly')
+                fields["user_axis"].config(state=DISABLED if fraction else 'readonly')
+            # A curve that becomes a fraction, or stops being one, gets the other type, as write_cells does: it is not a
+            # choice of the user, so it is the value that the window showed.
+            data_type = first_data_type if fraction == (first_kind == "Fraction") else (
+                "Text" if fraction else "Numeric")
+            if data_type != values["user_data_type"]:
+                values["user_data_type"] = data_type
+                texts["user_data_type"].set(data_type)
 
         def lock_fields(plotted):
             # Locked fields still show their values.
@@ -373,7 +384,7 @@ class ManualEdit(ManualWindow):
                 if not plotted:
                     field.config(state=DISABLED)
                 else:
-                    field.config(state='readonly' if column in ("user_kind", "user_axis") else NORMAL)
+                    field.config(state='readonly' if column in EDIT_CHOICES else NORMAL)
             if plotted and "user_wavelength" in fields:
                 follow_kind()
 
@@ -622,11 +633,10 @@ class ManualFormat(ManualWindow):
 
     def choice_field(self, rows, column):
         """The list of choices of one column for the rows (their index) of a curve."""
-        field = ttk.Combobox(self.rows_frame, values=[value.capitalize() for value in FORMAT_COLUMNS[column][1]],
-                             state='readonly', width=12)
+        field = ttk.Combobox(self.rows_frame, values=FORMAT_COLUMNS[column][1], state='readonly', width=12)
         field.set(drawing_text(self.draft, rows, column))
-        field.bind('<<ComboboxSelected>>',
-                   lambda event: set_drawing(self.draft, rows, column, field.get().lower()))
+        field.bind('<<ComboboxSelected>>', lambda event: set_drawing(
+            self.draft, rows, column, EDIT_DATA_TYPES.get(field.get(), field.get().lower())))
         return field
 
     def link_to_choice(self, choice_field, *show_functions):
