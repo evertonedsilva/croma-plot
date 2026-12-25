@@ -529,8 +529,8 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # bar sizes of the main window. And marker (the shape of the points, MARKERS of plotting.py) and user_marker, which
 # starts as it. And user_named_curve and user_named_column: the user_full_name_curve or the user_full_name_column was
 # typed in "Manual Format", so it no longer follows the units (False at the start). And user_selected_fractions: the
-# selected fractions of a fraction curve, as typed in the main window, e.g. "2,3,4,5" ("" at the start and in the other
-# curves). And user_bar_unit and user_line_unit: the units of user_bar_size and of user_line_size, "%" (of the x interval
+# selected values of a curve of text, as typed in the main window, e.g. "2,3,4,5" ("" at the start and in the curves of
+# numbers). And user_bar_unit and user_line_unit: the units of user_bar_size and of user_line_size, "%" (of the x interval
 # of the fractions) and "pt" at the start; only a fraction curve can have the other one. Last, AXIS_LABEL_COLUMNS: the
 # labels that the user gave to the axes of the file, the same in all its rows ("" = the one of the plot). The columns with
 # no user_ keep what came from the files and are never edited.

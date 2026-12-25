@@ -855,11 +855,13 @@ def test_import_options_from_the_window(texts, options, problem):
     assert gui_rules.import_options(*texts) == (options, problem)
 
 
-def test_fill_selected_fractions_writes_only_in_the_fraction_curves():
+def test_fill_selected_fractions_writes_only_in_the_curves_of_text():
     table = screen_table()
+    # The row 4 is of text and not a fraction.
     table.loc[5, "user_kind"] = "Fraction"
+    table.loc[[4, 5], "user_data_type"] = "categorical"
     gui_rules.fill_selected_fractions(table, "2,3")
-    assert list(table["user_selected_fractions"]) == ["", "", "", "", "", "2,3"]
+    assert list(table["user_selected_fractions"]) == ["", "", "", "", "2,3", "2,3"]
 
 
 def test_the_selected_fractions_of_a_file_are_written_only_in_it_and_the_main_window_keeps_them():
@@ -881,20 +883,22 @@ def test_the_selected_fractions_of_a_file_are_written_only_in_it_and_the_main_wi
 def test_the_names_selected_of_a_curve_of_text_stay_until_it_is_of_numbers():
     table = edit_table()
     edit_and_apply(table, {COND_X: {"user_data_type": "Text", "user_selected_fractions": "7"}})
-    # The fractions of the main window are not of this curve.
-    gui_rules.fill_selected_fractions(table, "2,3")
     assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "7"}
+    assert gui_rules.selected_fractions_text(table) == "7"
+    # The ones typed in the main window are of every curve of text.
+    gui_rules.fill_selected_fractions(table, "2,3")
+    assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "2,3"}
     edit_and_apply(table, {COND_X: {"user_data_type": "Numeric"}})
     assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": ""}
 
 
-def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves_that_became_fractions():
+def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves_that_became_text():
     old_table = edit_table()
-    old_table.loc[0, "user_kind"] = "Fraction"
+    old_table.loc[0, "user_data_type"] = "categorical"
     table = old_table.copy()
-    # The row 0 was a fraction already: its fractions were erased on purpose.
-    table.loc[[1, 2], "user_kind"] = "Fraction"
-    table.loc[2, "user_selected_fractions"] = "7"
+    # The row 0 was of text already: its selected values were erased on purpose. The row 3 is of numbers: it has none.
+    table.loc[[1, 2], "user_data_type"] = "categorical"
+    table.loc[[2, 3], "user_selected_fractions"] = "7"
     gui_rules.fill_new_fractions(old_table, table, "2,3")
     assert list(table["user_selected_fractions"]) == ["", "2,3", "7", "", ""]
 
@@ -908,9 +912,9 @@ def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
 
 
 @pytest.mark.parametrize("count, problem", [
-    (0, "No fractions found in the files of the Source folder"),
+    (0, "No text values found in the files of the Source folder"),
     (500, None),
-    (501, "Too many fractions to show (501): check the Signal of the curves in Manual Curve Edit"),
+    (501, "Too many values to show (501): check the Type of the curves in Manual Curve Edit"),
 ])
 def test_fractions_list_problem_tells_none_or_too_many(count, problem):
     assert gui_rules.fractions_list_problem([str(number) for number in range(count)]) == problem
@@ -1248,7 +1252,7 @@ def test_selected_format_settings_give_a_size_in_percentage_as_a_part_of_the_int
     ("DPI must be a number", "must be a number"),
     ("Name Label Distance (% Mark Height) must be between -1000 and 1000", "must be between -1000 and 1000"),
     ("Legend Columns must be an integer between 1 and 7", "must be an integer between 1 and 7"),
-    ("Fractions list is empty", "Fractions list is empty"),
+    ("Selected values list is empty", "Selected values list is empty"),
     ("Figure size out of range: check Width, Height or DPI", "Figure size out of range: check Width, Height or DPI"),
 ])
 def test_without_field_name_keeps_only_what_the_field_must_be(message, expected):
@@ -1263,7 +1267,7 @@ def test_selected_fractions_problem_is_none_with_at_least_one_name(text):
 
 @pytest.mark.parametrize("text", ["", "   ", ",", " , ,"])
 def test_selected_fractions_problem_tells_the_list_is_empty(text):
-    assert gui_rules.selected_fractions_problem(text) == "Fractions list is empty"
+    assert gui_rules.selected_fractions_problem(text) == "Selected values list is empty"
 
 
 @pytest.mark.parametrize("text", ["1", "4", "7", "4.0"])

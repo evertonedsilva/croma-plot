@@ -298,7 +298,7 @@ class CurveStyle:
     ("categorical"), drawn as a "line", a "point" for each value or a "bar"; its color ("" = the automatic one), the size
     (points) and the style (one of LINE_STYLES) of its line, the size of its bars (% of their space), and the shape of
     its points (one of MARKERS). The sizes of the fractions can have the other unit, "pt" or "%" (bar_unit, line_unit).
-    only_names are the names to draw of a categorical curve ("2,3"; "" = all): the fractions have their own options."""
+    selected_names are the selected names of a categorical curve ("2,3"; "" = none), e.g. the selected fractions."""
     data_type: str = "numeric"
     draw_as: str = "line"
     color: str = ""
@@ -308,7 +308,7 @@ class CurveStyle:
     marker: str = "o"
     bar_unit: str = "%"
     line_unit: str = "pt"
-    only_names: str = ""
+    selected_names: str = ""
 
     @property
     def is_numeric(self):
@@ -323,8 +323,7 @@ def table_styles(table, file_name):
     rows = table[table["file"] == file_name]
     return {row.column_id: CurveStyle(row.user_data_type, row.user_draw_as, row.user_color, row.user_line_size,
                                       row.user_line_style, row.user_bar_size, row.user_marker, row.user_bar_unit,
-                                      row.user_line_unit,
-                                      "" if row.user_kind == "Fraction" else row.user_selected_fractions)
+                                      row.user_line_unit, row.user_selected_fractions)
             for row in rows.itertuples()}
 
 
@@ -413,11 +412,9 @@ def automatic_axis(file, curve):
 
 
 def categorical_config(cfg, style):
-    """The settings to draw a categorical curve that is not a fraction of the standard plot. The options of the
-    fractions are only for the fractions: all the bars, with the size of the CurveStyle, and all the names, with the
-    categorical sizes (the names go above these bars)."""
-    return replace(cfg, frac_marks_all=True, frac_marks_selected=False, fraction_names_auto=True,
-                   frac_names_selected=False, cat_bar_width=style.bar_size / 100)
+    """The settings to draw a categorical curve (the fractions or any other one): the size of its bars and its selected
+    names are the ones of its CurveStyle."""
+    return replace(cfg, cat_bar_width=style.bar_size / 100, selected_fractions=style.selected_names)
 
 
 def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color, label):
@@ -475,7 +472,7 @@ def plot_value_bars(x_values, y_values, axes, color, label, bar_size=80):
 
 def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, requested=(), names=None, styles=None):
     """Draw each absorbance curve on axes, as its CurveStyle in styles says (y column -> CurveStyle; a line if not in
-    it). Returns what was drawn, for the legend.
+    it). Returns what was drawn of each curve, for the legend (None: no marks).
 
     curves is a list of (wavelength, volume column, absorbance column), the wavelength "" for a UV curve with no
     wavelength; requested are the chosen wavelengths, shown in the y label when none of them was found. names are
@@ -497,7 +494,7 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
         lines.append(plot_curve(cfg, data_raw, volume, absorbance, (styles or {}).get(absorbance, NUMERIC_LINE), x_axis,
                                 y_axis, axes, ABS_COLORS[i % len(ABS_COLORS)], legends[i]))
     set_axes(cfg, axes, y_label, x_axis, y_axis)
-    return [line for line in lines if line is not None]
+    return lines
 
 
 def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, axes, hide_non_fractions=True, warn=None,
@@ -529,8 +526,6 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     # False for a selected Waste or Out 1: it is not in "All", nor in the means (it can be much wider than a fraction).
     fraction_data['in_all'] = [not (hide_non_fractions and is_non_fraction(name)) for name in fraction_data[names]]
     fraction_data = fraction_data[fraction_data['in_all'] | fraction_data[names].isin(selected_names)]
-    if style.only_names:
-        fraction_data = fraction_data[fraction_data[names].isin(parse_selected_fractions(style.only_names))]
     if warn:
         names_in_file = set(fraction_data[names].astype(str))
         not_found = [name for name in selected_names if name not in names_in_file]
@@ -635,7 +630,7 @@ def gradient_leaves_zero(data_raw, gradient):
 def plot_kind_curves(cfg, data_raw, curves, name, colors, x_axis, y_axis, axes, names, styles=None):
     """Draw the curves of one kind (the conductivity or the gradient) on axes, each one (x column, y column) with its
     color in colors and as its CurveStyle in styles says (y column -> CurveStyle; a line if not in it). Returns what
-    was drawn, for the legend.
+    was drawn of each curve, for the legend (None: no marks).
 
     names are y column -> (name, unit), see table_names: the y label always has their units. With
     cfg.raw_col_names ("Use Column Labels") the legend and the y label have their names. Without it, the y label
@@ -654,7 +649,7 @@ def plot_kind_curves(cfg, data_raw, curves, name, colors, x_axis, y_axis, axes, 
         lines.append(plot_curve(cfg, data_raw, volume, column, (styles or {}).get(column, NUMERIC_LINE), x_axis, y_axis,
                                 axes, color, legend))
     set_axes(cfg, axes, y_label, x_axis, y_axis)
-    return [line for line in lines if line is not None]
+    return lines
 
 
 def plot_gradient(cfg, data_raw, curves, labels, x_axis, y_axis, axes, names, extra_colors=(), styles=None):
@@ -683,13 +678,13 @@ def curves_axis(data_raw, curves, x_axis):
 def plot_curves(cfg, data_raw, curves, colors, axis_label, x_axis, y_axis, axes, styles=None):
     """Draw the curves chosen for one y axis on axes, each one (name, x column, y column) with its color
     in colors and as its CurveStyle in styles says (y column -> CurveStyle; a line if not in it), and set the label,
-    limits and ticks of the axis. Returns what was drawn, for the legend."""
+    limits and ticks of the axis. Returns what was drawn of each curve, for the legend (None: no marks)."""
     lines = []
     for (name, volume, column), color in zip(curves, colors):
         lines.append(plot_curve(cfg, data_raw, volume, column, (styles or {}).get(column, NUMERIC_LINE), x_axis, y_axis,
                                 axes, color, name))
     set_axes(cfg, axes, axis_label, x_axis, y_axis)
-    return [line for line in lines if line is not None]
+    return lines
 
 
 def set_fractions_axis(cfg, labels, x_axis, y_axis, axes):
@@ -1017,7 +1012,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn, edited):
     # The numbers of the x axis shown in the figure are the ones of the main axes: they take the style always,
     # whatever the y axes with curves.
     plt.setp(main_axes.get_xticklabels(), **tick_style(cfg))
-    return legend_items
+    return [item for item in legend_items if item is not None]
 
 
 def save_plot(cfg, legend_items, file_name, destination_dir, output_name):
@@ -1404,8 +1399,9 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
             if kind != 'frac' and len(found) < len(all_curves[kind]):
                 # The other curves of the kind are on another axis: each one is told by its name.
                 for item, curve in zip(items, found):
-                    item.set_label(names[column_of(curve)][0])
-            legend_items += items
+                    if item is not None:
+                        item.set_label(names[column_of(curve)][0])
+            legend_items += [item for item in items if item is not None]
         axes.set_ylabel(y_labels[number - 1] or " / ".join(kind_labels))
         if position > 1:
             continue
@@ -1418,11 +1414,8 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                 bars = plot_curve(cfg, df_data_raw, volume, fraction_names, style, x_axis, y_axis, main_axes, color,
                                   legend_label)
             else:
-                row = file_rows[file_rows["column_id"] == fraction_names].iloc[0]
-                curve_cfg = replace(cfg, cat_bar_width=style.bar_size / 100,
-                                    selected_fractions=row["user_selected_fractions"])
-                bars = plot_fractions(curve_cfg, df_data_raw, volume, fraction_names, legend_label, x_axis, y_axis,
-                                      main_axes, warn=warn, color=color, style=style)
+                bars = plot_fractions(categorical_config(cfg, style), df_data_raw, volume, fraction_names, legend_label,
+                                      x_axis, y_axis, main_axes, warn=warn, color=color, style=style)
                 if not (cfg.frac_names_selected or cfg.frac_marks_selected):
                     bars = None  # every fraction is alike: they are not in the legend
             if bars is not None:

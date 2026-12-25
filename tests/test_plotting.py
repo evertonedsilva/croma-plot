@@ -1874,12 +1874,18 @@ def test_the_size_of_the_bars_of_a_curve_comes_from_the_table(tmp_path, monkeypa
     assert figure.axes[0].patches[0].get_width() == pytest.approx(0.4)
 
 
-@pytest.mark.parametrize("chosen, names", [("", [f"{i * 10}" for i in range(10)]), ("20,50", ["20", "50"])])
-def test_a_curve_of_text_that_is_not_a_fraction_is_drawn_only_with_the_names_chosen(tmp_path, monkeypatch, chosen, names):
+ONLY_SELECTED = dict(frac_marks_all=False, fraction_names_auto=False, frac_names_selected=True, frac_marks_selected=True)
+
+
+@pytest.mark.parametrize("custom", [False, True])
+@pytest.mark.parametrize("options, names", [({}, [f"{i * 10}" for i in range(10)]), (ONLY_SELECTED, ["20", "50"])])
+def test_a_curve_of_text_that_is_not_a_fraction_has_the_options_of_the_selected_values(tmp_path, monkeypatch, options,
+                                                                                       names, custom):
     path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(**UV_ONLY)
-    table = drawn_table(cfg, path, "Run:10_UV1_280nm ml (mAU)", "categorical", "bar")
-    table["user_selected_fractions"] = chosen
+    name = "Run:10_UV1_280nm ml (mAU)"
+    cfg = custom_config(y1_columns=(name,), **options) if custom else PlotConfig(**UV_ONLY, **options)
+    table = drawn_table(cfg, path, name, "categorical", "bar")
+    table["user_selected_fractions"] = "20,50"
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
     assert [text.get_text() for text in figure.axes[0].texts] == names
@@ -1887,6 +1893,21 @@ def test_a_curve_of_text_that_is_not_a_fraction_is_drawn_only_with_the_names_cho
     assert len(bars) == len(names)
     # The bars keep their width: the space to the next value, chosen or not.
     assert bars[0].get_width() == pytest.approx(0.8)
+
+
+def test_a_curve_of_text_with_no_marks_is_not_in_the_legend_and_keeps_the_colors_of_the_others(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "three.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU"),
+                                             ("UV3_214nm", "ml", "mAU")])
+    text, first, second = (f"Run:10_UV{number}nm ml (mAU)" for number in ("1_280", "2_254", "3_214"))
+    cfg = custom_config(y1_columns=(text, first), y2_columns=(second,), frac_marks_all=False)
+    table = mark_axes(cfg, drawn_table(cfg, path, text, "categorical", "bar"))
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    lines = [line for axes in figure.axes for line in axes.get_lines()]
+    assert len(lines) == 2 and lines[0].get_color() != lines[1].get_color()
+    legend_names = [text.get_text() for axes in figure.axes if axes.get_legend()
+                    for text in axes.get_legend().get_texts()]
+    assert legend_names == ["Run:10_UV2_254nm", "Run:10_UV3_214nm"]
 
 
 def test_the_size_of_the_bars_of_a_numeric_curve_is_a_percentage_of_the_distance_of_its_values():
@@ -2231,24 +2252,20 @@ def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_pa
     assert y2.get_ylabel() == "Fraction (num)"
 
 
-def test_custom_categorical_axis_ignores_the_options_of_the_selected_fractions(tmp_path, monkeypatch):
-    # "Show Only Selected Frac(s)", "Show Fraction Names: Selected" and "Emphasize" are only for the fractions:
-    # the categorical axis shows all its bars and all its names.
+def test_custom_categorical_axis_has_the_options_of_the_selected_values(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
-                        frac_marks_all=False, fraction_names_auto=False, selected_fractions='2',
-                        frac_names_selected=True, frac_marks_selected=True)
+                        selected_fractions='20', **ONLY_SELECTED)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
 
     y2 = figure.axes[1]
-    assert len(y2.texts) == 10  # the 10 names of the file
-    assert len(y2.patches) == 10  # one bar for each
+    assert [text.get_text() for text in y2.texts] == ["20"]
+    assert len(y2.patches) == 1
 
 
-def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
-    # "Fraction Names" is only for the fractions: the text axis shows its names even with none marked.
+def test_custom_categorical_axis_hides_the_names_with_no_value_names_marked(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
                         fraction_names_auto=False)
@@ -2256,7 +2273,8 @@ def test_custom_categorical_axis_always_shows_the_names(tmp_path, monkeypatch):
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
 
-    assert len(figure.axes[1].texts) == 10
+    assert len(figure.axes[1].texts) == 0
+    assert len(figure.axes[1].patches) == 10
 
 
 def test_standard_fractions_hide_the_names_with_no_fraction_names_marked(tmp_path, monkeypatch):
@@ -2269,12 +2287,10 @@ def test_standard_fractions_hide_the_names_with_no_fraction_names_marked(tmp_pat
     assert len(figure.axes[0].texts) == 0
 
 
-def test_custom_categorical_axis_is_always_in_the_legend(tmp_path, monkeypatch):
-    # Even with "Show Only Selected Frac(s)" on (the default), which keeps the fractions of the standard plot
-    # out of the legend.
+def test_custom_categorical_axis_with_marks_is_in_the_legend(tmp_path, monkeypatch):
+    # Even with no "Selected" marked, which keeps the fractions of the standard plot out of the legend.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
-    cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
-                        frac_marks_all=False)
+    cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat")
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)

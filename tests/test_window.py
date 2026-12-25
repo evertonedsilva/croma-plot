@@ -337,7 +337,7 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
 
     def steps(window):
         named(window, tkinter.Checkbutton, "Selected").invoke()
-        choose = named(window, tkinter.Button, "Pick Fractions")
+        choose = named(window, tkinter.Button, "Pick Values")
         field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
         choose.invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
@@ -360,12 +360,16 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
     use_window(text, steps)
 
 
-def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_window):
+@pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
+def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_window, mode):
     text = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
         f"{i},0\t{i * 10},0\t{i},0\t{i + 1}" for i in range(5))
 
     def steps(window):
-        main_field = next(widget for widget in named(window, tkinter.Button, "Pick Fractions").master.winfo_children()
+        named(window, tkinter.Radiobutton, mode).invoke()
+        title = next(button for button in widgets(window, tkinter.Button) if "SELECTED VALUES" in button["text"])
+        assert title.winfo_manager() == "grid"
+        main_field = next(widget for widget in named(window, tkinter.Button, "Pick Values").master.winfo_children()
                           if isinstance(widget, tkinter.Entry))
         named(window, tkinter.Button, "Manual Curve Edit").invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
@@ -375,7 +379,7 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
         next(button for button in widgets(manual, tkinter.Button)
              if button["text"] == "Pick Values" and button["state"] == "normal").invoke()
         picker = next(child for child in window.winfo_children()
-                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Fractions")
+                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Values")
         named(picker, tkinter.Checkbutton, "1").invoke()
         named(picker, tkinter.Button, "OK").invoke()
         # "Manual Curve Edit" keeps the main window waiting.

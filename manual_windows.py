@@ -235,12 +235,14 @@ class ManualEdit(ManualWindow):
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
         # cells) and their fields.
         self.shown = {'mode': None, 'initial': {}, 'cells': {}}
-        # The custom mode does not use the kinds, their axes nor the selected fractions: no column for them. A last column
+        # The custom mode does not use the kinds nor their axes: no column for them. A last column
         # chooses the y axes of each curve, in the copy of the table (user_y1...): by curve in all its files, by file only
         # in that file.
         self.titles_of = edit_columns(suffix)
         self.columns = [column for column in self.titles_of
-                        if not (custom and column in ("user_kind", "user_axis", "user_selected_fractions"))]
+                        if not (custom and column in ("user_kind", "user_axis"))]
+        # The grid column after the fields; the button "Pick Values" is in the one before it.
+        self.axes_column = 2 + len(self.columns) + ("user_selected_fractions" in self.columns)
         # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
         # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
         # shown, to show them all again.
@@ -277,9 +279,10 @@ class ManualEdit(ManualWindow):
         """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the fields; in
         the custom mode, "Y Axes" too, and "X Axes" with the free x axis."""
         self.add_enable_title(row, 1)
-        titles = [self.titles_of[column] for column in self.columns] + (["Y Axes"] if self.custom else [])
-        titles += ["X Axes"] if self.free_columns else []
-        for index, title in enumerate(titles, start=2):
+        titles = list(enumerate([self.titles_of[column] for column in self.columns], start=2))
+        titles += [(self.axes_column, "Y Axes")] if self.custom else []
+        titles += [(self.axes_column + 1, "X Axes")] if self.free_columns else []
+        for index, title in titles:
             Label(self.rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
 
     def add_axes_box(self, row, column, curve, index=None, letter="y"):
@@ -350,16 +353,16 @@ class ManualEdit(ManualWindow):
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
             fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
         if "user_selected_fractions" in fields:
-            # The fractions of the files of the row: the type chosen here may not be in the copy of the table yet.
+            # The values in the files of the row: the type chosen here may not be in the copy of the table yet.
             fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
-                self.draft.loc[self.rows_of(curve, index)].assign(user_kind="Fraction"), self.folder,
+                self.draft.loc[self.rows_of(curve, index)].assign(user_data_type="categorical"), self.folder,
                 self.import_options),
                 texts["user_selected_fractions"]))
             fields["pick"].grid(row=row, column=2 + len(self.columns), padx=2, pady=1)
         if self.custom:
-            self.add_axes_box(row, 2 + len(self.columns), curve, index)
+            self.add_axes_box(row, self.axes_column, curve, index)
             if self.free_columns:
-                self.add_axes_box(row, 3 + len(self.columns), curve, index, letter="x")
+                self.add_axes_box(row, self.axes_column + 1, curve, index, letter="x")
 
         def follow_kind(*_):
             # The nm field is on only with UV, and the selected names only with the type Text.
@@ -551,23 +554,23 @@ class MarksFormat(SelectedFormat):
 
 
 def pick_fractions(names, text):
-    """Open "Pick Fractions" with the fractions of names, for the text (StringVar) of a field, or tell why it cannot."""
+    """Open "Pick Values" with the values of names, for the text (StringVar) of a field, or tell why it cannot."""
     problem = fractions_list_problem(names)
     if problem:
-        messagebox.showwarning("Pick Fractions", problem)
+        messagebox.showwarning("Pick Values", problem)
     else:
         ChooseFractions(names, parse_selected_fractions(text.get()), text.set)
 
 
 class ChooseFractions:
-    """Window "Pick Fractions": a box to mark for each fraction of names, with the ones in chosen marked. OK gives the
-    marked ones to when_ok, as the text of the field "Selected Fractions"; Cancel closes with no change."""
+    """Window "Pick Values": a box to mark for each value of names, with the ones in chosen marked. OK gives the
+    marked ones to when_ok, as the text of the field "Selected Values"; Cancel closes with no change."""
     COLUMNS = 5
 
     def __init__(self, names, chosen, when_ok):
         self.when_ok = when_ok
         self.window = Toplevel()
-        self.window.title("Pick Fractions")
+        self.window.title("Pick Values")
         # While it is open, the window that opened it waits; "Manual Edit" then goes on keeping the main window waiting.
         opener = self.window.grab_current()
         if opener:
@@ -602,7 +605,7 @@ class ChooseFractions:
         text = ",".join(name for name, mark in self.marks.items() if mark.get())
         problem = selected_fractions_problem(text)
         if problem:
-            messagebox.showwarning("Pick Fractions", problem, parent=self.window)
+            messagebox.showwarning("Pick Values", problem, parent=self.window)
             return
         self.when_ok(text)
         self.window.destroy()
