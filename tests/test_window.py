@@ -253,11 +253,16 @@ def test_the_type_of_manual_curve_edit_follows_the_fractions_and_can_be_chosen(u
             return manual, kind, next(box for box in types if box.grid_info()["row"] == kind.grid_info()["row"])
 
         manual, kind, data_type = open_edit()
-        assert data_type.get() == "Numeric"
+        pick = next(button for button in widgets(manual, tkinter.Button) if button["text"] == "Pick Values" and
+                    button.grid_info()["row"] == kind.grid_info()["row"])
+        assert (data_type.get(), pick["state"]) == ("Numeric", "disabled")
         kind.set("Fraction")
-        assert data_type.get() == "Text"
+        assert (data_type.get(), pick["state"]) == ("Text", "normal")
         kind.set("Conductivity")
-        assert data_type.get() == "Numeric"
+        assert (data_type.get(), pick["state"]) == ("Numeric", "disabled")
+        # Pick Values is on with the type Text, whatever the curve is.
+        data_type.set("Text")
+        assert pick["state"] == "normal"
         # The type chosen after the kind is the one that counts.
         kind.set("Fraction")
         data_type.set("Numeric")

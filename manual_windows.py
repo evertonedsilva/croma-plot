@@ -362,10 +362,12 @@ class ManualEdit(ManualWindow):
                 self.add_axes_box(row, 3 + len(self.columns), curve, index, letter="x")
 
         def follow_kind(*_):
-            # The nm field is on only with UV, and the selected fractions only with Fraction.
-            for column, kind in (("user_wavelength", "UV"), ("user_selected_fractions", "Fraction"), ("pick", "Fraction")):
+            # The nm field is on only with UV, and the selected names only with the type Text.
+            is_text = texts["user_data_type"].get() == "Text"
+            for column, on in (("user_wavelength", texts["user_kind"].get() == "UV"),
+                               ("user_selected_fractions", is_text), ("pick", is_text)):
                 if column in fields:
-                    fields[column].config(state=NORMAL if texts["user_kind"].get() == kind else DISABLED)
+                    fields[column].config(state=NORMAL if on else DISABLED)
             fraction = texts["user_kind"].get() == "Fraction"
             # The fractions are always on the first y axis.
             if "user_axis" in fields:
@@ -391,6 +393,7 @@ class ManualEdit(ManualWindow):
         # The columns (free x axis) have no kind and no nm.
         if "user_kind" in texts:
             texts["user_kind"].trace_add('write', follow_kind)
+            texts["user_data_type"].trace_add('write', follow_kind)
         self.add_on_off_box(row, 1, self.rows_of(curve, index), lock_fields)
         return texts
 

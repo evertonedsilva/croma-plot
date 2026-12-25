@@ -878,6 +878,16 @@ def test_the_selected_fractions_of_a_file_are_written_only_in_it_and_the_main_wi
     assert column_of(table, "UV x (mAU)", "user_selected_fractions") == {"a.asc": "2,3", "b.asc": ""}
 
 
+def test_the_names_selected_of_a_curve_of_text_stay_until_it_is_of_numbers():
+    table = edit_table()
+    edit_and_apply(table, {COND_X: {"user_data_type": "Text", "user_selected_fractions": "7"}})
+    # The fractions of the main window are not of this curve.
+    gui_rules.fill_selected_fractions(table, "2,3")
+    assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "7"}
+    edit_and_apply(table, {COND_X: {"user_data_type": "Numeric"}})
+    assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": ""}
+
+
 def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves_that_became_fractions():
     old_table = edit_table()
     old_table.loc[0, "user_kind"] = "Fraction"

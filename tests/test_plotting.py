@@ -1874,6 +1874,21 @@ def test_the_size_of_the_bars_of_a_curve_comes_from_the_table(tmp_path, monkeypa
     assert figure.axes[0].patches[0].get_width() == pytest.approx(0.4)
 
 
+@pytest.mark.parametrize("chosen, names", [("", [f"{i * 10}" for i in range(10)]), ("20,50", ["20", "50"])])
+def test_a_curve_of_text_that_is_not_a_fraction_is_drawn_only_with_the_names_chosen(tmp_path, monkeypatch, chosen, names):
+    path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
+    cfg = PlotConfig(**UV_ONLY)
+    table = drawn_table(cfg, path, "Run:10_UV1_280nm ml (mAU)", "categorical", "bar")
+    table["user_selected_fractions"] = chosen
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    assert [text.get_text() for text in figure.axes[0].texts] == names
+    bars = figure.axes[0].patches
+    assert len(bars) == len(names)
+    # The bars keep their width: the space to the next value, chosen or not.
+    assert bars[0].get_width() == pytest.approx(0.8)
+
+
 def test_the_size_of_the_bars_of_a_numeric_curve_is_a_percentage_of_the_distance_of_its_values():
     x_values = pd.Series([0.0, 2.0, 4.0])
     bars = plotting.plot_value_bars(x_values, x_values, plt.figure().gca(), 'r', "UV", bar_size=50).get_paths()

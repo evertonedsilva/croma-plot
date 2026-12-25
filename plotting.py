@@ -297,7 +297,8 @@ class CurveStyle:
     """How a curve is drawn, from the table (user_data_type, user_draw_as...): its values are numbers ("numeric") or names
     ("categorical"), drawn as a "line", a "point" for each value or a "bar"; its color ("" = the automatic one), the size
     (points) and the style (one of LINE_STYLES) of its line, the size of its bars (% of their space), and the shape of
-    its points (one of MARKERS). The sizes of the fractions can have the other unit, "pt" or "%" (bar_unit, line_unit)."""
+    its points (one of MARKERS). The sizes of the fractions can have the other unit, "pt" or "%" (bar_unit, line_unit).
+    only_names are the names to draw of a categorical curve ("2,3"; "" = all): the fractions have their own options."""
     data_type: str = "numeric"
     draw_as: str = "line"
     color: str = ""
@@ -307,6 +308,7 @@ class CurveStyle:
     marker: str = "o"
     bar_unit: str = "%"
     line_unit: str = "pt"
+    only_names: str = ""
 
     @property
     def is_numeric(self):
@@ -321,7 +323,8 @@ def table_styles(table, file_name):
     rows = table[table["file"] == file_name]
     return {row.column_id: CurveStyle(row.user_data_type, row.user_draw_as, row.user_color, row.user_line_size,
                                       row.user_line_style, row.user_bar_size, row.user_marker, row.user_bar_unit,
-                                      row.user_line_unit)
+                                      row.user_line_unit,
+                                      "" if row.user_kind == "Fraction" else row.user_selected_fractions)
             for row in rows.itertuples()}
 
 
@@ -526,6 +529,8 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     # False for a selected Waste or Out 1: it is not in "All", nor in the means (it can be much wider than a fraction).
     fraction_data['in_all'] = [not (hide_non_fractions and is_non_fraction(name)) for name in fraction_data[names]]
     fraction_data = fraction_data[fraction_data['in_all'] | fraction_data[names].isin(selected_names)]
+    if style.only_names:
+        fraction_data = fraction_data[fraction_data[names].isin(parse_selected_fractions(style.only_names))]
     if warn:
         names_in_file = set(fraction_data[names].astype(str))
         not_found = [name for name in selected_names if name not in names_in_file]

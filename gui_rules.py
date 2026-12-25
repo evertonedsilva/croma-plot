@@ -388,10 +388,8 @@ def fill_selected_fractions(table, text):
     """Write in the table of the folder the fractions typed in "Selected Fractions" (user_selected_fractions), only in
     the fraction curves, in all the files. AS_IN_FILES changes nothing: each file has its own (see
     selected_fractions_text)."""
-    if text == AS_IN_FILES:
-        return
-    table["user_selected_fractions"] = ""
-    table.loc[table["user_kind"] == "Fraction", "user_selected_fractions"] = text
+    if text != AS_IN_FILES:
+        table.loc[table["user_kind"] == "Fraction", "user_selected_fractions"] = text
 
 
 def fill_new_fractions(old_table, table, text):
@@ -713,9 +711,6 @@ def write_cells(table, rows, initial, cells, use_file_units):
         if kind != "UV":
             table.loc[rows, "user_wavelength"] = ""
             changed.pop("user_wavelength", None)
-        if kind != "Fraction":
-            table.loc[rows, "user_selected_fractions"] = ""
-            changed.pop("user_selected_fractions", None)
         if not use_file_units:
             table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
     if "user_data_type" in changed:
@@ -724,6 +719,8 @@ def write_cells(table, rows, initial, cells, use_file_units):
                    "user_axis", "user_selected_fractions"):
         if column in changed:
             table.loc[rows, column] = changed[column]
+    # A curve of numbers has no names to select; the fractions keep theirs, which are the ones of the main window.
+    table.loc[(table["user_kind"] != "Fraction") & (table["user_data_type"] == "numeric"), "user_selected_fractions"] = ""
 
 
 def standard_rows(table, kind, wavelength=None):
