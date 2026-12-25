@@ -589,7 +589,7 @@ class XUnit:
         # Row with the unit of the x axis of the files, and its conversion. It is placed under the limits of
         # the axes (GRAPHIC AXES), below.
         self.x_unit_row = Frame(self.window.content_frame)
-        Label(self.x_unit_row, text="Use Only X Data In:").pack(side=LEFT, padx=(5, 2))
+        Label(self.x_unit_row, text="Plot Only With X in:").pack(side=LEFT, padx=(5, 2))
         # The units of the files of the Source folder, filled when the folder is chosen.
         self.detected_x_units_box = ttk.Combobox(self.x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
         self.detected_x_units_box.set(NO_X_UNIT)
@@ -644,7 +644,7 @@ class XUnit:
         self.refresh_x_units_box()
 
     def refresh_x_units_box(self):
-        """Make the list of the Use Only X Data In box again from the x units of the table (table_x_units), keeping
+        """Make the list of the Plot Only With X in box again from the x units of the table (table_x_units), keeping
         the chosen unit while it is in it (kept_x_unit); with no unit, the box is locked on "—"."""
         units = table_x_units(self.window.folder['table'])
         self.detected_x_units_box.config(values=units or [NO_X_UNIT])
@@ -1539,7 +1539,7 @@ class MainWindow:
         self.folder['table'] = table
         # A new folder: the names follow "Correct All X" again.
         self.edit_state['edit_window_opened'] = False
-        # The x units of the curves fill the Use Only X Data In box (or lock the fields if there is none).
+        # The x units of the curves fill the Plot Only With X in box (or lock the fields if there is none).
         self.x_unit.apply_x_unit_state(table_x_units(table))
         self.custom_axes.fill_axes_lists()
         # Only the curves that the options choose are on (sync_enabled).
@@ -1573,7 +1573,7 @@ class MainWindow:
                    self.options.chosen_rows, self.x_unit.detected_x_units_box.get())
 
     def use_edited_curves(self, table, x_unit):
-        """OK in "Manual Edit": its table and its "Use Only X Data In" are the ones of the main window. A warning tells the
+        """OK in "Manual Edit": its table and its "Plot Only With X in" are the ones of the main window. A warning tells the
         curves that the x unit typed there leaves out of the plot."""
         changed = table["user_x_unit"] != self.folder['table']["user_x_unit"]
         self.x_unit.detected_x_units_box.set(x_unit)
@@ -1584,7 +1584,7 @@ class MainWindow:
                     if row.Index not in plotted_rows(cfg, table, row.file)[0].index]
         if left_out:
             messagebox.showwarning("X unit", "\n".join(
-                [f"Not plotted: the x unit is not the one of Use Only X Data In ({x_unit})"] + left_out))
+                [f"Not plotted: the x unit is not the one of Plot Only With X in ({x_unit})"] + left_out))
 
     def use_edited_table(self, table):
         """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""
@@ -1594,7 +1594,7 @@ class MainWindow:
         self.format.write_bar_sizes()
         self.options.found_fractions = None
         self.options.show_selected_fractions()
-        # The x units may have changed: the list of the Use Only X Data In box is made again.
+        # The x units may have changed: the list of the Plot Only With X in box is made again.
         self.x_unit.refresh_x_units_box()
         # The kinds and the wavelengths may have changed: the list is made again, keeping marked the
         # wavelengths still in it.

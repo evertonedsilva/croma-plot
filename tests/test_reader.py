@@ -896,8 +896,8 @@ def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
 # The end of a row of the table: data_type and draw_as, then the user_ ones, which start as them, and user_formatted;
 # then color (automatic), line_size and line_style, and the user_ ones, which start as them; then bar_size, the user_
 # one and user_bar_sized; then marker and the user_ one; then user_named_curve and user_named_column; then
-# user_selected_fractions; then user_bar_unit and user_line_unit; then the labels of the axes.
-LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 4
+# user_selected_fractions; then user_bar_unit and user_line_unit; then user_axis and the labels of the axes.
+LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 5
 NUMERIC_LINE = ["numeric", "line"] * 2 + LOOK
 CATEGORICAL_BAR = ["categorical", "bar"] * 2 + LOOK
 
@@ -1049,7 +1049,7 @@ def test_sort_units_puts_ml_first_then_min_then_the_others_alphabetically():
 
 
 def test_scan_folder_gives_the_x_axis_units_of_the_files(tmp_path):
-    # The window fills the "Use Only X Data In" box with them: ml first, then min, then the others.
+    # The window fills the "Plot Only With X in" box with them: ml first, then min, then the others.
     write_x_unit_file(tmp_path / "a.asc", "min")
     write_x_unit_file(tmp_path / "b.asc", "ml")
     write_x_unit_file(tmp_path / "c.asc", "CV")

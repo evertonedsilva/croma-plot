@@ -360,9 +360,11 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     rows = dict(gui_rules.edit_rows(table))
     assert list(rows) == [COND_X, EXTRA_X, UV_X]
     assert rows[UV_X] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_wavelength": "280",
-                          "user_unit": "mAU", "user_x_unit": "As in Files", "user_selected_fractions": ""}
+                          "user_unit": "mAU", "user_x_unit": "As in Files", "user_axis": "Y1",
+                          "user_selected_fractions": ""}
     assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity", "user_wavelength": "",
-                            "user_unit": "uS/cm", "user_x_unit": "ml", "user_selected_fractions": ""}
+                            "user_unit": "uS/cm", "user_x_unit": "ml", "user_axis": "Y2",
+                            "user_selected_fractions": ""}
     assert rows[EXTRA_X]["user_kind"] == "—"
 
 
@@ -499,8 +501,17 @@ def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
     assert [table.at[index, "name_curve"] for index, _ in files["a.asc"]] == ["Cond", "Extra", "UV"]
     assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV",
                                        "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "min",
-                                       "user_selected_fractions": ""}
+                                       "user_axis": "Y1", "user_selected_fractions": ""}
     assert dict(files["b.asc"])[3]["user_kind"] == "—"
+
+
+def test_the_y_axis_chosen_is_written_and_reset_values_gives_the_first_one_again():
+    table = edit_table()
+    edit_and_apply(table, {COND_X: {"user_axis": "Y1"}})
+    assert sorted(table["user_axis"]) == ["", "", "", "", "Y1"]
+    assert dict(gui_rules.edit_rows(table))[COND_X]["user_axis"] == "Y1"
+    gui_rules.reset_edits(table, "_curve", True)
+    assert dict(gui_rules.edit_rows(table))[COND_X]["user_axis"] == "Y2"
 
 
 def file_edit_and_apply(table, changes, use_file_units=False):

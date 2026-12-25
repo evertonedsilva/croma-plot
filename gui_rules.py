@@ -10,7 +10,7 @@ from matplotlib import font_manager
 from matplotlib.figure import Figure
 
 from config import PlotConfig
-from plotting import fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
+from plotting import curve_axes, fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
 from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, read_export_file, sort_units,
                     table_full_name)
 
@@ -22,7 +22,7 @@ SELECT_MORE_TEXT = 'Select more ▼'
 SELECTED_MORE_TEXT = 'Selected +{} ▼'
 # The longest name (in characters) shown on the button that opens a list.
 CHOICE_NAME_MAX = 26
-# What the "Use Only X Data In" box shows when the files have no unit (and its last option, to plot only the curves
+# What the "Plot Only With X in" box shows when the files have no unit (and its last option, to plot only the curves
 # with no unit), and the field of "Correct All X Units To" while its button is off.
 NO_X_UNIT = '—'
 # Wavelength marked by default: the first of these found in the files, else the lowest wavelength.
@@ -50,7 +50,8 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Type", "user_wavelength": "nm",
-                "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_selected_fractions": "Fractions"}
+                "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_axis": "Y Axis",
+                "user_selected_fractions": "Fractions"}
 # With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
@@ -79,7 +80,7 @@ def default_font(fonts):
 
 
 def table_x_units(table):
-    """Units of the "Use Only X Data In" box: the user_x_unit of the curves of the table of the folder (see
+    """Units of the "Plot Only With X in" box: the user_x_unit of the curves of the table of the folder (see
     scan_folder), so a unit corrected by "Manual Edit" or "Correct All X Units To" is in it, each one once, as
     sort_units gives them, with NO_X_UNIT always last, to plot only the curves with no unit (NO_UNIT), e.g.
     ["ml", "min", "—"]. No curve with a unit: an empty list."""
@@ -88,7 +89,7 @@ def table_x_units(table):
 
 
 def kept_x_unit(chosen, units):
-    """Unit shown in the "Use Only X Data In" box when its list is made again: the chosen one while it is in the units,
+    """Unit shown in the "Plot Only With X in" box when its list is made again: the chosen one while it is in the units,
     else the first one; NO_X_UNIT if there is no unit."""
     if chosen in units:
         return chosen
@@ -100,7 +101,7 @@ def x_unit_settings(detected_unit, correct_all_checked, correct_all_text, conver
     """Parameters of the x unit for the PlotConfig, from what the window shows: (parameters, problem, notes).
 
     The unit is the one typed in the field of "Correct All X Units To" when its button is marked (it replaces
-    the unit of the files in the table: see fill_x_units), else the one of the "Use Only X Data In" box
+    the unit of the files in the table: see fill_x_units), else the one of the "Plot Only With X in" box
     (NO_X_UNIT is no unit, ""). problem is the reason why the plot cannot go on, or None. notes are lines for
     the report after the plot.
     """
@@ -606,6 +607,7 @@ def reset_edits(table, suffix, use_file_units):
         table.loc[table["kind"] != "Fraction", "user_selected_fractions"] = ""
         for column in ("kind", "wavelength", "x_unit"):
             table[f"user_{column}"] = table[column]
+        table["user_axis"] = ""
     fill_typed_units(table, [], use_file_units)
 
 
@@ -616,6 +618,16 @@ def with_kind_texts(table):
     return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(NO_CHOICE))
 
 
+def with_axes(table):
+    """The table with each user_axis as the y axis of the curve in the standard plot of its file, "Y1", "Y2" or "Y3" (see
+    curve_axes): a curve that is off has the one that it would have with all of them on."""
+    table = table.copy()
+    for _, curves in table.groupby("file"):
+        axes = {**curve_axes(curves), **curve_axes(curves[curves["user_enabled"].astype(bool)])}
+        table.loc[curves.index, "user_axis"] = [f"Y{axes[column]}" for column in curves["column_id"]]
+    return table
+
+
 def edit_columns(suffix):
     """The columns of the table that "Manual Edit" edits, with their titles: EDIT_COLUMNS for the curves
     (suffix CURVE), FREE_EDIT_COLUMNS for the columns of the free x axis (COLUMN)."""
@@ -624,8 +636,8 @@ def edit_columns(suffix):
 
 def shown_rows(table, suffix):
     """The rows of the table that "Manual Edit" shows: the curves (suffix CURVE, see curves_of), with the
-    kind as with_kind_texts gives it, or every column (COLUMN)."""
-    return with_kind_texts(curves_of(table)) if suffix == CURVE else table
+    kind as with_kind_texts gives it and the y axis as with_axes does, or every column (COLUMN)."""
+    return with_kind_texts(with_axes(curves_of(table))) if suffix == CURVE else table
 
 
 def file_rows(table, suffix=CURVE):
@@ -701,7 +713,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
         if not use_file_units:
             table.loc[rows, "user_unit"] = FIXED_UNITS[kind] if kind in FIXED_UNITS else table.loc[rows, "unit"]
     for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit",
-                   "user_selected_fractions"):
+                   "user_axis", "user_selected_fractions"):
         if column in changed:
             table.loc[rows, column] = changed[column]
 

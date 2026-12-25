@@ -102,7 +102,7 @@ digits), are plotted in STANDARD only when they are selected.
 
 ### X axis unit
 
-1. **Use Only X Data In**: the x units of the curves of the Source folder, with the ones corrected by
+1. **Plot Only With X in**: the x units of the curves of the Source folder, with the ones corrected by
    **Correct All X Units To** or **Manual Curve Edit**. Only the curves whose x axis is in the chosen unit
    are plotted. The last option, **—**, plots only the curves with no unit.
 2. **Correct All X Units To**: type a unit; it replaces the one of the files (or sets one when the files

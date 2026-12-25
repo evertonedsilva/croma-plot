@@ -232,12 +232,12 @@ class ManualEdit(ManualWindow):
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
         # cells) and their fields.
         self.shown = {'mode': None, 'initial': {}, 'cells': {}}
-        # The custom mode does not use the kinds nor the selected fractions: no Type and no Fractions column. A last column
+        # The custom mode does not use the kinds, their axes nor the selected fractions: no column for them. A last column
         # chooses the y axes of each curve, in the copy of the table (user_y1...): by curve in all its files, by file only
         # in that file.
         self.titles_of = edit_columns(suffix)
         self.columns = [column for column in self.titles_of
-                        if not (custom and column in ("user_kind", "user_selected_fractions"))]
+                        if not (custom and column in ("user_kind", "user_axis", "user_selected_fractions"))]
         # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
         # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
         # shown, to show them all again.
@@ -245,7 +245,7 @@ class ManualEdit(ManualWindow):
         self.x_boxes = []
         Button(self.mode_row, text="Reset Values", command=self.reset).pack(side=LEFT, padx=5)
         if not self.free_columns:  # the free x axis has no use for the unit
-            Label(self.mode_row, text="Use Only X Data In:").pack(side=LEFT, padx=(20, 2))
+            Label(self.mode_row, text="Plot Only With X in:").pack(side=LEFT, padx=(20, 2))
             box = ttk.Combobox(self.mode_row, textvariable=self.x_unit, state='readonly', width=6)
             box.config(postcommand=lambda: box.config(values=self.x_units()))
             box.pack(side=LEFT)
@@ -338,9 +338,10 @@ class ManualEdit(ManualWindow):
         texts = {column: StringVar(value=values[column]) for column in self.titles_of}
         fields = {}
         for grid_column, column in enumerate(self.columns, start=2):
-            if column == "user_kind":
-                fields[column] = ttk.Combobox(self.rows_frame, textvariable=texts[column], values=list(EDIT_KINDS),
-                                              state='readonly', width=12)
+            if column in ("user_kind", "user_axis"):
+                fields[column] = ttk.Combobox(self.rows_frame, textvariable=texts[column], state='readonly', width=12 if
+                                              column == "user_kind" else 9, values=list(EDIT_KINDS) if
+                                              column == "user_kind" else ["Y1", "Y2", "Y3"])
             else:
                 fields[column] = Entry(self.rows_frame, textvariable=texts[column],
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
@@ -362,6 +363,9 @@ class ManualEdit(ManualWindow):
             for column, kind in (("user_wavelength", "UV"), ("user_selected_fractions", "Fraction"), ("pick", "Fraction")):
                 if column in fields:
                     fields[column].config(state=NORMAL if texts["user_kind"].get() == kind else DISABLED)
+            # The fractions are always on the first y axis.
+            if "user_axis" in fields:
+                fields["user_axis"].config(state=DISABLED if texts["user_kind"].get() == "Fraction" else 'readonly')
 
         def lock_fields(plotted):
             # Locked fields still show their values.
@@ -369,7 +373,7 @@ class ManualEdit(ManualWindow):
                 if not plotted:
                     field.config(state=DISABLED)
                 else:
-                    field.config(state='readonly' if column == "user_kind" else NORMAL)
+                    field.config(state='readonly' if column in ("user_kind", "user_axis") else NORMAL)
             if plotted and "user_wavelength" in fields:
                 follow_kind()
 

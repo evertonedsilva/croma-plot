@@ -220,6 +220,28 @@ def test_the_box_of_a_file_turns_all_its_curves_off_and_on(use_window, title):
     use_window(WITH_UNITS, steps)
 
 
+def test_manual_curve_edit_chooses_the_y_axis_of_a_curve(use_window):
+    def steps(window):
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        boxes = [box for box in widgets(manual, ttk.Combobox) if "Y1" in box["values"]]
+        assert sorted(box.get() for box in boxes) == ["Y1", "Y2"]
+        cond = next(box for box in boxes if box.get() == "Y2")
+        # The fractions have no axis to choose.
+        kind = next(box for box in widgets(manual, ttk.Combobox) if box.get() == "Conductivity")
+        kind.set("Fraction")
+        assert str(cond["state"]) == "disabled"
+        kind.set("Conductivity")
+        assert str(cond["state"]) == "readonly"
+        cond.set("Y1")
+        named(manual, tkinter.Button, "OK").invoke()
+        frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
+        assert [field.get() for field in widgets(frame, tkinter.Entry)][1:] == [
+            "Absorbance 280nm (mAU) / Conductivity (mS/cm)", "", ""]
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("chosen, warned", [("ml", True), ("min", False)])
 def test_manual_curve_edit_chooses_the_x_unit_and_warns_of_the_curves_left_out(use_window, monkeypatch, chosen, warned):
     def steps(window):
