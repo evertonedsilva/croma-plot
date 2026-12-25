@@ -76,8 +76,8 @@ The window has these groups of options:
 | Group | What it sets |
 | --- | --- |
 | DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, PDF, PNG and DPI |
-| PLOT OPTIONS | Figure size, language, wavelengths and curves to plot |
-| GRAPHIC AXES | Limits and unit of each axis, and the curves of each y axis |
+| PLOT OPTIONS | Figure size, language, **XY Pair Curves** or **Any Columns as X or Y**, names and units of the files, wavelengths and curves to plot |
+| GRAPHIC AXES | Limits and unit of each axis, and the curves of each y axis (and their x column, with **Any Columns as X or Y**) |
 | FRACTIONS | Which fractions have names and marks, the selected fractions and their format |
 | FORMAT | Fonts, sizes, labels of the axes and legend |
 | TEXT VALUES | Size of the marks and names of the fractions and of the other curves of text, and, only for the other curves, the same options as FRACTIONS |
@@ -92,13 +92,26 @@ These buttons open other windows:
 | Name Selected Format, Mark Selected Format | How the names and the marks of the selected values are drawn |
 | Pick Fractions, Pick Values | Marks the selected values in a list with the ones of the files |
 | Import Options | Header lines, separator (tab, comma, semicolon, space or other) and encoding of the files |
-| Axis Labels By File | The labels of the axes of each file |
+| Axis Labels By File | The labels of the axes of each file, and whether they have the names and units of the files |
 
 In Manual Curve Edit and Manual Curve Format, **Select By: Curve** changes a curve in all the files and **File** only in
 one, and **Enable** turns it on or off. Choosing a folder, or **Refresh**, discards what was edited.
 
 Names that are not of fractions, such as `Waste`, `Out 1` or `Injection` (more than 3 characters that are not
-digits), are plotted only when they are selected (with **Any Columns as X or Y**, always).
+digits), are plotted only when they are selected (the columns chosen with **Any Columns as X or Y**, always).
+
+### Any columns as x or y
+
+**XY Pair Curves** draws each curve against the x column right before it in the file. **Any Columns as X or Y** lets you
+choose them:
+
+1. **X1**, **X2** and **X3** are the x columns of the ones chosen in **Y1**, **Y2** and **Y3**. A column can be in only one
+   of the y axes. A y column chosen before its x column gets the one of the file.
+2. All the lists start in **Default**: the plot is the one of XY Pair Curves. After the first choice, only what is chosen
+   is plotted; choose **Default** in any list to go back.
+3. The two columns are matched line by line, so they must have been measured together.
+4. After a choice, **Manual Curve Edit** shows all the columns: **Set X** makes one an x column, with its y columns in
+   **Column Y**, so a y axis can have more than one x column.
 
 ### X axis unit
 
