@@ -173,6 +173,46 @@ def test_the_first_curve_of_a_free_y_axis_gives_its_x_column_which_can_be_change
     use_window(WITH_UNITS, steps)
 
 
+def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a_y_axis(use_window):
+    def steps(window):
+        named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
+        y_menu = axis_buttons(window)[0].nametowidget(axis_buttons(window)[0]["menu"])
+        # After "—" (none): the x column of the UV and its values. The x column goes to X1 by itself.
+        y_menu.invoke(2)
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+
+        def row_of(axes):
+            """The widgets of the row whose lists of axes (X, Y) show axes."""
+            for row in range(1, 5):
+                cells = sorted(manual_rows.grid_slaves(row=row), key=lambda cell: cell.grid_info()["column"])
+                if tuple(cell["text"] for cell in cells if isinstance(cell, tkinter.Menubutton)) == axes:
+                    return cells
+
+        manual_rows = named(manual, tkinter.Label, "X Axes").master
+
+        def states(cells):
+            return [str(cell["state"]) for cell in cells if isinstance(cell, (tkinter.Entry, ttk.Combobox))]
+
+        # A column has only its own unit, whether it is x or y.
+        titles = [label["text"] for label in widgets(manual, tkinter.Label)]
+        assert "Unit" in titles and "Y Unit" not in titles and "X Unit" not in titles
+        # Name, Unit, Signal, Type, nm and Values/Fractions (off: the type is not Text).
+        value, x = row_of(("—", "Y1")), row_of(("X1", "—"))
+        assert states(value) == ["normal", "normal", "readonly", "readonly", "normal", "disabled"]
+        assert states(x) == ["normal", "normal", "disabled", "disabled", "disabled", "disabled"]
+        # Put in a y axis too, the x column is free.
+        _, axes = (cell for cell in x if isinstance(cell, tkinter.Menubutton))
+        axes.nametowidget(axes["menu"]).invoke(2)
+        assert states(x)[2:4] == ["readonly", "readonly"]
+        next(cell for cell in value if isinstance(cell, ttk.Combobox) and "Text" in cell["values"]).set("Text")
+        assert states(value)[-1] == "normal"
+        named(manual, tkinter.Button, "OK").invoke()
+        assert not manual.winfo_exists()
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("free_x", [False, True])
 @pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):

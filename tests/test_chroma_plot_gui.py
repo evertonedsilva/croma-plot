@@ -580,11 +580,17 @@ def columns_edit_table():
 TIME, UV = ("a.asc", "A"), ("a.asc", "B")
 
 
-def test_edit_rows_of_the_columns_give_one_row_for_each_column_with_its_name_and_unit():
+# The cells of the Time column: an x axis column has no kind and no wavelength, and no column has an x unit.
+TIME_CELLS = {"user_full_name_column": "Time", "user_kind": "—", "user_data_type": "Numeric", "user_wavelength": "",
+              "user_unit": "min", "user_selected_fractions": ""}
+
+
+def test_edit_rows_of_the_columns_give_one_row_for_each_column_with_the_cells_of_the_curves():
     # Free x axis: every column, the x axis ones too, grouped by the header as it is (full_name) and unit.
     rows = dict(gui_rules.edit_rows(columns_edit_table(), reader.COLUMN))
     assert list(rows) == [TIME, UV]
-    assert rows[TIME] == {"user_full_name_column": "Time", "user_unit": "min"}
+    assert rows[TIME] == TIME_CELLS
+    assert (rows[UV]["user_kind"], rows[UV]["user_wavelength"]) == ("UV", "280")
 
 
 def test_edit_rows_of_the_columns_keep_apart_the_value_columns_with_the_same_header():
@@ -605,7 +611,7 @@ def test_edit_rows_of_the_columns_keep_apart_the_value_columns_with_the_same_hea
 def test_file_rows_of_the_columns_give_each_file_with_one_row_for_each_of_its_columns():
     files = dict(gui_rules.file_rows(columns_edit_table(), reader.COLUMN))
     assert [[index for index, _ in rows] for rows in files.values()] == [[0, 1], [2]]
-    assert dict(files["b.asc"])[2] == {"user_full_name_column": "Time", "user_unit": "min"}
+    assert dict(files["b.asc"])[2] == TIME_CELLS
 
 
 def test_apply_edits_of_the_columns_writes_the_name_and_the_unit_in_every_file_of_the_column():

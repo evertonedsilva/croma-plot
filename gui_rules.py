@@ -47,14 +47,11 @@ Y_AXES = ["user_y1", "user_y2", "user_y3"]
 X_AXES = ["user_x1", "user_x2", "user_x3"]
 # Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
 FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
-# "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
-# text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
-# no kind. A curve with no kind or "UV_extra" shows an empty cell.
-EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Signal", "user_data_type": "Type",
-                "user_wavelength": "nm", "user_unit": "Y Unit", "user_x_unit": "X Unit",
-                "user_selected_fractions": "Fractions"}
-# With the free x axis ("Any Columns as X or Y") the window edits the columns: only their name and unit.
-FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
+# "Manual Edit": the columns of the table that it edits after the name (see edit_columns), in the order of the window, and
+# their titles; the text of a cell whose value is not the same in every file; and the kinds of the list (text ->
+# user_kind), "—" for no kind. A curve with no kind or "UV_extra" shows an empty cell.
+EDIT_COLUMNS = {"user_x_unit": "X Unit", "user_unit": "Y Unit", "user_kind": "Signal", "user_data_type": "Type",
+                "user_wavelength": "nm", "user_selected_fractions": "Values/Fractions"}
 AS_IN_FILES = "As in Files"
 # Width and height (pixels) of the samples of the lines and of the points in "Manual Format".
 STYLE_SAMPLE_SIZE = (80, 16)
@@ -640,24 +637,24 @@ def copy_full_names(table):
 
 
 def reset_edits(table, suffix, use_file_units):
-    """"Reset Values" of "Manual Edit": the names and the units of the curves (suffix CURVE) or of the columns
-    (COLUMN) are again the ones of the files, and so are the kinds, the wavelengths and the x units of the curves, which
-    go back to the y axes of their kinds (see fill_default_axes)."""
+    """"Reset Values" of "Manual Edit": the names of the curves (suffix CURVE) or of the columns (COLUMN), the units, the
+    kinds, the types, the wavelengths and the x units are again the ones of the files. The curves go back to the y axes of
+    their kinds too (see fill_default_axes); the columns stay in the axes that the user chose."""
     table[f"user_named{suffix}"] = False
     if suffix == COLUMN:
         write_names(table, table[f"name{COLUMN}"], COLUMN)
     else:
         copy_full_names(table)
-        switched = (table["user_kind"] == "Fraction") != (table["kind"] == "Fraction")
-        switched |= table["user_data_type"] != table["data_type"]
-        for column in ("data_type", "draw_as"):
-            table.loc[switched, f"user_{column}"] = table[column]
-        table.loc[switched, "user_formatted"] = False
-        give_default_sizes(table, switched)
-        table.loc[table["kind"] != "Fraction", "user_selected_fractions"] = ""
-        for column in ("kind", "wavelength", "x_unit"):
-            table[f"user_{column}"] = table[column]
         table[Y_AXES] = False
+    switched = (table["user_kind"] == "Fraction") != (table["kind"] == "Fraction")
+    switched |= table["user_data_type"] != table["data_type"]
+    for column in ("data_type", "draw_as"):
+        table.loc[switched, f"user_{column}"] = table[column]
+    table.loc[switched, "user_formatted"] = False
+    give_default_sizes(table, switched)
+    table.loc[table["kind"] != "Fraction", "user_selected_fractions"] = ""
+    for column in ("kind", "wavelength", "x_unit"):
+        table[f"user_{column}"] = table[column]
     fill_typed_units(table, [], use_file_units)
 
 
@@ -670,15 +667,20 @@ def with_kind_texts(table):
 
 
 def edit_columns(suffix):
-    """The columns of the table that "Manual Edit" edits, with their titles: EDIT_COLUMNS for the curves
-    (suffix CURVE), FREE_EDIT_COLUMNS for the columns of the free x axis (COLUMN)."""
-    return EDIT_COLUMNS if suffix == CURVE else FREE_EDIT_COLUMNS
+    """The columns of the table that "Manual Edit" edits, with their titles: the name of the curves (suffix CURVE) or of the
+    columns of the free x axis (COLUMN), then the ones of EDIT_COLUMNS. A column of the free x axis has only one unit, its
+    own, whether it is x or y: "Unit", with no "X Unit"."""
+    titles = {f"user_full_name{suffix}": "Name", **EDIT_COLUMNS}
+    if suffix == COLUMN:
+        titles["user_unit"] = "Unit"
+        del titles["user_x_unit"]
+    return titles
 
 
 def shown_rows(table, suffix):
-    """The rows of the table that "Manual Edit" shows: the curves (suffix CURVE, see curves_of), with the
-    kind as with_kind_texts gives it, or every column (COLUMN)."""
-    return with_kind_texts(curves_of(table)) if suffix == CURVE else table
+    """The rows of the table that "Manual Edit" shows: the curves (suffix CURVE, see curves_of) or every column (COLUMN),
+    with the kind as with_kind_texts gives it."""
+    return with_kind_texts(curves_of(table) if suffix == CURVE else table)
 
 
 def file_rows(table, suffix=CURVE):

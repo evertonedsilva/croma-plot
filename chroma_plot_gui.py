@@ -1619,10 +1619,12 @@ class MainWindow:
 
     def use_edited_curves(self, table, x_unit):
         """OK in "Manual Edit": its table and its "Plot Only With X in" are the ones of the main window. A warning tells the
-        curves that the x unit typed there leaves out of the plot."""
+        curves that the x unit typed there leaves out of the plot (none with the free x axis, which does not use it)."""
         changed = table["user_x_unit"] != self.folder['table']["user_x_unit"]
         self.x_unit.detected_x_units_box.set(x_unit)
         self.use_edited_table(table)
+        if self.custom_axes.free_x.get():
+            return
         rows = table[changed & table["user_enabled"].astype(bool)]
         cfg = self.axis_labels.config()
         left_out = [f"{row.file}: {row.user_full_name_curve} ({row.user_x_unit})" for row in rows.itertuples()

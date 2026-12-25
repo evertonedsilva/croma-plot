@@ -6,7 +6,7 @@ from tkinter import messagebox
 from tkinter import ttk
 
 from plotting import is_non_fraction, LINE_STYLES, MARKERS, parse_selected_fractions
-from reader import COLUMN
+from reader import COLUMN, CURVE
 from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, import_options, SEPARATORS,
                        selected_format_problem, SELECTED_FORMAT_FIELDS,
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
@@ -14,7 +14,7 @@ from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, c
                        drawing_text, edit_columns, EDIT_DATA_TYPES, EDIT_KINDS, edit_rows, file_column, file_rows,
                        fill_default_axes, format_file_rows, format_rows, has_size_units, mark_axis, mark_x_column,
                        NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing, set_size_unit, size_column, shown_rows, size_unit,
-                       style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names, table_x_units)
+                       style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names, table_x_units, Y_AXES)
 
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (as the window shows
 # them; none for the color, the size and the style, which have their own fields).
@@ -24,6 +24,11 @@ FORMAT_COLUMNS = {"user_data_type": ("Type", list(EDIT_DATA_TYPES)),
                   "user_line_style": ("Style", ())}
 # "Manual Edit": the columns with a list of choices.
 EDIT_CHOICES = {"user_kind": list(EDIT_KINDS), "user_data_type": list(EDIT_DATA_TYPES)}
+# "Manual Edit": the grid column of each field, after "Enable" (1). The free x axis has the list "X Axes" in the place of
+# "X Unit", so the others are in the same place with it and without it.
+GRID_COLUMNS = {f"user_full_name{CURVE}": 2, f"user_full_name{COLUMN}": 2, "user_x_unit": 3, "x_axes": 3, "y_axes": 4,
+                "user_unit": 5, "user_kind": 6, "user_data_type": 7, "user_wavelength": 8, "user_selected_fractions": 9,
+                "pick": 10}
 
 
 def scrolled_frame(window, height):
@@ -216,10 +221,9 @@ class ManualEdit(ManualWindow):
     with a row for each of its curves (see file_rows). Changing the mode writes in the copy of the table what was changed
     (see apply_edits and apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from
     their x units (see fill_full_names). The y axes of each curve are chosen too: by curve in all its files, by file only in
-    one. With "Any Columns as X or Y" the rows are
-    the columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
-    fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
-    "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File
+    one. With "Any Columns as X or Y" the rows are the columns, named from their units by "Suggest Names" (see
+    fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column); a column in no y axis has
+    only its name and its unit to edit. The first column, "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File
     Units" is marked."""
     title = "Manual Curve Edit"
 
@@ -236,13 +240,11 @@ class ManualEdit(ManualWindow):
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
         # cells) and their fields.
         self.shown = {'mode': None, 'initial': {}, 'cells': {}}
-        # The columns of fields. A last column chooses the y axes of each curve, in the copy of the table (user_y1...): by
-        # curve in all its files, by file only in that file.
+        # The columns of fields. Another one, "Y Axes", chooses the y axes of each curve, in the copy of the table
+        # (user_y1...): by curve in all its files, by file only in that file.
         self.titles_of = edit_columns(suffix)
         self.columns = list(self.titles_of)
-        # The grid column after the fields; the button "Pick Values" is in the one before it.
-        self.axes_column = 2 + len(self.columns) + ("user_selected_fractions" in self.columns)
-        # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
+        # With the free x axis, the column "X Axes" chooses the x axes of each column (user_x1...). A click there
         # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
         # shown, to show them all again.
         self.free_columns = suffix == COLUMN
@@ -251,11 +253,10 @@ class ManualEdit(ManualWindow):
         self.y_boxes = []
         self.axes_table = self.draft
         Button(self.mode_row, text="Reset Values", command=self.reset).pack(side=LEFT, padx=5)
-        if not self.free_columns:  # the free x axis has no use for the unit
-            Label(self.mode_row, text="Plot Only With X in:").pack(side=LEFT, padx=(20, 2))
-            box = ttk.Combobox(self.mode_row, textvariable=self.x_unit, state='readonly', width=6)
-            box.config(postcommand=lambda: box.config(values=self.x_units()))
-            box.pack(side=LEFT)
+        Label(self.mode_row, text="Plot Only With X in:").pack(side=LEFT, padx=(20, 2))
+        box = ttk.Combobox(self.mode_row, textvariable=self.x_unit, state='readonly', width=6)
+        box.config(postcommand=lambda: box.config(values=self.x_units()))
+        box.pack(side=LEFT)
         self.show_rows()
 
     def x_units(self):
@@ -266,8 +267,10 @@ class ManualEdit(ManualWindow):
     def reset(self):
         # What was typed and not written yet goes away too. The free x axis has the units of the files.
         reset_edits(self.draft, self.suffix, self.use_file_units or self.free_columns)
-        # On are again the curves that the options of the main window choose, as when the folder was chosen.
-        self.draft["user_enabled"] = self.chosen_rows(self.draft)
+        # On are again the curves that the options of the main window choose, as when the folder was chosen. The free x axis
+        # does not use the options: its columns stay as they are, with their axes.
+        if not self.free_columns:
+            self.draft["user_enabled"] = self.chosen_rows(self.draft)
         self.show_rows()
 
     def rows_of(self, curve, index):
@@ -278,14 +281,12 @@ class ManualEdit(ManualWindow):
         return self.draft.index == index
 
     def add_titles(self, row):
-        """Put on the grid row the titles of the columns, from the grid column 1: "Enable" first, then the fields and "Y
-        Axes", and "X Axes" with the free x axis."""
+        """Put on the grid row the titles of the columns: "Enable" first, then the fields and "Y Axes", and "X Axes" with
+        the free x axis (see GRID_COLUMNS)."""
         self.add_enable_title(row, 1)
-        titles = list(enumerate([self.titles_of[column] for column in self.columns], start=2))
-        titles += [(self.axes_column, "Y Axes")]
-        titles += [(self.axes_column + 1, "X Axes")] if self.free_columns else []
-        for index, title in titles:
-            Label(self.rows_frame, text=title).grid(row=row, column=index, padx=2, pady=(6, 1))
+        titles = {**self.titles_of, "y_axes": "Y Axes", **({"x_axes": "X Axes"} if self.free_columns else {})}
+        for column, title in titles.items():
+            Label(self.rows_frame, text=title).grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=(6, 1))
 
     def find_axes(self):
         """Find the y axes of the curves again: a curve on in no axis has the one that the plot gives it (see
@@ -353,32 +354,30 @@ class ManualEdit(ManualWindow):
         texts = {column: StringVar(value=values[column]) for column in self.titles_of}
         first_kind, first_data_type = values.get("user_kind"), values.get("user_data_type")
         fields = {}
-        for grid_column, column in enumerate(self.columns, start=2):
+        for column in self.columns:
             if column in EDIT_CHOICES:
                 fields[column] = ttk.Combobox(self.rows_frame, textvariable=texts[column], values=EDIT_CHOICES[column],
                                               state='readonly', width=11)
             else:
                 fields[column] = Entry(self.rows_frame, textvariable=texts[column],
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
-            fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
-        if "user_selected_fractions" in fields:
-            # The values in the files of the row: the type chosen here may not be in the copy of the table yet.
-            fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
-                self.draft.loc[self.rows_of(curve, index)].assign(user_data_type="categorical"), self.folder,
-                self.import_options),
-                texts["user_selected_fractions"], self.window))
-            fields["pick"].grid(row=row, column=2 + len(self.columns), padx=2, pady=1)
-        self.add_axes_box(row, self.axes_column, curve, index)
+            fields[column].grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=1)
+        # The values in the files of the row: the type chosen here may not be in the copy of the table yet.
+        fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
+            self.draft.loc[self.rows_of(curve, index)].assign(user_data_type="categorical"), self.folder,
+            self.import_options),
+            texts["user_selected_fractions"], self.window))
+        fields["pick"].grid(row=row, column=GRID_COLUMNS["pick"], padx=2, pady=1)
+        self.add_axes_box(row, GRID_COLUMNS["y_axes"], curve, index)
         if self.free_columns:
-            self.add_axes_box(row, self.axes_column + 1, curve, index, letter="x")
+            self.add_axes_box(row, GRID_COLUMNS["x_axes"], curve, index, letter="x")
 
         def follow_kind(*_):
             # The nm field is on only with UV, and the selected names only with the type Text.
             is_text = texts["user_data_type"].get() == "Text"
             for column, on in (("user_wavelength", texts["user_kind"].get() == "UV"),
                                ("user_selected_fractions", is_text), ("pick", is_text)):
-                if column in fields:
-                    fields[column].config(state=NORMAL if on else DISABLED)
+                fields[column].config(state=NORMAL if on else DISABLED)
             fraction = texts["user_kind"].get() == "Fraction"
             # A curve that becomes a fraction, or stops being one, gets the other type, as write_cells does: it is not a
             # choice of the user, so it is the value that the window showed.
@@ -389,19 +388,20 @@ class ManualEdit(ManualWindow):
                 texts["user_data_type"].set(data_type)
 
         def lock_fields(plotted):
-            # Locked fields still show their values.
+            # Locked fields still show their values. With the free x axis, a column in no y axis is not a curve: it has only
+            # its name and its unit.
+            is_curve = not self.free_columns or bool(
+                self.axes_table.loc[self.rows_of(curve, index), Y_AXES].astype(bool).to_numpy().any())
             for column, field in fields.items():
-                if not plotted:
+                if not plotted or not (is_curve or column in (f"user_full_name{self.suffix}", "user_unit")):
                     field.config(state=DISABLED)
                 else:
                     field.config(state='readonly' if column in EDIT_CHOICES else NORMAL)
-            if plotted and "user_wavelength" in fields:
+            if plotted and is_curve:
                 follow_kind()
 
-        # The columns (free x axis) have no kind and no nm.
-        if "user_kind" in texts:
-            texts["user_kind"].trace_add('write', follow_kind)
-            texts["user_data_type"].trace_add('write', follow_kind)
+        texts["user_kind"].trace_add('write', follow_kind)
+        texts["user_data_type"].trace_add('write', follow_kind)
         self.add_on_off_box(row, 1, self.rows_of(curve, index), lock_fields)
         return texts
 
