@@ -5,6 +5,8 @@ from tkinter import colorchooser
 from tkinter import messagebox
 from tkinter import ttk
 
+import pandas as pd
+
 from plotting import is_non_fraction, LINE_STYLES, MARKERS, parse_selected_fractions
 from reader import COLUMN, CURVE
 from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, import_options, SEPARATORS,
@@ -12,9 +14,10 @@ from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, impo
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_DATA_TYPES, EDIT_KINDS, edit_rows, file_column, file_rows,
-                       fill_default_axes, format_file_rows, format_rows, has_size_units, mark_axis, mark_x_column,
-                       NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing, set_size_unit, size_column, shown_rows, size_unit,
-                       style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names, table_x_units, Y_AXES)
+                       fill_default_axes, format_file_rows, format_rows, has_size_units, in_y_axis,
+                       join_group, leave_group, mark_axis, NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing, set_size_unit,
+                       size_column, shown_rows, size_unit, start_free_x, style_column, style_sample, STYLE_SAMPLE_SIZE,
+                       suggest_table_names, table_x_units, turn_groups, turn_on, turn_on_x, x_groups, Y_AXES)
 
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (as the window shows
 # them; none for the color, the size and the style, which have their own fields).
@@ -24,9 +27,9 @@ FORMAT_COLUMNS = {"user_data_type": ("Type", list(EDIT_DATA_TYPES)),
                   "user_line_style": ("Style", ())}
 # "Manual Edit": the columns with a list of choices.
 EDIT_CHOICES = {"user_kind": list(EDIT_KINDS), "user_data_type": list(EDIT_DATA_TYPES)}
-# "Manual Edit": the grid column of each field, after "Enable" (1). The free x axis has the list "X Axes" in the place of
-# "X Unit", so the others are in the same place with it and without it.
-GRID_COLUMNS = {f"user_full_name{CURVE}": 2, f"user_full_name{COLUMN}": 2, "user_x_unit": 3, "x_axes": 3, "y_axes": 4,
+# "Manual Edit": the grid column of each field, after "Enable" (1). The free x axis has the list "Column Y" in the place
+# of "X Unit".
+GRID_COLUMNS = {f"user_full_name{CURVE}": 2, f"user_full_name{COLUMN}": 2, "user_x_unit": 3, "ys": 3, "y_axes": 4,
                 "user_unit": 5, "user_kind": 6, "user_data_type": 7, "user_wavelength": 8, "user_selected_fractions": 9,
                 "pick": 10}
 
@@ -48,7 +51,8 @@ def scrolled_frame(window, height):
 
 class AxisLabelsByFile:
     """Window "Axis Labels By File": the labels of the axes of each file, labels (file -> [X, Y1, Y2, Y3]); an axis with no
-    curve ("") is off. OK gives the new ones to when_ok, as labels; Cancel closes with no change."""
+    curve ("") is off. OK gives the new ones to when_ok, as labels; Cancel closes with no change. The frame checks is for the
+    options of the main window that change the labels (see show)."""
 
     def __init__(self, labels, when_ok):
         self.when_ok = when_ok
@@ -56,6 +60,8 @@ class AxisLabelsByFile:
         self.window.title("Axis Labels By File")
         # While it is open, the main window waits.
         self.window.grab_set()
+        self.checks = Frame(self.window)
+        self.checks.pack(side=TOP, pady=5)
         buttons = Frame(self.window)
         buttons.pack(side=BOTTOM, pady=5)
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
@@ -63,12 +69,21 @@ class AxisLabelsByFile:
         _, rows = scrolled_frame(self.window, 300)
         for column, title in enumerate(("File", "X", "Y1", "Y2", "Y3")):
             Label(rows, text=title).grid(row=0, column=column, padx=2, pady=(6, 1))
+        self.labels = labels
         self.texts = {file: [StringVar(value=text) for text in texts] for file, texts in labels.items()}
         for row, (file, texts) in enumerate(self.texts.items(), start=1):
             Label(rows, text=file).grid(row=row, column=0, sticky='w', padx=5)
             for column, text in enumerate(texts, start=1):
                 Entry(rows, textvariable=text, width=28, state=NORMAL if text.get() else DISABLED).grid(
                     row=row, column=column, padx=2, pady=1)
+
+    def show(self, labels):
+        """Show other labels in the fields, but not in the ones where the user typed."""
+        for file, texts in self.texts.items():
+            for text, old_label, label in zip(texts, self.labels[file], labels[file]):
+                if text.get() == old_label:
+                    text.set(label)
+        self.labels = labels
 
     def ok(self):
         self.when_ok({file: [text.get() for text in texts] for file, texts in self.texts.items()})
@@ -158,7 +173,8 @@ class ManualWindow:
         for text, value in (("File", 'file'), ("Curve", 'curve')):
             Radiobutton(mode_row, text=text, variable=self.mode, value=value, indicatoron=False, width=8,
                         selectcolor=mode_row.cget('background'), command=self.change_mode).pack(side=LEFT, padx=2)
-        Button(mode_row, text="Suggest Names", command=self.suggest_names).pack(side=LEFT, padx=(20, 5))
+        self.suggest_button = Button(mode_row, text="Suggest Names", command=self.suggest_names)
+        self.suggest_button.pack(side=LEFT, padx=(20, 5))
         # Marked while every curve (or column) is on; a click turns them all on or off, in all the files.
         self.all_on = BooleanVar(self.window)
         self.all_rows = shown_rows(self.draft, suffix).index
@@ -179,8 +195,21 @@ class ManualWindow:
         title.grid(row=row, column=column, padx=2, pady=(6, 1))
 
     def enable_all(self):
-        self.draft.loc[self.all_rows, "user_enabled"] = self.all_on.get()
+        self.turn_rows(self.all_rows, self.all_on.get())
         self.show_boxes()
+
+    def turn_rows(self, rows, on):
+        """Turn on or off rows of the copy of the table: the ones of a curve, of a file or all of them."""
+        self.draft.loc[rows, "user_enabled"] = on
+        if on and self.suffix == COLUMN:
+            turn_on_x(self.draft)
+
+    def is_on(self, rows):
+        """True if any of the rows of the copy of the table is on."""
+        return bool(self.draft.loc[rows, "user_enabled"].any())
+
+    def show_all_on(self):
+        self.all_on.set(bool(self.draft.loc[self.all_rows, "user_enabled"].all()))
 
     def show_boxes(self):
         """Show again the boxes "Enable", after a click on one of them."""
@@ -196,12 +225,12 @@ class ManualWindow:
         on = BooleanVar(self.rows_frame)
 
         def show():
-            on.set(bool(self.draft.loc[rows, "user_enabled"].any()))
-            self.all_on.set(bool(self.draft.loc[self.all_rows, "user_enabled"].all()))
+            on.set(self.is_on(rows))
+            self.show_all_on()
             lock_fields(on.get())
 
         def turn():
-            self.draft.loc[rows, "user_enabled"] = on.get()
+            self.turn_rows(rows, on.get())
             self.show_boxes()
 
         box = Checkbutton(self.rows_frame, text=title, variable=on, command=turn)
@@ -222,9 +251,10 @@ class ManualEdit(ManualWindow):
     (see apply_edits and apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from
     their x units (see fill_full_names). The y axes of each curve are chosen too: by curve in all its files, by file only in
     one. With "Any Columns as X or Y" the rows are the columns, named from their units by "Suggest Names" (see
-    fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column); a column in no y axis has
-    only its name and its unit to edit. The first column, "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File
-    Units" is marked."""
+    fill_column_full_names), and "Set X", in the place of "Enable", gives a column a group: the columns of "Column Y",
+    drawn against it, in the y axis chosen in its row (see turn_rows and add_group_list). An x column has only its name
+    and its unit to edit. The first column, "Enable", turns each curve on or off for the plot (user_enabled, see
+    add_on_off_box). use_file_units: "Use File Units" is marked."""
     title = "Manual Curve Edit"
 
     def __init__(self, table, suffix, when_ok, use_file_units, folder, import_options, chosen_rows, x_unit):
@@ -244,15 +274,25 @@ class ManualEdit(ManualWindow):
         # (user_y1...): by curve in all its files, by file only in that file.
         self.titles_of = edit_columns(suffix)
         self.columns = list(self.titles_of)
-        # With the free x axis, the column "X Axes" chooses the x axes of each column (user_x1...). A click there
-        # can unmark the x axis of other rows (see mark_x_column): the show function of each list of the x axes
-        # shown, to show them all again.
+        # With the free x axis, "Set X" and "Column Y" choose the group of each x column (user_x_column). A click there
+        # can change the group of other rows: the show function of each row shown, to show them all again.
         self.free_columns = suffix == COLUMN
-        self.x_boxes = []
+        self.group_boxes = []
+        # The columns set as X that may have no group yet, which the table cannot tell: index of the row -> the y axes that
+        # its group will have.
+        self.new_groups = {}
+        # The groups of the copy of the table (see x_groups), found again by find_axes.
+        self.groups = {}
+        # The rows (their index) of the copy of the table that are on and in a y axis, found again by find_axes.
+        self.drawn_rows = set()
         # The lists of the y axes show the axes that the curves have in the plot (see find_axes).
         self.y_boxes = []
         self.axes_table = self.draft
+        self.mode_row.pack(anchor='w')
         Button(self.mode_row, text="Reset Values", command=self.reset).pack(side=LEFT, padx=5)
+        if self.free_columns:
+            Checkbutton(self.mode_row, text="Enable All", variable=self.all_on, command=self.enable_all).pack(
+                side=LEFT, padx=5, before=self.suggest_button)
         Label(self.mode_row, text="Plot Only With X in:").pack(side=LEFT, padx=(20, 2))
         box = ttk.Combobox(self.mode_row, textvariable=self.x_unit, state='readonly', width=6)
         box.config(postcommand=lambda: box.config(values=self.x_units()))
@@ -267,10 +307,11 @@ class ManualEdit(ManualWindow):
     def reset(self):
         # What was typed and not written yet goes away too. The free x axis has the units of the files.
         reset_edits(self.draft, self.suffix, self.use_file_units or self.free_columns)
-        # On are again the curves that the options of the main window choose, as when the folder was chosen. The free x axis
-        # does not use the options: its columns stay as they are, with their axes.
-        if not self.free_columns:
-            self.draft["user_enabled"] = self.chosen_rows(self.draft)
+        # On are again the curves that the options of the main window choose, as when the folder was chosen.
+        self.draft["user_enabled"] = self.chosen_rows(self.draft)
+        if self.free_columns:
+            start_free_x(self.draft)
+            self.new_groups.clear()
         self.show_rows()
 
     def rows_of(self, curve, index):
@@ -281,10 +322,12 @@ class ManualEdit(ManualWindow):
         return self.draft.index == index
 
     def add_titles(self, row):
-        """Put on the grid row the titles of the columns: "Enable" first, then the fields and "Y Axes", and "X Axes" with
+        """Put on the grid row the titles of the columns: "Enable" first, then the fields and "Y Axes", and "Column Y" with
         the free x axis (see GRID_COLUMNS)."""
         self.add_enable_title(row, 1)
-        titles = {**self.titles_of, "y_axes": "Y Axes", **({"x_axes": "X Axes"} if self.free_columns else {})}
+        titles = {**self.titles_of, "y_axes": "Y Axes"}
+        if self.free_columns:
+            titles.update({f"user_full_name{COLUMN}": "Column X", "ys": "Column Y", "y_axes": "Y Axis"})
         for column, title in titles.items():
             Label(self.rows_frame, text=title).grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=(6, 1))
 
@@ -292,6 +335,8 @@ class ManualEdit(ManualWindow):
         """Find the y axes of the curves again: a curve on in no axis has the one that the plot gives it (see
         fill_default_axes), written only in this copy. The columns of the free x axis have only the ones chosen."""
         self.axes_table = self.draft
+        self.groups = x_groups(self.draft)
+        self.drawn_rows = set(self.draft.index[self.draft["user_enabled"].astype(bool) & in_y_axis(self.draft)])
         if not self.free_columns:
             self.axes_table = self.draft.copy()
             fill_default_axes(self.axes_table)
@@ -299,57 +344,177 @@ class ManualEdit(ManualWindow):
     def show_boxes(self):
         """Show again the lists of the axes and the boxes "Enable", after a click on one of them."""
         self.find_axes()
-        for show in (*self.x_boxes, *self.y_boxes, *self.on_off_boxes):
+        for show in (*self.group_boxes, *self.y_boxes, *self.on_off_boxes):
             show()
+        self.show_free_all_on()
 
-    def add_axes_box(self, row, column, curve, index=None, letter="y"):
-        """Put on the grid the list of the y axes (letter "y") or of the x axes ("x") of the curve, to mark them in the
-        copy of the table (see rows_of). Its button shows the marked ones, e.g. "Y1, Y3". An x axis is marked by
-        mark_x_column, a y axis by mark_axis."""
+    def group_of(self, indexes):
+        """The rows (their index) of the group of an x column, given its own rows (their index)."""
+        return [index for one in indexes
+                for index in self.groups.get((self.draft.at[one, "file"], self.draft.at[one, "column_id"]), ())]
+
+    def drawn(self, indexes):
+        """The rows (their index) that are on and in a y axis."""
+        return [index for index in indexes if index in self.drawn_rows]
+
+    def is_x(self, indexes):
+        """True if the column (the index of its rows) is set as X: its group is on, or it has none yet."""
+        return bool(self.drawn(self.group_of(indexes))) or any(index in self.new_groups for index in indexes)
+
+    def is_on(self, rows):
+        return self.is_x(self.draft.loc[rows].index) if self.free_columns else super().is_on(rows)
+
+    def show_all_on(self):
+        # With the free x axis, it is done only once for all the rows (see show_free_all_on).
+        if not self.free_columns:
+            super().show_all_on()
+
+    def show_free_all_on(self):
+        """With the free x axis, "Enable All" is marked while every column is set as X."""
+        if self.free_columns:
+            self.all_on.set(all(self.is_x([index]) for index in self.all_rows))
+
+    def add_enable_title(self, row, column):
+        if self.free_columns:
+            Label(self.rows_frame, text="Set X").grid(row=row, column=column, padx=2, pady=(6, 1))
+        else:
+            super().add_enable_title(row, column)
+
+    def turn_rows(self, rows, on):
+        """With the free x axis, the columns are set as X, or not: then their groups keep their columns, off. The group of a
+        column that has none yet will be in Y1."""
+        if not self.free_columns:
+            super().turn_rows(rows, on)
+            return
+        indexes = self.draft.loc[rows].index
+        turn_groups(self.draft, self.draft.index.isin(indexes), self.group_of(indexes), on)
+        for index in indexes:
+            self.new_groups.pop(index, None)
+        if on:
+            turn_on(self.draft, self.draft.index.isin(indexes))
+            self.new_groups.update({index: {1} for index in indexes if not self.group_of([index])})
+
+    def group_axes(self, indexes):
+        """The y axes (numbers) of the group of the x column (the index of its rows): the ones of its columns that are on,
+        or of all of them if it is off, or, with no column yet, the ones that it will have."""
+        group = self.group_of(indexes)
+        if not group:
+            return next((self.new_groups[index] for index in indexes if index in self.new_groups), set())
+        return self.marked_axes(self.draft.loc[self.drawn(group) or group])
+
+    def marked_axes(self, rows):
+        """The y axes (numbers) marked in any of the rows of a table."""
+        return {number for number, axis in enumerate(Y_AXES, start=1) if rows[axis].astype(bool).any()}
+
+    def add_group_list(self, row, curve, index=None):
+        """Put on the grid the list "Column Y" of a column of the free x axis: the columns of its group, drawn against it. The
+        list is on only while the column is set as X. A column is in one group only (see join_group). With no column in its
+        group, an X is not plotted."""
+        rows = pd.Series(self.rows_of(curve, index), index=self.draft.index, dtype=bool)
+        indexes = list(self.draft.index[rows])
+        button = Menubutton(self.rows_frame, relief=RAISED, width=20)
+        menu = Menu(button, tearoff=0)
+        button.config(menu=menu)
+        button.grid(row=row, column=GRID_COLUMNS["ys"], padx=2, pady=1)
+
+        def other_columns():
+            """(name, index of its rows) of the columns that can be in the group: all but the x column."""
+            table = self.draft if index is None else self.draft[self.draft["file"] == curve[0]]
+            return [(name, others) for name, others in format_rows(table, self.suffix) if not set(indexes) & set(others)]
+
+        def show_group():
+            group = self.group_of(indexes)
+            group = self.draft.loc[self.drawn(group) or group]
+            names = list(dict.fromkeys(zip(group[f"user_full_name{self.suffix}"], group["user_unit"])))
+            more = f" +{len(names) - 1}" if len(names) > 1 else ""
+            button.config(text=f"{names[0][0]} ({names[0][1]}){more}" if names else NO_CHOICE,
+                          state=NORMAL if self.is_x(indexes) else DISABLED)
+
+        def click_y(others, on):
+            axes = {min(self.group_axes(indexes) or {1})}
+            # It is still an X when the last column leaves the group.
+            self.new_groups.update({one: axes for one in indexes})
+            if on:
+                join_group(self.draft, rows, self.draft.index.isin(others), axes)
+            else:
+                leave_group(self.draft, self.draft.index.isin(set(others) & set(self.group_of(indexes))))
+            self.show_boxes()
+
+        def fill_menu():
+            # The names may have been typed and not written yet.
+            self.write_fields()
+            menu.delete(0, END)
+            group = set(self.drawn(self.group_of(indexes)))
+            # Kept with the button: a mark that Python lets go loses its check.
+            button.marks = []
+            for name, others in other_columns():
+                mark = BooleanVar(button, value=bool(group & set(others)))
+                button.marks.append(mark)
+                menu.add_checkbutton(label=name, variable=mark,
+                                     command=lambda others=others, mark=mark: click_y(others, mark.get()))
+
+        menu.config(postcommand=fill_menu)
+        self.group_boxes.append(show_group)
+        show_group()
+
+    def add_axes_box(self, row, column, curve, index=None):
+        """Put on the grid the list of the y axes of the curve, to mark them in the copy of the table (see rows_of and
+        mark_axis). Its button shows the marked ones, e.g. "Y1, Y3". With the free x axis, only one can be chosen, in the row
+        of an X, for its whole group; the list of the other rows only shows theirs."""
         button = Menubutton(self.rows_frame, relief=RAISED, width=10)
         menu = Menu(button, tearoff=0)
         button.config(menu=menu)
         button.grid(row=row, column=column, padx=2, pady=1)
         rows = self.rows_of(curve, index)
-        axis_names = [f"{letter.upper()}{number}" for number in (1, 2, 3)]
+        indexes = list(self.draft.index[rows])
 
-        def in_axis(number):
+        def shown_axes():
+            if self.free_columns and (self.is_x(indexes) or not self.drawn(indexes)):
+                return self.group_axes(indexes)
             shown = self.axes_table.loc[rows]
-            return bool((shown[f"user_{letter}{number}"].astype(bool) & shown["user_enabled"].astype(bool)).any())
+            return self.marked_axes(shown[shown["user_enabled"].astype(bool)])
 
         def show_axes():
-            marked = [name for number, name in enumerate(axis_names, start=1) if in_axis(number)]
-            button.config(text=", ".join(marked) or NO_CHOICE)
-            for number, name in enumerate(axis_names, start=1):
-                button.marks[name].set(in_axis(number))
+            axes = shown_axes()
+            button.config(text=", ".join(f"Y{number}" for number in sorted(axes)) or NO_CHOICE)
+            if self.free_columns:
+                button.config(state=NORMAL if self.is_x(indexes) else DISABLED)
+                button.marks[0].set(min(axes) if len(axes) == 1 else 0)
+            else:
+                for number, mark in enumerate(button.marks, start=1):
+                    mark.set(number in axes)
 
         def click_axes(numbers, on):
             # From the first click, the axes of all the curves are the ones shown, written in the copy of the table.
-            if not self.free_columns:
-                fill_default_axes(self.draft)
+            fill_default_axes(self.draft)
             for number in numbers:
-                if letter == "y":
-                    mark_axis(self.draft, rows, number, on)
-                else:
-                    mark_x_column(self.draft, rows, number, on)
-                    if on:  # the column is on again
-                        self.draft.loc[rows, "user_enabled"] = True
+                mark_axis(self.draft, rows, number, on)
+            self.show_boxes()
+
+        def choose_group_axis(number):
+            self.new_groups.update({one: {number} for one in indexes})
+            self.draft.loc[self.drawn(self.group_of(indexes)), Y_AXES] = [number == one for one in (1, 2, 3)]
             self.show_boxes()
 
         # Kept with the button: a mark that Python lets go loses its check.
-        button.marks = {name: BooleanVar(button, value=in_axis(number))
-                        for number, name in enumerate(axis_names, start=1)}
-        menu.add_command(label=NO_CHOICE, command=lambda: click_axes((1, 2, 3), False))
-        for number, name in enumerate(axis_names, start=1):
-            menu.add_checkbutton(label=name, variable=button.marks[name],
-                                 command=lambda number=number: click_axes((number,), not in_axis(number)))
-        (self.x_boxes if letter == "x" else self.y_boxes).append(show_axes)
+        if self.free_columns:
+            button.marks = [IntVar(button)]
+            for number in (1, 2, 3):
+                menu.add_radiobutton(label=f"Y{number}", variable=button.marks[0], value=number,
+                                     command=lambda number=number: choose_group_axis(number))
+        else:
+            button.marks = [BooleanVar(button) for _ in Y_AXES]
+            menu.add_command(label=NO_CHOICE, command=lambda: click_axes((1, 2, 3), False))
+            for number in (1, 2, 3):
+                menu.add_checkbutton(label=f"Y{number}", variable=button.marks[number - 1],
+                                     command=lambda number=number: click_axes((number,), number not in shown_axes()))
+        self.y_boxes.append(show_axes)
         show_axes()
 
     def add_row(self, row, values, curve, index=None):
         """Put on the grid row, from the grid column 1, the box "Enable" of the curve (see add_on_off_box and rows_of),
         the fields of one row of the window, with its values, and the list of the y axes of the curve (see add_axes_box),
-        and of its x axes with the free x axis; return their texts. The fields can be changed only
+        and "Column Y" with the free x axis; return their texts. The fields can be changed only
         while the box is marked; the lists of the axes always, so a curve can be put in an axis."""
         texts = {column: StringVar(value=values[column]) for column in self.titles_of}
         first_kind, first_data_type = values.get("user_kind"), values.get("user_data_type")
@@ -370,7 +535,7 @@ class ManualEdit(ManualWindow):
         fields["pick"].grid(row=row, column=GRID_COLUMNS["pick"], padx=2, pady=1)
         self.add_axes_box(row, GRID_COLUMNS["y_axes"], curve, index)
         if self.free_columns:
-            self.add_axes_box(row, GRID_COLUMNS["x_axes"], curve, index, letter="x")
+            self.add_group_list(row, curve, index)
 
         def follow_kind(*_):
             # The nm field is on only with UV, and the selected names only with the type Text.
@@ -388,10 +553,10 @@ class ManualEdit(ManualWindow):
                 texts["user_data_type"].set(data_type)
 
         def lock_fields(plotted):
-            # Locked fields still show their values. With the free x axis, a column in no y axis is not a curve: it has only
-            # its name and its unit.
-            is_curve = not self.free_columns or bool(
-                self.axes_table.loc[self.rows_of(curve, index), Y_AXES].astype(bool).to_numpy().any())
+            # Locked fields still show their values. With the free x axis, the fields of a column are free if it is an X or
+            # in a group that is on; if it is only an X, it is not a curve: it has only its name and its unit.
+            is_curve = not self.free_columns or bool(self.drawn(self.draft.index[self.rows_of(curve, index)]))
+            plotted = plotted or (self.free_columns and is_curve)
             for column, field in fields.items():
                 if not plotted or not (is_curve or column in (f"user_full_name{self.suffix}", "user_unit")):
                     field.config(state=DISABLED)
@@ -412,7 +577,7 @@ class ManualEdit(ManualWindow):
         curve), so the columns and the window keep their place when the mode changes."""
         for child in self.rows_frame.winfo_children():
             child.destroy()
-        self.x_boxes.clear()
+        self.group_boxes.clear()
         self.y_boxes.clear()
         self.on_off_boxes.clear()
         self.find_axes()
@@ -434,6 +599,7 @@ class ManualEdit(ManualWindow):
                     curve = (self.draft.at[index, "file"], self.draft.at[index, "column_id"])
                     cells[index] = self.add_row(row, values, curve, index)
                     row += 1
+        self.show_free_all_on()
         self.shown.update(mode=self.mode.get(), initial=initial, cells=cells)
         self.canvas.yview_moveto(0)
 

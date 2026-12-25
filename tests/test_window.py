@@ -6,6 +6,7 @@ from tkinter import ttk
 import pytest
 
 import chroma_plot_gui
+import manual_windows
 
 WITH_UNITS = "UV 1_280\t\tCond\t\nml\tmAU\tml\tmS/cm\n" + "\n".join(f"{i},0\t{i * 10},0\t{i},0\t{i},5" for i in range(10))
 WITHOUT_UNITS = "Run:10_UV1_280nm\t\n" + "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
@@ -133,92 +134,188 @@ def test_axis_labels_show_the_defaults_and_can_be_edited_for_all_or_by_file(use_
     use_window(WITH_UNITS, steps)
 
 
-def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
+def test_the_names_and_units_of_the_file_are_in_the_two_modes_and_in_axis_labels_by_file(use_window):
     def steps(window):
         named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-        # The lists of X1, X2 and X3 are the only ones with one choice (radiobutton).
-        x1 = next(button for button in widgets(window, tkinter.Menubutton)
-                  if button.nametowidget(button["menu"]).index("end") is not None
-                  and button.nametowidget(button["menu"]).type(0) == "radiobutton")
-        menu = x1.nametowidget(x1["menu"])
-        assert x1["text"].startswith("UV 1_280 (ml)")
-        menu.invoke(0)
-        assert x1["text"].startswith("—")
+        for text in ("Use File Y Names", "Use File Units"):
+            assert named(window, tkinter.Checkbutton, text).master.winfo_manager() == "pack"
+        named(window, tkinter.Button, "Axis Labels By File").invoke()
+        by_file = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        x, y1, y2, _ = widgets(by_file, tkinter.Entry)
+        x.insert("end", " x")
+        assert y1.get() == "Absorbance 280nm (mAU)"
+        named(by_file, tkinter.Checkbutton, "Use File Y Names").invoke()
+        # What was typed stays.
+        assert (x.get(), y1.get()) == ("Elution (mL) x", "UV 1_280 (mAU)")
+        named(by_file, tkinter.Button, "OK").invoke()
+        table_labels = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
+        assert [field.get() for field in widgets(table_labels, tkinter.Entry)][:2] == ["Elution (mL) x", "UV 1_280 (mAU)"]
 
     use_window(WITH_UNITS, steps)
 
 
-def test_the_first_curve_of_a_free_y_axis_gives_its_x_column_which_can_be_changed(use_window):
+def axis_button(window, name):
+    """The button of the list of an axis, e.g. "X1"."""
+    return next(widget for widget in named(window, tkinter.Label, name).master.winfo_children()
+                if isinstance(widget, tkinter.Menubutton))
+
+
+def choose(window, axis, text):
+    """Click on an item of the list of an axis, e.g. "X1"."""
+    button = axis_button(window, axis)
+    menu = button.nametowidget(button["menu"])
+    menu.invoke(next(i for i in range(menu.index("end") + 1) if menu.entrycget(i, "label") == text))
+
+
+def shown_axes(window):
+    """What the lists of X1, Y1, X2, Y2, X3 and Y3 show."""
+    return [axis_button(window, name)["text"].split("   ")[0] for name in ("X1", "Y1", "X2", "Y2", "X3", "Y3")]
+
+
+def test_the_groups_of_the_free_x_axis_start_in_default_and_each_mode_keeps_its_axes(use_window):
     def steps(window):
-        named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-        y1 = axis_buttons(window)[0]
-        x1 = next(button for label in widgets(window, tkinter.Label) if label["text"] == "X1"
-                  for button in label.master.winfo_children() if isinstance(button, tkinter.Menubutton))
-        x_menu, y_menu = (button.nametowidget(button["menu"]) for button in (x1, y1))
+        pairs = axis_lists(window)
+        free = named(window, tkinter.Radiobutton, "Any Columns as X or Y")
+        free.invoke()
+        assert shown_axes(window) == ["Default"] * 6
+        # The first choice, in any list, takes "Default" out of all of them.
+        choose(window, "X1", "Cond (ml)")
+        assert shown_axes(window) == ["Cond (ml)"] + ["—"] * 5
+        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
+        free.invoke()
+        assert shown_axes(window) == ["Cond (ml)"] + ["—"] * 5
+        choose(window, "Y1", "Col B (mAU)")
+        choose(window, "Y1", "Col D (mS/cm)")
+        assert shown_axes(window) == ["Cond (ml)", "Col B (mAU)", "—", "—", "—", "—"]
+        # A column is in one group only. With no x column chosen, it has the one of its file.
+        choose(window, "Y2", "Col B (mAU)")
+        assert shown_axes(window) == ["Cond (ml)", "Col D (mS/cm)", "UV 1_280 (ml)", "Col B (mAU)", "—", "—"]
+        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
+        assert axis_lists(window) == pairs
+        free.invoke()
+        assert shown_axes(window) == ["Cond (ml)", "Col D (mS/cm)", "UV 1_280 (ml)", "Col B (mAU)", "—", "—"]
+        # With nothing chosen, or with "Default", the pairs are plotted again.
+        for axis in ("Y1", "Y2", "X1"):
+            choose(window, axis, "—")
+        assert shown_axes(window) == ["—", "—", "UV 1_280 (ml)", "—", "—", "—"]
+        choose(window, "X2", "—")
+        assert shown_axes(window) == ["Default"] * 6
+        choose(window, "Y3", "Col B (mAU)")
+        choose(window, "X3", "Default")
+        assert shown_axes(window) == ["Default"] * 6
+        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
+        assert axis_lists(window) == pairs
 
-        def click(menu, start):
-            menu.invoke(next(i for i in range(1, menu.index("end") + 1) if menu.entrycget(i, "label").startswith(start)))
+    use_window(WITH_UNITS, steps)
 
-        # Without the curve that Y1 already has, and its x column.
-        y_menu.invoke(0)
-        x_menu.invoke(0)
-        # The values of the conductivity: their header has only the unit.
-        click(y_menu, "Col D (mS/cm)")
-        assert x1["text"].startswith("Cond (ml)")
-        # The second curve does not change it, and the user can.
-        click(y_menu, "Col B (mAU)")
-        assert x1["text"].startswith("Cond (ml)")
-        click(x_menu, "UV 1_280 (ml)")
-        assert x1["text"].startswith("UV 1_280 (ml)")
 
-        def change_mode_and_come_back():
-            for text in ("XY | XY Pair Curves", "Any Columns as X or Y"):
-                named(window, tkinter.Radiobutton, text).invoke()
+def test_an_x_axis_shows_when_manual_curve_edit_gave_its_columns_different_x_columns(use_window):
+    def steps(window):
+        manual, cell = open_free_manual_edit(window)
+        axes = cell("Cond", "y_axes")
+        axes.nametowidget(axes["menu"]).invoke(0)
+        named(manual, tkinter.Button, "OK").invoke()
+        # The x column of X2 stays there, with no y column left.
+        assert shown_axes(window) == ["Manual Edit", "Col B (mAU)", "Cond (ml)", "—", "—", "—"]
+        choose(window, "X1", "Cond (ml)")
+        assert shown_axes(window)[0] == "Cond (ml)"
 
-        # Only the curve with its own x column stays in Y1 when the mode changes; with none, X1 is empty.
-        assert "Selected +1" in y1["text"]
-        change_mode_and_come_back()
-        assert y1["text"].startswith("Col B (mAU)") and "Selected +1" not in y1["text"]
-        assert x1["text"].startswith("UV 1_280 (ml)")
-        y_menu.invoke(0)
-        change_mode_and_come_back()
-        assert x1["text"].startswith("—")
+    use_window(WITH_UNITS, steps)
+
+
+def open_free_manual_edit(window):
+    """The window "Manual Curve Edit" with "Any Columns as X or Y" and groups (the pairs of the file, if there is none),
+    and a function that gives a widget of it: the one on a grid column of the row of a name."""
+    named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
+    if shown_axes(window) == ["Default"] * 6:
+        choose(window, "Y1", "Col B (mAU)")
+        choose(window, "Y2", "Col D (mS/cm)")
+    named(window, tkinter.Button, "Manual Curve Edit").invoke()
+    manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+    rows = named(manual, tkinter.Label, "Column Y").master
+
+    def cell(name, column):
+        row = next(row for row in range(1, 5) if rows.grid_slaves(row=row, column=2)[0].get() == name)
+        # The box "Set X" is on the first column after the names of the files.
+        return rows.grid_slaves(row=row, column=manual_windows.GRID_COLUMNS.get(column, 1))[0]
+
+    return manual, cell
+
+
+def click_y(button, start):
+    """Click on the item of the list "Column Y" that starts with a text."""
+    menu = button.nametowidget(button["menu"])
+    button.tk.call(menu["postcommand"])
+    menu.invoke(next(i for i in range(menu.index("end") + 1) if menu.entrycget(i, "label").startswith(start)))
+
+
+def test_an_x_of_manual_curve_edit_takes_the_columns_of_its_group_to_its_axis(use_window):
+    def steps(window):
+        manual, cell = open_free_manual_edit(window)
+        # The pairs of the file.
+        assert [cell("UV 1_280", column)["text"] for column in ("ys", "y_axes")] == ["Col B (mAU)", "Y1"]
+        assert (cell("Col B", "ys")["state"], cell("Col B", "y_axes")["state"]) == ("disabled", "disabled")
+        click_y(cell("UV 1_280", "ys"), "Col D")
+        assert cell("UV 1_280", "ys")["text"] == "Col B (mAU) +1"
+        assert [cell("Col D", "y_axes")["text"], cell("Cond", "ys")["text"]] == ["Y1", "—"]
+        assert cell("Cond", "ys")["state"] == "disabled"
+        # The list of the X changes the axis of all of them: only one, Y2.
+        axes = cell("UV 1_280", "y_axes")
+        axes.nametowidget(axes["menu"]).invoke(1)
+        assert [cell(name, "y_axes")["text"] for name in ("UV 1_280", "Col B", "Col D")] == ["Y2"] * 3
+        named(manual, tkinter.Button, "OK").invoke()
+        assert [text.split("   ")[1][:11] for text in axis_lists(window)] == ["Select here", "Selected +1", "Select here"]
+        # The other mode uses the x columns of the file; the groups are still there when it is left.
+        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
+        assert open_free_manual_edit(window)[1]("UV 1_280", "ys")["text"] == "Col B (mAU) +1"
+
+    use_window(WITH_UNITS, steps)
+
+
+def test_a_column_that_is_not_set_as_x_keeps_its_group_off(use_window):
+    def steps(window):
+        manual, cell = open_free_manual_edit(window)
+        # It is still an X, in its axis, when the last column leaves.
+        click_y(cell("Cond", "ys"), "Col D")
+        assert [cell("Cond", column)["text"] for column in ("ys", "y_axes")] == ["—", "Y2"]
+        assert (cell("Cond", "ys")["state"], cell("Col D", "y_axes")["text"]) == ("normal", "—")
+        named(manual, tkinter.Button, "Reset Values").invoke()
+        cell("Cond", "set_x").invoke()
+        assert [cell("Cond", column)["text"] for column in ("ys", "y_axes")] == ["Col D (mS/cm)", "Y2"]
+        assert cell("Cond", "ys")["state"] == "disabled"
+        named(manual, tkinter.Button, "OK").invoke()
+        assert [text.split("   ")[0] for text in axis_lists(window)] == ["Col B (mAU)", "—", "—"]
+        # "Enable All" sets all the columns as X, so Cond is on again; the second click, none.
+        for clicks, lists in ((1, ["Col B (mAU)", "Col D (mS/cm)", "—"]), (2, ["—"] * 3)):
+            manual, cell = open_free_manual_edit(window)
+            for _ in range(clicks):
+                named(manual, tkinter.Checkbutton, "Enable All").invoke()
+            assert cell("Col B", "ys")["state"] == ("normal" if clicks == 1 else "disabled")
+            named(manual, tkinter.Button, "OK").invoke()
+            assert [text.split("   ")[0] for text in axis_lists(window)] == lists
 
     use_window(WITH_UNITS, steps)
 
 
 def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a_y_axis(use_window):
     def steps(window):
-        named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-        # Y1 has the values of the UV, and X1 their x column.
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        manual, cell = open_free_manual_edit(window)
 
-        def row_of(axes):
-            """The widgets of the row whose lists of axes (X, Y) show axes."""
-            for row in range(1, 5):
-                cells = sorted(manual_rows.grid_slaves(row=row), key=lambda cell: cell.grid_info()["column"])
-                if tuple(cell["text"] for cell in cells if isinstance(cell, tkinter.Menubutton)) == axes:
-                    return cells
-
-        manual_rows = named(manual, tkinter.Label, "X Axes").master
-
-        def states(cells):
-            return [str(cell["state"]) for cell in cells if isinstance(cell, (tkinter.Entry, ttk.Combobox))]
+        def states(name):
+            return [str(cell(name, column)["state"]) for column in (
+                "user_full_name_column", "user_unit", "user_kind", "user_data_type", "user_wavelength",
+                "user_selected_fractions")]
 
         # A column has only its own unit, whether it is x or y.
         titles = [label["text"] for label in widgets(manual, tkinter.Label)]
         assert "Unit" in titles and "Y Unit" not in titles and "X Unit" not in titles
-        # Name, Unit, Signal, Type, nm and Values/Fractions (off: the type is not Text).
-        value, x = row_of(("—", "Y1")), row_of(("X1", "—"))
-        assert states(value) == ["normal", "normal", "readonly", "readonly", "normal", "disabled"]
-        assert states(x) == ["normal", "normal", "disabled", "disabled", "disabled", "disabled"]
-        # Put in a y axis too, the x column is free.
-        _, axes = (cell for cell in x if isinstance(cell, tkinter.Menubutton))
-        axes.nametowidget(axes["menu"]).invoke(2)
-        assert states(x)[2:4] == ["readonly", "readonly"]
-        next(cell for cell in value if isinstance(cell, ttk.Combobox) and "Text" in cell["values"]).set("Text")
-        assert states(value)[-1] == "normal"
+        assert states("Col B") == ["normal", "normal", "readonly", "readonly", "normal", "disabled"]
+        assert states("UV 1_280") == ["normal", "normal", "disabled", "disabled", "disabled", "disabled"]
+        # Put in a group too, the x column is free.
+        click_y(cell("Cond", "ys"), "UV 1_280")
+        assert states("UV 1_280")[2:4] == ["readonly", "readonly"]
+        cell("Col B", "user_data_type").set("Text")
+        assert states("Col B")[-1] == "normal"
         named(manual, tkinter.Button, "OK").invoke()
         assert not manual.winfo_exists()
 
@@ -327,31 +424,6 @@ def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_th
         # The same curve in two axes.
         click(2, 1)
         assert shown() == ["UV 1_280 (mAU)", "UV 1_280 (mAU)", "Cond (mS/cm)"]
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_the_free_x_axis_has_the_same_curves_in_the_y_axes(use_window):
-    def steps(window):
-        option = named(window, tkinter.Checkbutton, "Plot Conductivity").master
-        before = axis_lists(window)
-        free = named(window, tkinter.Radiobutton, "Any Columns as X or Y")
-        pairs = named(window, tkinter.Radiobutton, "XY | XY Pair Curves")
-        # A second click on the same button changes nothing.
-        for _ in range(2):
-            free.invoke()
-            assert [text.split("   ")[0] for text in axis_lists(window)] == ["Col B (mAU)", "Col D (mS/cm)", "—"]
-            assert option.winfo_manager() == ""
-        for _ in range(2):
-            pairs.invoke()
-            assert axis_lists(window) == before
-            assert option.winfo_manager() == "pack"
-        # What is changed with the free x axis stays: Y2 with no curve.
-        free.invoke()
-        y2 = axis_buttons(window)[1]
-        y2.nametowidget(y2["menu"]).invoke(0)
-        pairs.invoke()
-        assert [text.split("   ")[0] for text in axis_lists(window)] == ["UV 1_280 (mAU)", "—", "—"]
 
     use_window(WITH_UNITS, steps)
 

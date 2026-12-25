@@ -77,19 +77,10 @@ def test_curve_label_shows_the_name_and_the_unit():
     assert curve_label("Run Log Text", "NaN") == "Run Log Text (-)"
 
 
-def test_single_choice_button_text_shows_the_chosen_item_or_select_here():
-    single_choice_button_text = gui_rules.single_choice_button_text
-    assert single_choice_button_text("") == f"{gui_rules.NO_CHOICE}   {gui_rules.SELECT_HERE_TEXT}"
-    assert single_choice_button_text("Time (min)") == "Time (min)   ▼"
-    # A long name is cut, like on the buttons of the lists of many items.
-    long_name = "A" * (gui_rules.CHOICE_NAME_MAX + 5)
-    assert single_choice_button_text(long_name) == "A" * (gui_rules.CHOICE_NAME_MAX - 1) + "…   ▼"
-
-
 def y_axis(**changes):
     """One custom y axis as the window shows it: nothing chosen, the unit of the files (no correction), automatic
     limits."""
-    axis = {"chosen": [], "correct_all_checked": False, "unit": "",
+    axis = {"chosen": [], "has_x": True, "correct_all_checked": False, "unit": "",
             "limits": {"min": (True, 0.0), "max": (True, 100.0)}}
     axis.update(changes)
     return axis
@@ -110,41 +101,28 @@ def test_custom_axes_settings_send_the_limits_of_each_axis():
         y_axis(chosen=["UV 1_280 (mAU)"], correct_all_checked=True, unit="  AU ",
                limits={"min": (True, 0.0), "max": (False, 305.0)}),
     ]
-    parameters, problem = gui_rules.custom_axes_settings(True, y_axes, [True, True, True])
+    parameters, problem = gui_rules.custom_axes_settings(True, y_axes)
     assert problem is None
     assert parameters == {
         "custom_y_axes": True,
         "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
-        # The x columns are not sent: they are in the table of the folder (user_x1...).
+        # The x columns are not sent: they are in the table of the folder (user_x_column).
         "free_x": True,
     }
     # The PlotConfig takes all of them.
     assert chroma_plot_gui.PlotConfig(**parameters).y2_min == 2.0
 
 
-def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
-    # x_chosen: each x axis has a column in at least one file (user_x1...).
-    y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(chosen=["Cond (mS/cm)"]), y_axis()]
-    _, problem = gui_rules.custom_axes_settings(True, y_axes, x_chosen=[True, False, False])
-    assert problem == "choose a column for X2"
-    # An x axis whose y axis has no column is not needed.
-    _, problem = gui_rules.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                x_chosen=[True, False, False])
-    assert problem is None
-
-
-def test_custom_axes_settings_without_free_x_do_not_need_the_x_axes():
-    _, problem = gui_rules.custom_axes_settings(False, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                x_chosen=[False, False, False])
-    assert problem is None
-
-
 def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
-    _, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()],
-                                                x_chosen=[True, False, False])
+    _, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()])
     assert problem == "choose a column for Y1, Y2 or Y3"
+
+
+def test_custom_axes_settings_with_free_x_and_a_curve_with_no_x_column_say_what_is_missing():
+    y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(chosen=["Cond (mS/cm)"], has_x=False), y_axis(has_x=False)]
+    assert gui_rules.custom_axes_settings(True, y_axes)[1] == "choose a column for X2"
 
 
 def two_curves_table():
@@ -665,39 +643,74 @@ def test_set_curve_axis_finds_the_files_of_the_curve_by_full_name_and_unit():
         ("a.asc", "B"): True, ("b.asc", "B"): True, ("b.asc", "D"): False}
 
 
-def test_set_x_column_makes_the_rows_the_x_axis_of_their_files_and_unmarks_the_others_of_those_files():
-    # Time is X1 in both files; then Volume only in b.asc: a.asc keeps Time.
-    rows = [("a.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
-            ("b.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
-            ("b.asc", "", "Volume", "ml", "Volume", "", "C", "", "", "", False)]
+def test_start_free_x_turns_on_the_x_columns_of_the_curves_that_are_on():
+    # The rows: an x axis column (A), UV 280 (B), UV 254, a UV with no wavelength, Cond and Conc.
+    table = screen_table()
+    table["user_enabled"] = [False, True, False, False, False, False]
+    # A curve on in an axis, with no x column, gets the one of its file.
+    table["user_x_column"] = ""
+    gui_rules.start_free_x(table)
+    assert (marked_axes(table)[1], table.loc[1, "user_x_column"]) == ([1], "A")
+    assert table["user_enabled"].tolist() == [True, True, False, False, False, False]
+
+
+def test_join_group_moves_the_columns_to_the_x_column_and_its_axes():
+    table = screen_table()
+    table["user_enabled"] = [False, True, False, False, False, False]
+    gui_rules.start_free_x(table)
+    assert gui_rules.x_groups(table)["a.asc", "A"] == [1]
+    # The Cond (H, off) enters the group of A, in Y1 and Y3.
+    gui_rules.join_group(table, table.index == 0, table.index == 4, {1, 3})
+    assert gui_rules.x_groups(table)["a.asc", "A"] == [1, 4]
+    assert ("a.asc", "G") not in gui_rules.x_groups(table)
+    assert (marked_axes(table)[4], bool(table.loc[4, "user_enabled"])) == ([1, 3], True)
+    # The UV goes to another x column, which is on too; a column is in one group only.
+    gui_rules.join_group(table, table.index == 5, table.index == 1, {2})
+    assert gui_rules.x_groups(table)["a.asc", "A"] == [4]
+    assert (table.loc[1, "user_x_column"], marked_axes(table)[1]) == ("J", [2])
+    assert (marked_axes(table)[5], bool(table.loc[5, "user_enabled"])) == ([], True)
+
+
+def test_join_group_changes_only_the_files_that_have_the_x_column():
+    rows = [(file, "UV", "UV", "mAU", "mAU", "UV", column, "UV", "", "ml", True)
+            for file, column in (("a.asc", "B"), ("a.asc", "D"), ("b.asc", "B"))]
     table = reader.make_table(rows, ["file", "column_id"])
-    gui_rules.set_x_column(table, gui_rules.named_rows(table, ("Time", "min"), reader.COLUMN), 1)
-    assert list(table["user_x1"]) == [True, True, False]
-    gui_rules.set_x_column(table, table.index == 2, 1)
-    assert list(table["user_x1"]) == [True, False, True]
-    # The other x axes do not change.
-    assert not table[["user_x2", "user_x3"]].any().any()
+    gui_rules.join_group(table, table.index == 1, table["column_id"] == "B", {1})
+    assert table["user_x_column"].tolist() == ["D", "C", "A"]
 
 
-def test_mark_x_column_marks_with_set_x_column_and_unmarks_only_the_rows():
-    # Manual Edit: a click on X1 of a column marks it (the other columns of its files are unmarked) or
-    # unmarks it (the others stay as they are).
-    table = columns_edit_table()
-    gui_rules.mark_x_column(table, table.index == 1, 1, True)
-    assert list(table["user_x1"]) == [False, True, False]
-    gui_rules.mark_x_column(table, gui_rules.named_rows(table, ("Time (min)", "min"), reader.COLUMN), 1,
-                            True)
-    assert list(table["user_x1"]) == [True, False, True]
-    gui_rules.mark_x_column(table, table.index == 2, 1, False)
-    assert list(table["user_x1"]) == [True, False, False]
+def test_leave_group_turns_off_the_columns_that_are_not_an_x_column():
+    table = screen_table()
+    gui_rules.join_group(table, table.index == 4, table.index == 1, {1})
+    gui_rules.join_group(table, table.index == 0, table.index == 4, {1})
+    # The Cond is the x column of the UV: it stays on.
+    gui_rules.leave_group(table, table.index == 4)
+    assert (table.loc[4, "user_x_column"], marked_axes(table)[4], bool(table.loc[4, "user_enabled"])) == ("", [], True)
+    gui_rules.leave_group(table, table.index == 1)
+    assert not table.loc[1, "user_enabled"]
 
 
-def test_x_choice_button_text_shows_the_column_or_the_first_one_and_how_many_more():
-    assert gui_rules.x_choice_button_text([]) == gui_rules.single_choice_button_text('')
-    assert gui_rules.x_choice_button_text(["Time"]) == gui_rules.single_choice_button_text("Time")
-    # Another column in some files: the first one and how many more.
-    assert gui_rules.x_choice_button_text(["Time", "Volume"]) == gui_rules.choice_button_text(
-        ["Time", "Volume"])
+def test_turn_groups_off_keeps_the_x_column_and_the_axes_for_when_they_are_on_again():
+    table = screen_table()
+    table["user_enabled"] = [False, True, False, False, False, False]
+    gui_rules.start_free_x(table)
+    gui_rules.join_group(table, table.index == 0, table.index == 1, {3})
+    gui_rules.turn_groups(table, table.index == 0, [1], False)
+    assert not table["user_enabled"].any()
+    assert (table.loc[1, "user_x_column"], marked_axes(table)[1]) == ("A", [3])
+    # The Cond has no axis yet: it gets the one of the plot.
+    gui_rules.turn_groups(table, table.index == 0, [1, 4], True)
+    assert table["user_enabled"].tolist() == [True, True, False, False, True, False]
+    assert marked_axes(table)[1] == [3] and len(marked_axes(table)[4]) == 1
+
+
+def test_mark_axis_with_the_free_x_axis_keeps_on_the_x_column_of_another_one():
+    for free_x in (False, True):
+        table = screen_table()
+        gui_rules.join_group(table, table.index == 4, table.index == 1, {1})
+        gui_rules.mark_axis(table, table.index == 4, 2, True)
+        gui_rules.mark_axis(table, table.index == 4, 2, False, free_x)
+        assert bool(table.loc[4, "user_enabled"]) == free_x
 
 
 @pytest.mark.parametrize("column_id", ["B", "F", "H", "J"])

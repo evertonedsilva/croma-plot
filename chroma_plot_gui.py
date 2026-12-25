@@ -10,22 +10,22 @@ from config import PlotConfig
 from plotting import check_and_process_files_to_plot, default_labels, edited_labels, plotted_rows
 from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, ImportOptions, NO_UNIT, read_export_file,
                     scan_folder, table_wavelengths)
-from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
+from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, CHOICE_NAME_MAX, copy_full_names, curve_label,
+                       custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
                        fill_column_full_names, fill_default_axes, fill_full_names, fill_line_sizes, fill_new_fractions,
-                       fill_own_x, fill_selected_fractions,
-                       fill_typed_units, fill_x_units,
+                       fill_selected_fractions,
+                       fill_typed_units, fill_x_units, has_x_column,
                        folder_fractions, folder_message, folders_missing, font_sizes_problem,
                        forget_drawings_of_axis,
-                       installed_fonts, keep_own_x, kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
+                       installed_fonts, in_y_axis,
+                       kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
                        line_size_problem, mark_axis, named_rows, NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem,
                        options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
                        SELECTED_FORMAT_DEFAULTS, selected_format_settings,
-                       selected_fractions_problem, selected_fractions_text, set_x_column, shown_rows,
-                       text_rows, X_AXES, Y_AXES,
-                       single_choice_button_text,
-                       standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
-                       without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
+                       selected_fractions_problem, selected_fractions_text, set_x_column, shown_rows, standard_rows,
+                       table_x_units, text_rows, title_distance_problem, toggle_choice, turn_on_x, use_own_x, uv_options, Y_AXES,
+                       without_field_name, x_unit_settings, y_axes_distance_problem)
 from manual_windows import AxisLabelsByFile, ImportOptionsWindow, ManualEdit, ManualFormat, MarksFormat, NamesFormat, pick_fractions
 
 # Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
@@ -310,18 +310,26 @@ class PlotOptions:
         self.names_row = Frame(mode_row)
         self.names_row.pack(side=LEFT, padx=(20, 0))
         # Names of the curves from the table (user_full_name_curve), with no translation; only the names, the units come
-        # from "Use File Units". The free x axis does not have the two: it already uses them (see show_rows).
+        # from "Use File Units". The columns chosen with the free x axis always use the two.
         self.raw_col_names = BooleanVar(value=False)
-        Checkbutton(self.names_row, text="Use File Y Names", variable=self.raw_col_names).pack(side=LEFT)
         # The units of the curves with a kind: the ones of the files, or the fixed ones (FIXED_UNITS). It writes in the
         # table of the folder when it is changed (write_typed_units), and again when a folder is chosen.
         self.use_file_units = BooleanVar(value=False)
-        Checkbutton(self.names_row, text="Use File Units", variable=self.use_file_units,
-                    command=lambda: self.window.custom_axes.write_typed_units(start_again=True)).pack(side=LEFT,
-                                                                                                      padx=(20, 0))
+        self.add_file_checks(self.names_row)
 
         self.window.row_interface +=2
         self.plot_last_row = self.window.row_interface - 1
+
+    def add_file_checks(self, parent, when_clicked=lambda: None):
+        """Put "Use File Y Names" and "Use File Units" in parent: they are in PLOT OPTIONS and in "Axis Labels By File", with
+        the same marks. when_clicked is called after a click."""
+        def click_units():
+            self.window.custom_axes.write_typed_units(start_again=True)
+            when_clicked()
+
+        Checkbutton(parent, text="Use File Y Names", variable=self.raw_col_names, command=when_clicked).pack(side=LEFT)
+        Checkbutton(parent, text="Use File Units", variable=self.use_file_units, command=click_units).pack(
+            side=LEFT, padx=(20, 0))
 
     def make_wavelengths(self):
         """The start of the row of PLOT OPTIONS with the curves to plot: the wavelengths."""
@@ -370,8 +378,7 @@ class PlotOptions:
         chosen = self.chosen_rows(table)
         if rows is None:
             table["user_enabled"] = chosen
-            if self.window.custom_axes.free_x.get():
-                self.window.custom_axes.fill_x_axes()
+            self.window.custom_axes.forget_groups()
         else:
             table.loc[rows, "user_enabled"] = chosen[rows]
         self.window.custom_axes.show_axes()
@@ -463,13 +470,10 @@ class PlotOptions:
         self.selected = SelectedValues(self.window, self.plot_options, True)
 
     def show_rows(self, shown):
-        """Show the options that choose the curves and their names and units, or take them out: the free x axis does not use
-        them."""
+        """Show the options that choose the curves, or take them out: the free x axis does not use them."""
         if shown:
-            self.names_row.pack(side=LEFT, padx=(20, 0))
             self.wavelength_row.pack(anchor='w')
         else:
-            self.names_row.pack_forget()
             self.wavelength_row.pack_forget()
 
 
@@ -708,21 +712,29 @@ class AxisLimits:
         return auto, value, field
 
 
+# "Any Columns as X or Y": the choice of the lists of the axes that plots the curves of "XY Pair Curves", and what the
+# button of an x axis shows when "Manual Edit" gave the curves of its y axis different x columns.
+DEFAULT_CHOICE = "Default"
+X_BY_HAND = "Manual Edit"
+
+
 class CustomAxes:
-    """The part of GRAPHIC AXES with Y1 to Y3 and the free x axis, with X1 to X3."""
+    """The part of GRAPHIC AXES with Y1 to Y3 and, with the free x axis, X1 to X3."""
 
     def __init__(self, window):
         self.window = window
         self.make_custom_axes()
 
     def make_custom_axes(self):
-        """The part of GRAPHIC AXES with the axes X1 to X3 and Y1 to Y3."""
-        # Block of the axes, under the unit of the x axis: one column for each pair of axes (X1 above Y1...). The x axes are
-        # there only with the free x and y columns (apply_free_x).
+        # Block of the axes, under the unit of the x axis: one column for each y axis, with its x above it (apply_free_x).
         self.custom_axes_block = Frame(self.window.content_frame)
         self.custom_axes_block.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', pady=(8, 1))
         self.free_x = BooleanVar(value=False)
         self.free_x_shown = False  # what apply_free_x showed last
+        # True while the axes of the table are the groups that the user made with "Any Columns as X or Y" (each x column with
+        # its y columns); else they are the ones of the pairs. other_axes keeps the ones that are not in the table.
+        self.with_groups = False
+        self.other_axes = None
         # The two buttons are in PLOT OPTIONS (mode_buttons). Without the circle (indicatoron) they look like buttons: the
         # chosen one stays pressed, with its text in bold.
         free_x_row = self.window.options.mode_buttons
@@ -737,10 +749,10 @@ class CustomAxes:
         axes_row.pack(side=TOP, anchor='w')
         self.x_axes_boxes = []
         self.y_axes_columns = []
-        for x_name, y_name in (("X1", "Y1"), ("X2", "Y2"), ("X3", "Y3")):
+        for y_name in ("Y1", "Y2", "Y3"):
             axes_column = Frame(axes_row)
             axes_column.pack(side=LEFT, anchor='n', padx=(5, 15))
-            self.x_axes_boxes.append(self.make_x_axis_box(axes_column, x_name))
+            self.x_axes_boxes.append(self.make_x_axis_box(axes_column, int(y_name[1:])))
             self.y_axes_columns.append(self.make_y_axis_column(axes_column, y_name))
         self.window.row_interface +=1
 
@@ -803,63 +815,69 @@ class CustomAxes:
                 'correct_all_unit': correct_all_unit, 'unit': unit_text, 'type': axis_type,
                 'limits': {'min': (min_auto, min_value, min_field), 'max': (max_auto, max_value, max_field)}}
 
-    def make_x_axis_box(self, parent, axis):
-        """Make the box of one free x axis ("X1", "X2" or "X3"), not shown yet, and return its variables: the
-        frame, its number, the label of the chosen column ("" = none), the button and menu of its list and the real
-        names of the columns."""
+    def make_x_axis_box(self, parent, number):
+        """Make the list of the x column of the y axis of the same number, not shown yet, and return its variables."""
         box = Frame(parent)
-        chosen = StringVar(value='')
-        Label(box, text=axis).pack(side=LEFT)
-        button = Menubutton(box, text=single_choice_button_text(''), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
+        Label(box, text=f"X{number}").pack(side=LEFT)
+        button = Menubutton(box, text=DEFAULT_CHOICE, relief=RAISED, width=CHOICE_BUTTON_WIDTH)
         menu = Menu(button, tearoff=0)
         button.config(menu=menu)
         button.pack(side=LEFT, pady=1)
-        return {'frame': box, 'number': int(axis[1:]), 'chosen': chosen, 'button': button, 'menu': menu,
+        return {'frame': box, 'number': number, 'chosen': StringVar(value=DEFAULT_CHOICE), 'button': button, 'menu': menu,
                 'columns': {}}
 
-    def x_axis_labels(self, x_axis):
-        """The columns (labels of the list) that are the free x axis in at least one file of the table of the folder
-        (user_x1...), in the order of the list."""
+    def fill_x_list(self, x_axis, items):
+        """Put "—" (none), DEFAULT_CHOICE and the columns of the folder in the list of an x axis (items as in fill_curve_list)."""
+        x_axis['menu'].delete(0, END)
+        x_axis['columns'] = dict(items)
+        for label in [NO_CHOICE, DEFAULT_CHOICE, *x_axis['columns']] if items else []:
+            x_axis['menu'].add_radiobutton(label=label, variable=x_axis['chosen'], value=label,
+                                           command=lambda: self.choose_x(x_axis))
+
+    def in_axis(self, number):
+        """Which rows of the table are on and in the y axis."""
         table = self.window.folder['table']
-        marked = table[f"user_x{x_axis['number']}"].astype(bool)
-        return [label for label, column in x_axis['columns'].items()
-                if marked[named_rows(table, column, COLUMN)].any()]
+        return table[f"user_y{number}"].astype(bool) & table["user_enabled"].astype(bool)
+
+    def write_x(self, x_axis, rows):
+        """Give the rows the x column chosen in the list of an x axis, or the one of their file."""
+        table, chosen = self.window.folder['table'], x_axis['chosen'].get()
+        if chosen in x_axis['columns']:
+            set_x_column(table, named_rows(table, x_axis['columns'][chosen], COLUMN), rows)
+        else:
+            use_own_x(table, rows)
+        turn_on_x(table)
+
+    def choose_x(self, x_axis):
+        # Called by an item of the list of an x axis: all the columns of its y axis have that x column ("—": none).
+        chosen = x_axis['chosen'].get()
+        if chosen == DEFAULT_CHOICE:
+            self.choose_default()
+            return
+        if chosen in x_axis['columns']:
+            self.use_groups(True)
+            self.write_x(x_axis, self.in_axis(x_axis['number']))
+        elif self.with_groups:
+            self.window.folder['table'].loc[self.in_axis(x_axis['number']), "user_x_column"] = ""
+        self.show_groups()
 
     def show_x_axis(self, x_axis):
-        """The list and the button of a free x axis show its column in the table (see x_axis_labels): the first one
-        is marked in the list."""
-        labels = self.x_axis_labels(x_axis)
-        x_axis['chosen'].set(labels[0] if labels else '')
-        x_axis['button'].config(text=x_choice_button_text(labels))
+        """The list of an x axis shows the x column of the columns of its y axis; with none, what was chosen stays."""
+        table, rows = self.window.folder['table'], self.in_axis(x_axis['number'])
 
-    def choose_x_column(self, x_axis):
-        # Called by an item of the list of a free x axis: its column is the x axis in all its files, and no other
-        # column is in any file ("—": none).
-        table = self.window.folder['table']
-        table[f"user_x{x_axis['number']}"] = False
-        label = x_axis['chosen'].get()
-        # "—" is not a column: Tkinter gives its text here, as its value is empty.
-        if label in x_axis['columns']:
-            rows = named_rows(table, x_axis['columns'][label], COLUMN)
-            set_x_column(table, rows, x_axis['number'])
-            table.loc[rows, "user_enabled"] = True
-        self.show_x_axis(x_axis)
-        self.window.axis_labels.show()
+        def is_x(label):
+            return label in x_axis['columns'] and has_x_column(
+                table, named_rows(table, x_axis['columns'][label], COLUMN), rows)
 
-    def fill_x_column_list(self, x_axis, items):
-        """Put the columns of the folder in the list of a free x axis, one choice only, with "—" (no column)
-        first; with no column (no folder), the list is empty, like the ones of the y axes. items are (label,
-        (full_name, unit) of the column); the full_name and the unit find the column in the table."""
-        x_axis['menu'].delete(0, END)
-        x_axis['columns'].clear()
-        if items:
-            x_axis['menu'].add_radiobutton(label=NO_CHOICE, variable=x_axis['chosen'], value='',
-                                           command=lambda: self.choose_x_column(x_axis))
-        for label, column in items:
-            x_axis['columns'][label] = column
-            x_axis['menu'].add_radiobutton(label=label, variable=x_axis['chosen'], value=label,
-                                           command=lambda: self.choose_x_column(x_axis))
-        self.show_x_axis(x_axis)
+        chosen = x_axis['chosen'].get()
+        if not self.with_groups or not rows.any():
+            chosen = chosen if chosen in x_axis['columns'] else NO_CHOICE if self.with_groups else DEFAULT_CHOICE
+        elif (table.loc[rows, "user_x_column"] == "").all():
+            chosen = NO_CHOICE
+        elif not is_x(chosen):
+            chosen = next(filter(is_x, x_axis['columns']), X_BY_HAND)
+        x_axis['chosen'].set(chosen)
+        x_axis['button'].config(text=choice_button_text([]) if chosen == NO_CHOICE else f"{chosen[:CHOICE_NAME_MAX]}   ▼")
 
     def list_kind(self):
         """What the lists of the y axes show: 'columns' with "Any Columns as X or Y", else 'curves'."""
@@ -869,7 +887,7 @@ class CustomAxes:
         """The table of the folder with the y axes that the plot gives to the curves on that are in none, written only in
         a copy (see fill_default_axes). The free x axis has only the ones chosen."""
         table = self.window.folder['table']
-        if not self.free_x.get():
+        if not self.with_groups:
             table = table.copy()
             fill_default_axes(table)
         return table
@@ -885,11 +903,15 @@ class CustomAxes:
         """The lists and the buttons of the y axes show the curves in them in the table (see axis_labels), and their units
         and types follow their axes."""
         table = self.table_with_axes()
+        default = self.free_x.get() and not self.with_groups
         for y_axis in self.y_axes_columns:
-            labels = self.axis_labels(y_axis, table)
+            labels = [] if default else self.axis_labels(y_axis, table)
             for label, mark in y_axis['marks'].items():
                 mark.set(label in labels)
-            y_axis['button'].config(text=choice_button_text(labels))
+            y_axis['button'].config(text=f"{DEFAULT_CHOICE}   ▼" if default else choice_button_text(labels))
+        if self.free_x.get():
+            for x_axis in self.x_axes_boxes:
+                self.show_x_axis(x_axis)
         self.write_typed_units()
 
     def write_axes(self, always=False):
@@ -898,11 +920,14 @@ class CustomAxes:
         (always)."""
         needed = any(y_axis['type'].get() == 'cat' or (y_axis['correct_all_unit'].get() and y_axis['unit'].get().strip())
                      for y_axis in self.y_axes_columns)
-        if (always or needed) and not self.free_x.get():
+        if (always or needed) and not self.with_groups:
             fill_default_axes(self.window.folder['table'])
 
     def mark_curve(self, y_axis, label):
         # Called by a box of the list of a y axis: puts its curve in the axis in all its files, or takes it out.
+        if self.free_x.get():
+            self.mark_group_column(y_axis, label)
+            return
         self.write_axes(always=True)
         table = self.window.folder['table']
         rows = named_rows(table, y_axis['columns'][label], TABLE_SUFFIXES[self.list_kind()])
@@ -914,16 +939,68 @@ class CustomAxes:
                                  ("Fraction", self.window.options.plot_frac)):
                 if (rows & standard_rows(table, kind)).any():
                     option.set(True)
-            if self.free_x.get():
-                # An x axis with no column gets the one of the curve; the user can change it.
-                fill_own_x(table, rows, y_axis['number'])
-                self.show_x_axis(self.x_axes_boxes[y_axis['number'] - 1])
         self.show_changed_axes()
+
+    def mark_group_column(self, y_axis, label):
+        """mark_curve of the free x axis: the column is only in this y axis, with the x column of the x axis of the same
+        number, or the one of its file if none was chosen."""
+        in_axis = y_axis['marks'][label].get()
+        self.use_groups(True)
+        table = self.window.folder['table']
+        rows = named_rows(table, y_axis['columns'][label], COLUMN)
+        if in_axis:
+            table.loc[rows, Y_AXES] = False
+        mark_axis(table, rows, y_axis['number'], in_axis, True)
+        if in_axis:
+            self.write_x(self.x_axes_boxes[y_axis['number'] - 1], rows)
+        self.show_groups()
+
+    def has_groups(self, table):
+        """True if the user chose anything in the lists of the free x axis: a column for an x axis, or for a y axis (a table
+        has it on and in the axis)."""
+        return any(x_axis['chosen'].get() not in (NO_CHOICE, DEFAULT_CHOICE) for x_axis in self.x_axes_boxes) or bool(
+            (table["user_enabled"].astype(bool) & in_y_axis(table)).any())
+
+    def use_groups(self, on):
+        """Put in the table the axes of the groups of the user (on), empty at the start, or the ones of the pairs."""
+        if on == self.with_groups:
+            return
+        table, columns = self.window.folder['table'], [*Y_AXES, "user_enabled", "user_x_column"]
+        axes = table[columns].copy()
+        if self.other_axes is None:
+            table[columns[:-1]] = False
+            table["user_x_column"] = ""
+        else:
+            table[columns] = self.other_axes
+        self.other_axes, self.with_groups = axes, on
+
+    def show_groups(self):
+        """Show the lists of the free x axis after a change: with nothing chosen, the plot is again the one of the pairs."""
+        if self.with_groups and not self.has_groups(self.window.folder['table']):
+            self.use_groups(False)
+        self.show_axes()
+
+    def forget_groups(self):
+        # Called with a new folder, and by DEFAULT_CHOICE.
+        self.with_groups, self.other_axes = False, None
+        for x_axis in self.x_axes_boxes:
+            x_axis['chosen'].set(DEFAULT_CHOICE)
+
+    def choose_default(self):
+        # Called by DEFAULT_CHOICE in any list: the groups go away, and the plot is again the one of the pairs.
+        self.use_groups(False)
+        self.forget_groups()
+        self.show_axes()
 
     def clear_curves(self, y_axis):
         # Called by "—" in the list of a y axis: takes every curve out of it, and its typed unit goes away from them.
-        self.write_axes(always=True)
         table = self.window.folder['table']
+        if self.free_x.get():
+            if self.with_groups:
+                mark_axis(table, self.in_axis(y_axis['number']), y_axis['number'], False, True)
+            self.show_groups()
+            return
+        self.write_axes(always=True)
         mark_axis(table, table[f"user_y{y_axis['number']}"].astype(bool), y_axis['number'], False)
         self.show_changed_axes()
 
@@ -942,7 +1019,7 @@ class CustomAxes:
         self.write_axes()
         y_axes = [{"correct_all_checked": y_axis['correct_all_unit'].get(), "unit": y_axis['unit'].get()}
                   for y_axis in self.y_axes_columns]
-        take_file_units = self.window.options.use_file_units.get() or self.free_x.get()
+        take_file_units = self.window.options.use_file_units.get() or self.with_groups
         fill_typed_units(self.window.folder['table'], y_axes, take_file_units,
                          start_again or not self.window.edit_state['edit_window_opened'])
         # The names of the columns (free x axis) follow their units, until "Manual Edit" is opened.
@@ -971,6 +1048,7 @@ class CustomAxes:
         """What the window shows of the y axes, as custom_axes_settings wants it."""
         table = self.table_with_axes()
         return [{"chosen": [y_axis['columns'][label] for label in self.axis_labels(y_axis, table)],
+                 "has_x": bool((table.loc[self.in_axis(y_axis['number']), "user_x_column"] != "").any()),
                  "limits": {limit: (auto.get(), value.get()) for limit, (auto, value, _) in y_axis['limits'].items()}}
                 for y_axis in self.y_axes_columns]
 
@@ -983,6 +1061,8 @@ class CustomAxes:
         y_axis['columns'].clear()
         if items:
             y_axis['menu'].add_command(label=NO_CHOICE, command=lambda: self.clear_curves(y_axis))
+            if self.free_x.get():
+                y_axis['menu'].add_command(label=DEFAULT_CHOICE, command=self.choose_default)
         for label, column in items:
             y_axis['columns'][label] = column
             y_axis['marks'][label] = BooleanVar(value=False)
@@ -999,7 +1079,8 @@ class CustomAxes:
         the same text (e.g. files with the x axis in ml and in min) show "<full name> (<unit>)", so they can be told
         apart."""
         suffix = TABLE_SUFFIXES[kind]
-        table = curves_of(self.window.folder['table']) if kind == 'curves' else self.window.folder['table']
+        table = self.window.folder['table']
+        table = curves_of(table) if kind == 'curves' else table
         table = table.assign(key=column_key(table, suffix)).drop_duplicates(['key', 'unit'])
         items = [(curve_label(name, unit), (full_name, unit)) for name, full_name, unit
                  in zip(table[f'name{suffix}'], table['key'], table['unit'])]
@@ -1007,35 +1088,28 @@ class CustomAxes:
         return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 
     def fill_axes_lists(self):
-        """Fill the lists of the axes with what the Source folder has (show_axes marks the ones in each y axis): the lists of
-        X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
-        "Any Columns as X or Y"."""
-        column_items = self.list_items('columns')
-        curve_items = self.list_items('curves')
-        for x_axis, y_axis in zip(self.x_axes_boxes, self.y_axes_columns):
-            self.fill_x_column_list(x_axis, column_items)
-            self.fill_curve_list(y_axis, column_items if self.free_x.get() else curve_items)
+        """Fill the lists of the y axes with the curves of the Source folder or, with "Any Columns as X or Y", with its
+        columns, and so the ones of the x axes (show_axes marks the ones in each axis)."""
+        items = self.list_items(self.list_kind())
+        for y_axis in self.y_axes_columns:
+            self.fill_curve_list(y_axis, items)
+        for x_axis in self.x_axes_boxes:
+            self.fill_x_list(x_axis, items if self.free_x.get() else [])
 
     def show_free_x_button(self):
         for value, button in self.free_x_buttons.items():
             button.config(font=('Segoe UI', 9, 'bold') if value == self.free_x.get() else 'TkDefaultFont')
 
     def apply_free_x(self):
-        """With "Any Columns as X or Y", show X1, X2 and X3, each one above the y axis of the same number, and the
-        lists of the y axes have the columns; the options that choose the curves go away. Without it, hide the x axes, and
-        show the options and the lists of the curves. Both have the same curves in the y axes (user_y1...): the ones with
-        their own x column stay (see keep_own_x). A click on the button that is already pressed changes nothing."""
+        """With "Any Columns as X or Y", show X1, X2 and X3, and the lists have the columns, for the user to make groups: an x
+        column with its y columns. With nothing chosen (DEFAULT_CHOICE), the plot is the one of the pairs. Without it, show the
+        options and the lists of the curves. Each mode keeps its axes (see use_groups). A click on the button that is already
+        pressed changes nothing."""
         if self.free_x.get() == self.free_x_shown:
             return
         self.free_x_shown = self.free_x.get()
         self.show_free_x_button()
-        if self.free_x.get():
-            self.fill_x_axes()
-        else:
-            table = self.window.folder['table']
-            keep_own_x(table)
-            # What was on only as an x axis is not a curve to plot.
-            table.loc[~table[Y_AXES].astype(bool).any(axis=1), "user_enabled"] = False
+        self.use_groups(self.free_x.get() and self.other_axes is not None and self.has_groups(self.other_axes))
         self.window.options.show_rows(not self.free_x.get())
         for x_axis, y_axis in zip(self.x_axes_boxes, self.y_axes_columns):
             if self.free_x.get():
@@ -1044,19 +1118,6 @@ class CustomAxes:
                 x_axis['frame'].pack_forget()
         self.fill_axes_lists()
         self.show_changed_axes()
-
-    def fill_x_axes(self):
-        """The free x axis starts with the curves in the y axes that they have in the plot (see fill_default_axes), and each
-        x axis with the x column of a curve of the y axis of the same number (see fill_own_x). The curves of the axis with
-        another x column leave it (see keep_own_x)."""
-        table = self.window.folder['table']
-        fill_default_axes(table)
-        table[X_AXES] = False
-        for x_axis in self.x_axes_boxes:
-            number = x_axis['number']
-            fill_own_x(table, table[f"user_y{number}"].astype(bool) & table["user_enabled"].astype(bool), number)
-            self.show_x_axis(x_axis)
-        keep_own_x(table)
 
 
 class AxisLabels:
@@ -1090,7 +1151,7 @@ class AxisLabels:
 
     def config(self):
         """The settings that the labels and the curves of each axis depend on."""
-        options, x_unit, free_x = self.window.options, self.window.x_unit, self.window.custom_axes.free_x.get()
+        options, x_unit, free_x = self.window.options, self.window.x_unit, self.window.custom_axes.with_groups
         return PlotConfig(lang=options.lang.get(), raw_col_names=options.raw_col_names.get(),
                           custom_y_axes=free_x, free_x=free_x,
                           **x_unit_settings(x_unit.detected_x_units_box.get(), x_unit.correct_all_x_units.get(),
@@ -1100,6 +1161,9 @@ class AxisLabels:
     def labels(self):
         """The labels of the axes of each file: file -> [X, Y1, Y2, Y3], "" for an axis with no curve."""
         table, cfg = self.window.folder['table'], self.config()
+        if not cfg.free_x:
+            # A column that is not a curve can only be in the axes of the free x axis.
+            table = curves_of(table)
         return {file: [default and (edited or default) for default, edited in zip(
             default_labels(cfg, table, file), edited_labels(table, file))] for file in table["file"].unique()}
 
@@ -1129,14 +1193,15 @@ class AxisLabels:
             return
 
         def use_labels(new_labels):
-            table = self.window.folder['table']
+            table, old_labels = self.window.folder['table'], self.labels()
             for file, texts in new_labels.items():
-                for column, text, old_text in zip(AXIS_LABEL_COLUMNS, texts, labels[file]):
+                for column, text, old_text in zip(AXIS_LABEL_COLUMNS, texts, old_labels[file]):
                     if text != old_text:
                         table.loc[table["file"] == file, column] = text.strip()
             self.show()
 
-        AxisLabelsByFile(labels, use_labels)
+        by_file = AxisLabelsByFile(labels, use_labels)
+        self.window.options.add_file_checks(by_file.checks, lambda: by_file.show(self.labels()))
 
 
 class FormatBlock:
@@ -1610,9 +1675,9 @@ class MainWindow:
         return self.options.selected, self.text_values.selected
 
     def manual_suffix(self, title):
-        """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with "Any Columns
-        as X or Y", else the curves (CURVE); None, with a warning, with nothing to show."""
-        suffix = COLUMN if self.custom_axes.free_x.get() else CURVE
+        """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with the groups of "Any
+        Columns as X or Y", else the curves (CURVE); None, with a warning, with nothing to show."""
+        suffix = COLUMN if self.custom_axes.with_groups else CURVE
         if shown_rows(self.folder['table'], suffix).empty:
             messagebox.showwarning(title, "Choose a Source folder with curves first")
             return None
@@ -1635,7 +1700,7 @@ class MainWindow:
         changed = table["user_x_unit"] != self.folder['table']["user_x_unit"]
         self.x_unit.detected_x_units_box.set(x_unit)
         self.use_edited_table(table)
-        if self.custom_axes.free_x.get():
+        if self.custom_axes.with_groups:
             return
         rows = table[changed & table["user_enabled"].astype(bool)]
         cfg = self.axis_labels.config()
@@ -1656,12 +1721,11 @@ class MainWindow:
             selected.show()
         # The x units may have changed: the list of the Plot Only With X in box is made again.
         self.x_unit.refresh_x_units_box()
-        self.options.show_enabled()
-        # The lists of the y axes show the curves marked in the window, now in the table, and the lists of the x axes the
-        # columns.
-        for x_axis in self.custom_axes.x_axes_boxes:
-            self.custom_axes.show_x_axis(x_axis)
-        self.custom_axes.show_axes()
+        if not self.custom_axes.with_groups:
+            self.options.show_enabled()
+        # The lists of the y axes show the curves marked in the window, now in the table, and the ones of the x axes
+        # their x columns.
+        self.custom_axes.show_groups()
 
     def open_manual_format(self):
         suffix = self.manual_suffix("Manual Curve Format")
@@ -1759,11 +1823,10 @@ class MainWindow:
         parameters['fig_width_cm']=float(self.options.fig_width_cm_field.get())
         parameters['fig_height_cm']=float(self.options.fig_height_cm_field.get())
 
-        # The free x axis plots only the columns chosen for Y1, Y2 and Y3; the options of the curves are not used.
-        free_x = self.custom_axes.free_x.get()
-        # The columns of X1, X2 and X3 are in the table, for each file (user_x1...): only if each one has any.
-        x_chosen = [bool(self.folder['table'][f"user_x{number}"].astype(bool).any()) for number in (1, 2, 3)]
-        custom_parameters, custom_problem = custom_axes_settings(free_x, self.custom_axes.y_axes_values(), x_chosen)
+        # The groups plot only the columns chosen for Y1, Y2 and Y3; the options of the curves are not used. With no group,
+        # "Any Columns as X or Y" plots the pairs.
+        free_x = self.custom_axes.with_groups
+        custom_parameters, custom_problem = custom_axes_settings(free_x, self.custom_axes.y_axes_values())
         if custom_problem:
             messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
             return

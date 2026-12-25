@@ -354,8 +354,8 @@ def test_absorbance_axis_label_shows_wavelengths_not_found():
 
 @dataclasses.dataclass
 class AxesConfig(PlotConfig):
-    """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)") and the column
-    chosen in the lists of X1, X2 and X3 ((full_name, unit); () = none), and the Type of Y1, Y2 and Y3 ("cat" = Text
+    """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)") and the x
+    column of the ones of each axis ((full_name, unit); () = none), and the Type of Y1, Y2 and Y3 ("cat" = Text
     Values), which mark_axes writes in the table."""
     y1_columns: tuple = ()
     y2_columns: tuple = ()
@@ -370,15 +370,21 @@ class AxesConfig(PlotConfig):
 
 def mark_axes(cfg, table):
     """Put the curves of the lists of cfg ("<full name> (<unit>)", as the files have them) in the custom y axes of the
-    table (of the columns with the free x axis, else of the curves), and with the free x axis the column of each x
-    axis in all its files, as the window does; return the table."""
+    table (of the columns with the free x axis, else of the curves), and with the free x axis give them the x
+    column of the axis, in the files that have it; return the table."""
     suffix = reader.COLUMN if cfg.free_x else reader.CURVE
+    if cfg.free_x:
+        table["user_x_column"] = ""
     for number in (1, 2, 3):
         for name in getattr(cfg, f"y{number}_columns", ()):
             gui_rules.set_curve_axis(table, reader.split_column_name(name), number, True, suffix)
         x_column = getattr(cfg, f"x{number}_column", ())
         if cfg.free_x and x_column:
-            gui_rules.set_x_column(table, gui_rules.named_rows(table, x_column, reader.COLUMN), number)
+            x_rows = table[gui_rules.named_rows(table, x_column, reader.COLUMN)]
+            x_of_file = dict(zip(x_rows["file"], x_rows["column_id"]))
+            x_columns = [x_of_file.get(file, "") for file in table["file"]]
+            in_axis = table[f"user_y{number}"].astype(bool)
+            table["user_x_column"] = table["user_x_column"].where(~in_axis, x_columns)
         if getattr(cfg, f"y{number}_type", "num") == "cat":
             table.loc[table[f"user_y{number}"], ["user_data_type", "user_draw_as"]] = ["categorical", "bar"]
     return table
@@ -908,7 +914,7 @@ def test_join_files_makes_one_plot_with_the_curves_of_all_the_files(tmp_path, mo
     for name in ("a.asc", "b.asc"):
         write_asc(source, name, [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm")])
     table = reader.scan_folder(source)[3]
-    table["user_y1"], table["user_x1"] = table["column_id"] == "B", table["column_id"] == "A"
+    table["user_y1"] = table["column_id"] == "B"
     table = table if free_x else reader.curves_of(table)
     drawn = []
     save_plot = plotting.save_plot
@@ -976,37 +982,21 @@ def test_no_curve_message_without_warnings_is_only_nothing_to_plot():
 FREE_X_COLUMNS = ["Time (min)", "UV (mAU)", "Cond (mS/cm)", "pH (pH)"]
 
 
-def test_find_free_x_pairs_gives_the_x_column_and_the_y_columns_of_each_pair():
+def test_find_free_x_pairs_gives_the_pairs_with_the_two_columns_in_the_file():
     warnings = []
-    y_columns = (["UV (mAU)", "Cond (mS/cm)"], [], ["pH (pH)"])
-    assert plotting.find_free_x_pairs(("Time (min)", "", "Time (min)"), FREE_X_COLUMNS, y_columns, warnings.append,
-                                      {}) == [("Time (min)", ["UV (mAU)", "Cond (mS/cm)"]), None,
-                                              ("Time (min)", ["pH (pH)"])]
-    # Y2 has no column: nothing to plot there, and nothing to warn.
+    pairs = [("Time (min)", "UV (mAU)"), ("Cond (mS/cm)", "pH (pH)")]
+    assert plotting.find_free_x_pairs(pairs, FREE_X_COLUMNS, warnings.append, {}) == pairs
+    # An axis with no column: nothing to plot there, and nothing to warn.
+    assert plotting.find_free_x_pairs([], FREE_X_COLUMNS, warnings.append, {}) == []
     assert warnings == []
 
 
-def test_find_free_x_pairs_leave_out_the_pair_whose_x_column_is_not_in_the_file():
+def test_find_free_x_pairs_leave_out_the_ones_with_a_column_that_is_not_in_the_file():
     warnings = []
-    y_columns = (["UV (mAU)"], ["Cond (mS/cm)"], [])
-    assert plotting.find_free_x_pairs(("Volume (ml)", "Time (min)", ""), FREE_X_COLUMNS, y_columns, warnings.append,
-                                      {}) == [None, ("Time (min)", ["Cond (mS/cm)"]), None]
-    assert warnings == ["Volume (ml) missing"]
-
-
-def test_find_free_x_pairs_leave_out_only_the_y_column_that_is_not_in_the_file():
-    warnings = []
-    y_columns = (["Temp (C)", "UV (mAU)"], ["Conc (%)"], [])
-    # Y2 has none of its columns: the pair is left out.
-    assert plotting.find_free_x_pairs(("Time (min)", "Time (min)", ""), FREE_X_COLUMNS, y_columns, warnings.append,
-                                      {}) == [("Time (min)", ["UV (mAU)"]), None, None]
-    assert warnings == ["Temp (C) missing", "Conc (%) missing"]
-
-
-def test_find_free_x_pairs_name_the_columns_of_the_warnings_by_the_labels():
-    warnings = []
-    assert plotting.find_free_x_pairs(("E", "A", ""), ["A", "B"], (["B"], ["F"], []), warnings.append,
-                                      {"E": "Volume (ml)", "F": "Temp (C)"}) == [None, None, None]
+    # Each column is in the warnings once, by its label if it has one.
+    pairs = [("E", "UV (mAU)"), ("E", "pH (pH)"), ("Time (min)", "Temp (C)"), ("Time (min)", "UV (mAU)")]
+    assert plotting.find_free_x_pairs(pairs, FREE_X_COLUMNS, warnings.append, {"E": "Volume (ml)"}) == [
+        ("Time (min)", "UV (mAU)")]
     assert warnings == ["Volume (ml) missing", "Temp (C) missing"]
 
 
@@ -1080,11 +1070,11 @@ def test_free_x_names_the_x_columns_by_the_user_unit_of_the_table(tmp_path, monk
 
 
 def test_free_x_takes_the_x_column_of_each_file_from_the_table(tmp_path, monkeypatch):
-    # X1 is Time in the lists, but in this file the user made Cond the X1 (user_x1): the plot takes Cond.
+    # The UV is against Time, but in this file the user chose Cond (user_x_column): the plot takes Cond.
     cfg = custom_config(free_x=True, x1_column=("Time min", "min"), y1_columns=("UV (mAU)",))
     path = free_x_file(tmp_path)
     table = mark_axes(cfg, columns_table_of(path))
-    gui_rules.set_x_column(table, named(table, "Cond mS/cm (mS/cm)", reader.COLUMN), 1)
+    table.loc[named(table, "UV (mAU)", reader.COLUMN), "user_x_column"] = "C"
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
 
@@ -1104,10 +1094,13 @@ def test_a_row_turned_off_is_not_used_in_any_axis():
     # user_enabled False ("Enable" of Manual Edit): the row is left out of the y axes and of the x axes.
     table = reader.make_table([("a.asc", "", "Time", "min", "Time", "", "A", "", "", "", False),
                                ("a.asc", "UV", "UV", "mAU", "UV", "UV", "B", "UV", "", "min", True)], ["column_id"])
-    table[["user_y1", "user_x1"]] = True
+    table["user_y1"] = [False, True]
+    assert plotting.free_x_pairs(table, "a.asc", 1) == [("A", "B")]
+    # Only the x column is off: the curve has none.
+    table["user_enabled"] = [False, True]
+    assert plotting.free_x_pairs(table, "a.asc", 1) == [("", "B")]
     table["user_enabled"] = False
     assert plotting.axis_columns(table, "a.asc", 1) == []
-    assert plotting.file_x_column(table, "a.asc", 1) == ""
     # The standard mode: the curves by kind.
     assert plotting.table_curves(table, "a.asc", ["A", "B"], "min") == {}
 
@@ -1172,11 +1165,10 @@ def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path
         chroma_plotting(cfg, path, tmp_path, mark_axes(cfg, columns_table_of(path)))
 
 
-def test_find_free_x_pairs_warn_of_a_y_axis_with_columns_and_no_x_column():
+def test_find_free_x_pairs_warn_of_a_y_column_with_no_x_column():
     warnings = []
-    assert plotting.find_free_x_pairs(("", "", ""), FREE_X_COLUMNS, ([], ["UV (mAU)"], []), warnings.append,
-                                      {}) == [None, None, None]
-    assert warnings == ["no column for X2"]
+    assert plotting.find_free_x_pairs([("", "B")], ["A", "B"], warnings.append, {"B": "UV (mAU)"}) == []
+    assert warnings == ["no x column for UV (mAU)"]
 
 
 def test_a_file_with_only_the_254_nm_in_min_and_the_280_nm_in_ml_asked_says_why_nothing_is_plotted(tmp_path):

@@ -33,8 +33,8 @@ def test_plot_config_y_axes_start_off_and_automatic():
 
 
 def test_plot_config_free_x_starts_off():
-    # The free x axis of the custom mode starts off: the custom plot is the one of today. The column of each x axis
-    # is not here: it is in the table of the folder (user_x1...).
+    # The free x axis of the custom mode starts off: the custom plot is the one of today. The x column of each
+    # curve is not here: it is in the table of the folder (user_x_column).
     assert PlotConfig().free_x is False
 
 

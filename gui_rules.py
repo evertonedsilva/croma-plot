@@ -11,8 +11,8 @@ from matplotlib.figure import Figure
 
 from config import PlotConfig
 from plotting import curve_axes, fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
-from reader import (COLUMN, column_key, column_letter, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, read_export_file, sort_units,
-                    table_full_name)
+from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, own_x_columns,
+                    read_export_file, sort_units, table_full_name)
 
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
 NO_CHOICE = '—'
@@ -42,9 +42,8 @@ MIN_FONT_SIZE = 1
 MAX_FONT_SIZE = 72
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
-# The columns of the table with the y axes of each curve and with the free x axes of each column.
+# The columns of the table with the y axes of each curve.
 Y_AXES = ["user_y1", "user_y2", "user_y3"]
-X_AXES = ["user_x1", "user_x2", "user_x3"]
 # Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
 FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Manual Edit": the columns of the table that it edits after the name (see edit_columns), in the order of the window, and
@@ -176,36 +175,14 @@ def curve_label(name, unit):
     return f"{name} ({'-' if unit == NO_UNIT else unit})"
 
 
-def single_choice_button_text(label):
-    """Text of the button of a list with one choice (a free x axis): the chosen item, or "—   Select here ▼".
-
-    A long name is cut, as in choice_button_text.
-    """
-    if not label:
-        return f"{NO_CHOICE}   {SELECT_HERE_TEXT}"
-    if len(label) > CHOICE_NAME_MAX:
-        label = label[:CHOICE_NAME_MAX - 1] + "…"
-    return f"{label}   ▼"
-
-
-def x_choice_button_text(labels):
-    """Text of the button of the list of a free x axis, from the columns that are its x axis in at least one file:
-    the column (see single_choice_button_text), or, with another column in some files, the first one and how many
-    more (see choice_button_text)."""
-    if len(labels) > 1:
-        return choice_button_text(labels)
-    return single_choice_button_text(labels[0] if labels else '')
-
-
-def custom_axes_settings(free_x, y_axes, x_chosen=(False, False, False)):
+def custom_axes_settings(free_x, y_axes):
     """Parameters of the y axes and of the free x axis for the PlotConfig, from what the window shows: (parameters,
     problem).
 
-    free_x: "Any Columns as X or Y" is on. y_axes are Y1, Y2 and Y3, each a dict with chosen (the curves) and
-    limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed unit and the type are not sent: they are
-    in the table of the folder (user_y1..., fill_typed_units, fill_axis_types). x_chosen says, for X1, X2 and X3, if the
-    axis has a column in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the
-    reason why the plot cannot go on, or None.
+    free_x: "Any Columns as X or Y" is on. y_axes are Y1, Y2 and Y3, each a dict with chosen (the curves),
+    has_x (they have an x column) and limits ({"min": (auto, value), "max": (auto, value)}). The curves, their x columns, the typed unit and the type are not
+    sent: they are in the table of the folder (user_y1..., user_x_column, fill_typed_units, fill_axis_types). problem is
+    the reason why the plot cannot go on, or None.
     """
     parameters = {"custom_y_axes": free_x, "free_x": free_x}
     for number, axis in enumerate(y_axes, start=1):
@@ -217,9 +194,8 @@ def custom_axes_settings(free_x, y_axes, x_chosen=(False, False, False)):
         return parameters, None
     if not any(axis["chosen"] for axis in y_axes):
         return parameters, "choose a column for Y1, Y2 or Y3"
-    # Each y axis with columns is plotted against the x axis of the same number.
-    for number, (axis, has_x_column) in enumerate(zip(y_axes, x_chosen), start=1):
-        if axis["chosen"] and not has_x_column:
+    for number, axis in enumerate(y_axes, start=1):
+        if axis["chosen"] and not axis["has_x"]:
             return parameters, f"choose a column for X{number}"
     return parameters, None
 
@@ -535,73 +511,127 @@ def fill_default_axes(table):
                 table.loc[index, f"user_y{number}"] = True
 
 
-def mark_axis(table, rows, number, on):
+def mark_axis(table, rows, number, on, free_x=False):
     """A click on the y axis number (1, 2 or 3) of the rows (True or False, one for each) of the table: on, they are in the
     axis and on (user_enabled), and the ones that were off only in it; off, they leave it, and the ones left in no axis
-    are off."""
+    are off, but with the free x axis (free_x) not the x columns of the others (see turn_off_unused)."""
     rows = pd.Series(list(rows), index=table.index, dtype=bool)
     if on:
-        table.loc[rows & ~table["user_enabled"].astype(bool), Y_AXES] = False
-        table.loc[rows, [f"user_y{number}", "user_enabled"]] = True
+        turn_on(table, rows)
+        table.loc[rows, f"user_y{number}"] = True
     else:
         table.loc[rows, f"user_y{number}"] = False
-        table.loc[rows & ~table[Y_AXES + X_AXES].astype(bool).any(axis=1), "user_enabled"] = False
+        if free_x:
+            turn_off_unused(table, rows)
+        else:
+            table.loc[rows & ~in_y_axis(table), "user_enabled"] = False
 
 
-def set_x_column(table, rows, number):
-    """Make the rows of the table of the folder (True or False, one for each) the x axis number (1, 2 or 3) of the
-    free x axis in their files (user_x1...): the other columns of those files are no longer that x axis, as a file
-    has at most one; the other files do not change."""
-    column = f"user_x{number}"
-    table.loc[table["file"].isin(table.loc[rows, "file"]), column] = False
-    table.loc[rows, column] = True
+def in_y_axis(table):
+    """Which rows of the table (True or False, one for each) are in a y axis."""
+    return table[Y_AXES].astype(bool).any(axis=1)
 
 
-def fill_own_x(table, rows, number):
-    """The curves of the rows (True or False, one for each) were put in the y axis number (1, 2 or 3) with the free x axis:
-    in each of their files where the x axis of the same number has no column yet, it gets the one of the first curve (of
-    numbers, if there is one), the column right before it. An x axis column put in the y axis has none to give."""
-    column = f"user_x{number}"
-    own_x = own_x_columns(table)
-    for file, curves in table[rows & table["curve"].astype(bool)].groupby("file"):
-        in_file = table["file"] == file
-        if table.loc[in_file, column].astype(bool).any():
-            continue
-        numeric = curves[curves["user_data_type"] == "numeric"]
-        first = (curves if numeric.empty else numeric).index[0]
-        table.loc[in_file & (table["column_id"] == own_x[first]), [column, "user_enabled"]] = True
+def turn_on(table, rows):
+    """Turn on (user_enabled) the rows of the table; the ones that were off are in no y axis."""
+    table.loc[rows & ~table["user_enabled"].astype(bool), Y_AXES] = False
+    table.loc[rows, "user_enabled"] = True
 
 
-def own_x_columns(table):
-    """The column_id of the x column of each row of the table, the column right before it in its file; "" for an x axis
-    column."""
-    # Every column of a file has a row in the table of the folder, so no file has more columns than rows in it.
-    letters = [column_letter(position) for position in range(len(table))]
-    before = dict(zip(letters[1:], letters))
-    return table["column_id"].map(before).where(table["curve"].astype(bool), "")
+def turn_off_unused(table, rows):
+    """Turn off (user_enabled) the rows of the table that are in no y axis and are not the x column of a curve."""
+    table.loc[rows & ~in_y_axis(table) & ~used_as_x(table), "user_enabled"] = False
 
 
-def keep_own_x(table):
-    """When the free x axis is chosen or left, only the curves that are with their own x column stay in the y axes: the
-    other ones leave the axis (see own_x_columns), and are off if they were in no other. A curve whose x axis has no
-    column in its file stays."""
-    own_x = own_x_columns(table)
-    for number in (1, 2, 3):
-        x_rows = table[table[f"user_x{number}"].astype(bool)]
-        x_column = table["file"].map(dict(zip(x_rows["file"], x_rows["column_id"])))
-        others = (own_x == "") | (x_column.notna() & (x_column != own_x))
-        table.loc[others, f"user_y{number}"] = False
-    in_axis = table[Y_AXES].astype(bool).any(axis=1)
-    table.loc[table["curve"].astype(bool) & ~in_axis, "user_enabled"] = False
+def used_as_x(table):
+    """Which rows of the table (True or False, one for each) are the x column (user_x_column) of a column that is on and in
+    a y axis, in the same file."""
+    drawn = table[table["user_enabled"].astype(bool) & in_y_axis(table)]
+    x_columns = set(zip(drawn["file"], drawn["user_x_column"]))
+    return pd.Series([column in x_columns for column in zip(table["file"], table["column_id"])], index=table.index,
+                     dtype=bool)
 
 
-def mark_x_column(table, rows, number, on):
-    """A click on the x axis number (1, 2 or 3) of the rows of the table in "Manual Edit": on, the rows are
-    that x axis in their files (see set_x_column); off, only the rows stop being it."""
+def turn_on_x(table):
+    """Turn on the x columns of the columns that are on and in a y axis: without them, they are not plotted."""
+    turn_on(table, used_as_x(table))
+
+
+def start_free_x(table):
+    """The free x axis starts with the curves in the y axes that they have in the plot (see fill_default_axes), each one
+    with the x column chosen for it (user_x_column), or the one of its file if it has none."""
+    fill_default_axes(table)
+    use_own_x(table, table["user_enabled"].astype(bool) & in_y_axis(table) & (table["user_x_column"] == ""))
+    turn_on_x(table)
+
+
+def x_groups(table):
+    """The group of each x column of the free x axis: (file, column_id) of the x column -> the index of the rows of the
+    table that have it as their x column (user_x_column)."""
+    groups = {}
+    for index, file, x_column in zip(table.index, table["file"], table["user_x_column"]):
+        if x_column:
+            groups.setdefault((file, x_column), []).append(index)
+    return groups
+
+
+def set_x_column(table, x_rows, y_rows):
+    """Make the column x_rows the x column (user_x_column) of the columns y_rows (True or False, one for each row), in the
+    files that have the two; return the rows that have it now. The own x column of a curve comes first, if x_rows has more
+    than one column in its file."""
+    x_columns = table.loc[x_rows].groupby("file")["column_id"].apply(list).to_dict()
+    own_x = dict(zip(table.index, own_x_columns(table)))
+    joined = pd.Series(list(y_rows), index=table.index, dtype=bool) & table["file"].isin(x_columns)
+    for index in table.index[joined]:
+        columns = x_columns[table.at[index, "file"]]
+        table.at[index, "user_x_column"] = own_x[index] if own_x[index] in columns else columns[0]
+    return joined
+
+
+def use_own_x(table, rows):
+    """The rows (True or False, one for each) of the table have the x column of their file again (see own_x_columns)."""
+    own_x = pd.Series(own_x_columns(table), index=table.index, dtype=object)
+    table["user_x_column"] = table["user_x_column"].where(~rows, own_x)
+
+
+def has_x_column(table, x_rows, y_rows):
+    """True if x_rows is the x column of all the columns y_rows (True or False, one for each row) of the files that have
+    it."""
+    x_columns = set(zip(table.loc[x_rows, "file"], table.loc[x_rows, "column_id"]))
+    rows = table[y_rows & table["file"].isin({file for file, _ in x_columns})]
+    return not rows.empty and set(zip(rows["file"], rows["user_x_column"])) <= x_columns
+
+
+def join_group(table, x_rows, y_rows, axes):
+    """Put the columns y_rows in the group of the x column x_rows (see set_x_column): they leave the group where they were,
+    and are on and only in the y axes given (numbers)."""
+    joined = set_x_column(table, x_rows, y_rows)
+    table.loc[joined, Y_AXES] = [number in axes for number in (1, 2, 3)]
+    table.loc[joined, "user_enabled"] = True
+    turn_on_x(table)
+
+
+def turn_groups(table, x_rows, group, on):
+    """Turn on or off the groups (group: the index of their columns) of the x columns x_rows (True or False, one for each
+    row). Off, they keep their x column and their y axes, for when they are on again; on, a column with no y axis has the
+    one that the plot gives it (see fill_default_axes)."""
     if on:
-        set_x_column(table, rows, number)
+        table.loc[group, "user_enabled"] = True
+        with_axes = table.copy()
+        fill_default_axes(with_axes)
+        table.loc[group, Y_AXES] = with_axes.loc[group, Y_AXES]
     else:
-        table.loc[rows, f"user_x{number}"] = False
+        table.loc[group, "user_enabled"] = False
+        turn_off_unused(table, x_rows)
+    # A column of these groups can be the x column of another group that is on.
+    turn_on_x(table)
+
+
+def leave_group(table, rows):
+    """The rows (True or False, one for each) of the table are no longer in the group of an x column nor in a y axis."""
+    table.loc[rows, "user_x_column"] = ""
+    table.loc[rows, Y_AXES] = False
+    turn_off_unused(table, rows)
 
 
 def fill_x_units(table, x_unit, correct_all, start_again=True):
@@ -663,13 +693,14 @@ def copy_full_names(table):
 def reset_edits(table, suffix, use_file_units):
     """"Reset Values" of "Manual Edit": the names of the curves (suffix CURVE) or of the columns (COLUMN), the units, the
     kinds, the types, the wavelengths and the x units are again the ones of the files. The curves go back to the y axes of
-    their kinds too (see fill_default_axes); the columns stay in the axes that the user chose."""
+    their kinds (see fill_default_axes) and to their own x columns too."""
     table[f"user_named{suffix}"] = False
     if suffix == COLUMN:
         write_names(table, table[f"name{COLUMN}"], COLUMN)
     else:
         copy_full_names(table)
-        table[Y_AXES] = False
+    table[Y_AXES] = False
+    table["user_x_column"] = own_x_columns(table)
     switched = (table["user_kind"] == "Fraction") != (table["kind"] == "Fraction")
     switched |= table["user_data_type"] != table["data_type"]
     for column in ("data_type", "draw_as"):

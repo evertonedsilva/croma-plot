@@ -753,37 +753,33 @@ def column_labels(table, table_file, suffix):
                                                                                       rows["unit"])}
 
 
-def find_free_x_pairs(x_columns, columns, y_columns, warn, labels):
-    """Columns found in the file for each pair of the free x axis (X1/Y1, X2/Y2, X3/Y3).
+def free_x_pairs(table, table_file, number):
+    """The (x column, y column) of the curves of the free x axis in the y axis number (1, 2 or 3) of the file table_file:
+    each column of the axis (see axis_columns) with its own x column (user_x_column), "" if it has none or if the x
+    column is off (user_enabled)."""
+    rows = table[table["file"] == table_file]
+    on = set(rows.loc[rows["user_enabled"].astype(bool), "column_id"])
+    x_columns = dict(zip(rows["column_id"], rows["user_x_column"]))
+    return [(x_columns[column] if x_columns[column] in on else "", column)
+            for column in axis_columns(table, table_file, number)]
 
-    x_columns: the columns of X1, X2 and X3 ("" if not chosen); columns: the columns of the file, read with
-    column_ids; y_columns: the columns of Y1, Y2 and Y3 (see axis_columns); labels: column -> its name, for the
-    warnings (a column not in it is named as it is). Returns, per pair, (x column, y columns found), or None if it is
-    not plotted. Not plotted: a y axis with no column (no warning), or an x column not chosen or not in the file
-    (warning). A y column not in the file is left out with a warning; with none left, the pair is not plotted.
-    """
-    columns = set(columns)
-    pairs = []
-    for number, (x_column, y_columns) in enumerate(zip(x_columns, y_columns), start=1):
-        if not y_columns:
-            pairs.append(None)
-            continue
+
+def find_free_x_pairs(pairs, columns, warn, labels):
+    """The pairs (see free_x_pairs) of a y axis that can be plotted: the ones with an x column and with the two columns
+    in the file (columns, read with column_ids). The others are left out with a warning. labels: column -> its name, for
+    the warnings (a column not in it is named as it is)."""
+    found, missing = [], {}
+    for x_column, y_column in pairs:
         if not x_column:
-            warn(f"no column for X{number}")
-            pairs.append(None)
+            warn(f"no x column for {labels.get(y_column, y_column)}")
             continue
-        if x_column not in columns:
-            warn(f"{labels.get(x_column, x_column)} missing")
-            pairs.append(None)
-            continue
-        found = []
-        for y_column in y_columns:
-            if y_column in columns:
-                found.append(y_column)
-            else:
-                warn(f"{labels.get(y_column, y_column)} missing")
-        pairs.append((x_column, found) if found else None)
-    return pairs
+        not_in_file = [column for column in (x_column, y_column) if column not in columns]
+        missing.update(dict.fromkeys(not_in_file))
+        if not not_in_file:
+            found.append((x_column, y_column))
+    for column in missing:
+        warn(f"{labels.get(column, column)} missing")
+    return found
 
 
 def free_x_axis_label(names_and_units):
@@ -810,15 +806,6 @@ def free_name_and_unit(cfg, columns_table, table_file, column):
     row = rows.iloc[0]
     unit = row["user_unit"]
     return row[f"user_full_name{COLUMN}"], (cfg.x_unit if unit == NO_UNIT and cfg.x_unit else unit)
-
-
-def file_x_column(columns_table, table_file, number):
-    """The column (column_id) of the x axis number (1, 2 or 3) of the free x axis in the file table_file, from
-    columns_table (user_x1...: at most one column of each file); "" if the file has none or if it is off
-    (user_enabled): its pair is then not plotted (see find_free_x_pairs)."""
-    rows = columns_table[(columns_table["file"] == table_file) & columns_table[f"user_x{number}"].astype(bool)
-                         & columns_table["user_enabled"].astype(bool)]
-    return rows["column_id"].iloc[0] if not rows.empty else ""
 
 
 def edited_labels(table, table_file):
@@ -860,12 +847,10 @@ def default_labels(cfg, table, table_file):
     """The labels that the plot gives to the axes of a file, [X, Y1, Y2, Y3], "" for an axis with no curve. They come only
     from the table: a curve that the data leaves out (e.g. a gradient that never leaves 0 %) still has its label."""
     if cfg.custom_y_axes and cfg.free_x:
-        pairs = [(file_x_column(table, table_file, number), axis_columns(table, table_file, number))
-                 for number in (1, 2, 3)]
-        x_label = free_x_axis_label([free_name_and_unit(cfg, table, table_file, x) for x, columns in pairs
-                                     if x and columns])
-        return [x_label, *(y_axis_label([free_name_and_unit(cfg, table, table_file, column) for column in columns])
-                           if x else "" for x, columns in pairs)]
+        axes = [[(free_name_and_unit(cfg, table, table_file, x), free_name_and_unit(cfg, table, table_file, y))
+                 for x, y in free_x_pairs(table, table_file, number) if x] for number in (1, 2, 3)]
+        return [free_x_axis_label([x for pairs in axes for x, _ in pairs]),
+                *(y_axis_label([y for _, y in pairs]) if pairs else "" for pairs in axes)]
     labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
     rows, plot_unit = plotted_rows(cfg, table, table_file)
 
@@ -892,25 +877,21 @@ def default_labels(cfg, table, table_file):
 
 
 def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
-    """Make the figure of the free x axis: the y columns of each pair against its x column (see
-    find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
+    """Make the figure of the free x axis: each y column against its own x column (see free_x_pairs), all the x columns on
+    one x axis, and the y axes as in draw_y_axes.
 
-    The columns of each y axis come from columns_table (see axis_columns; table_file: the name of the file in it),
-    and so does the column of each x axis in this file (see file_x_column), and data_raw was read with column_ids.
-    Returns the lines, for the legend. Raises ValueError when none of the chosen columns is in the file.
+    The columns of each y axis and their x columns come from columns_table (table_file: the name of the file in it), and
+    data_raw was read with column_ids. Returns the lines, for the legend. Raises ValueError when none of the chosen
+    columns is in the file.
     """
-    x_columns = [file_x_column(columns_table, table_file, number) for number in (1, 2, 3)]
-    y_columns = [axis_columns(columns_table, table_file, number) for number in (1, 2, 3)]
     axes_curves = []
-    pairs = find_free_x_pairs(x_columns, data_raw.columns, y_columns, warn,
-                              column_labels(columns_table, table_file, COLUMN))
-    for pair in pairs:
+    labels = column_labels(columns_table, table_file, COLUMN)
+    for number in (1, 2, 3):
         found = []
-        if pair is not None:
-            x_column, y_columns = pair
-            for y_column in y_columns:
-                name, unit = free_name_and_unit(cfg, columns_table, table_file, y_column)
-                found.append((name, x_column, y_column, unit))
+        for x_column, y_column in find_free_x_pairs(free_x_pairs(columns_table, table_file, number), data_raw.columns,
+                                                    warn, labels):
+            name, unit = free_name_and_unit(cfg, columns_table, table_file, y_column)
+            found.append((name, x_column, y_column, unit))
         axes_curves.append(found)
     if not any(axes_curves):
         raise ValueError(f"none of the chosen columns in {file_name}")
@@ -1135,8 +1116,9 @@ def free_x_curves(cfg, data, table, file):
     """(data, rows of the table) of a file with the free x axis as if it had curves: each y column after its x column."""
     columns, rows = {}, [table[:0]]
     for number in (1, 2, 3):
-        x_column = file_x_column(table, file, number)
-        for y_column in axis_columns(table, file, number) if x_column else []:
+        for x_column, y_column in free_x_pairs(table, file, number):
+            if not x_column:
+                continue
             name, unit = free_name_and_unit(cfg, table, file, y_column)
             curve = f"{y_column} Y{number}"
             columns[f"{curve} x"], columns[curve] = data[x_column], data[y_column]

@@ -269,6 +269,21 @@ def column_letter(position):
     return letters
 
 
+def column_before(column_id):
+    """The letter of the column right before the one of the letter column_id (see column_letter): "B" -> "A"; "" for the
+    first one."""
+    position = 0
+    for letter in column_id:
+        position = position * 26 + ord(letter) - ord('A') + 1
+    return column_letter(position - 2) if position > 1 else ""
+
+
+def own_x_columns(table):
+    """The column_id of the x column that each row of the table has in its file: the column right before a curve, and ""
+    for an x axis column."""
+    return [column_before(column_id) if curve else "" for column_id, curve in zip(table["column_id"], table["curve"])]
+
+
 def all_x_column_names(columns, default_unit=NO_UNIT):
     """Names "<name> (<unit>)" of the columns, all of them by the rule of the x axis (split_x_name_and_unit),
     whatever their position: any column can then be chosen as x or y.
@@ -517,9 +532,9 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # window changes. Then the kind, the wavelength and the names that the user can edit: user_kind and user_wavelength
 # start as kind and wavelength, and user_full_name_curve and user_full_name_column as name_curve and name_column.
 # Then user_y1, user_y2 and user_y3: the curve is in the y axis in this file (True or False, False at the start; a curve
-# in none has the one of its kind in the standard plot, see curve_axes of plotting.py). Then user_x1, user_x2 and
-# user_x3: the column is the x axis of the pair of the free x axis in this file (at most one column of each file; False
-# at the start). Last, user_enabled: the plot can use the row in this file (True
+# in none has the one of its kind in the standard plot, see curve_axes of plotting.py). Then user_x_column:
+# the column_id of the x column that the free x axis draws the column against (the one of its file at the start, see
+# own_x_columns; "" = none, and the column is not a y). Last, user_enabled: the plot can use the row in this file (True
 # at the start; "Enable" of "Manual Edit" turns it off). Then data_type ("numeric", or "categorical" for a
 # column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
 # drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
@@ -537,8 +552,8 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # no user_ keep what came from the files and are never edited.
 AXIS_LABEL_COLUMNS = ["user_x_label", "user_y1_label", "user_y2_label", "user_y3_label"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
-                               f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x1", "user_x2",
-                               "user_x3", "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as",
+                               f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x_column",
+                               "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as",
                                "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
                                "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
                                "marker", "user_marker", f"user_named{CURVE}", f"user_named{COLUMN}",
@@ -686,14 +701,14 @@ def make_table(rows, sort_by):
     e.g. ["name_curve", "unit"] (see sort_key). The user_unit and the user_x_unit of every row are
     the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
     the user_full_name_curve and the user_full_name_column are the name_curve and the name_column (the x unit is not
-    corrected yet), the user_y1, user_y2, user_y3, user_x1, user_x2 and user_x3 are False, and the user_enabled is
-    True. The data_type and the draw_as come from the kind (drawing_of_kind), and so do the user_ ones."""
+    corrected yet), the user_y1, user_y2 and user_y3 are False, the user_x_column is the one of the file, and the
+    user_enabled is True. The data_type and the draw_as come from the kind (drawing_of_kind), and so do the user_ ones."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
                                                                  f"user_full_name{COLUMN}": table[f"name{COLUMN}"]},
-                         user_y1=False, user_y2=False, user_y3=False, user_x1=False, user_x2=False, user_x3=False,
-                         user_enabled=True)
+                         user_y1=False, user_y2=False, user_y3=False,
+                         user_x_column=own_x_columns(table), user_enabled=True)
     data_types = [drawing_of_kind(kind)[0] for kind in table["kind"]]
     drawings = [drawing_of_kind(kind)[1] for kind in table["kind"]]
     table = table.assign(data_type=data_types, draw_as=drawings, user_data_type=data_types, user_draw_as=drawings,

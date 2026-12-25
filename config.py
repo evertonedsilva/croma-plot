@@ -39,10 +39,10 @@ class PlotConfig:
 
     # Custom y axes: True = plot only the curves chosen for each y axis below; False = the plot of the options above.
     custom_y_axes: bool = False
-    # Free x axis of the custom mode: True = any column can be x or y, and each y axis below is plotted against
-    # the column chosen for the x axis of the same number (Y1 against X1...); False = the custom plot of today.
-    # The column of each x axis is not here: it is in the table of the folder, for each file (user_x1, user_x2,
-    # user_x3). Used only with custom_y_axes.
+    # Free x axis of the custom mode: True = any column can be x or y, and each y column is plotted against the x column
+    # chosen for it; False = the custom plot of today.
+    # The x column of each curve is not here: it is in the table of the folder, for each file (user_x_column). Used only
+    # with custom_y_axes.
     free_x: bool = False
     # The curves of each custom y axis are not here: they are in the table of the folder (user_y1, user_y2, user_y3).
     # How each curve is drawn is in the table too (user_data_type, user_draw_as).
