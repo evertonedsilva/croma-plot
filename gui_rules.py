@@ -223,11 +223,13 @@ def fill_axis_types(table, y_axes):
     """Write in the table of the folder (see scan_folder) how each curve is drawn: user_data_type and user_draw_as.
 
     The rows chosen in "Manual Format" (user_formatted) stay as they are. In the others, what was written before does
-    not count: every row is drawn as its kind (user_kind, see drawing_of_kind). Then the rows in each y axis (user_y1,
+    not count: every row is drawn as its kind (user_kind), or as text if the file has text in it (data_type; see
+    drawing_of_kind). Then the rows in each y axis (user_y1,
     user_y2, user_y3) of type "cat" ("Text Values") are categorical, drawn as bars. y_axes are Y1, Y2 and Y3, with
     their type ("num" or "cat")."""
     free = ~table["user_formatted"].astype(bool)
-    drawings = [drawing_of_kind(kind) for kind in table["user_kind"]]
+    has_text = (table["data_type"] == "categorical") & (table["kind"] != "Fraction")
+    drawings = [drawing_of_kind(kind, text) for kind, text in zip(table["user_kind"], has_text)]
     data_types = pd.Series([data_type for data_type, _ in drawings], index=table.index, dtype=object)
     draw_as = pd.Series([draw_as for _, draw_as in drawings], index=table.index, dtype=object)
     for number, axis in enumerate(y_axes, start=1):

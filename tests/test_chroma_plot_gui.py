@@ -750,6 +750,9 @@ def test_fill_axis_types_make_categorical_bars_only_of_the_curves_in_an_axis_of_
     # Back to "Numeric", or in the standard mode (no axis): each curve is drawn as its kind again.
     assert bars("num", "num", "num") == ["J"]
     assert bars("num", "cat", "num") == ["B", "H", "J"]
+    # A curve with text in its file (F) is always one too.
+    table.loc[table["column_id"] == "F", "data_type"] = "categorical"
+    assert bars("num", "num", "num") == ["F", "J"]
     assert bars() == ["J"]
 
 

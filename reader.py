@@ -72,6 +72,13 @@ def is_number(cell):
     return NUMBER_PATTERN.fullmatch(cell.strip()) is not None
 
 
+def find_text_columns(data_lines):
+    """The positions of the columns with text in the lines of data (lists of cells): any cell that is not empty, a number
+    or "nan"."""
+    return {position for cells in data_lines for position, cell in enumerate(cells)
+            if (text := cell.strip(' "')) and not is_number(text) and text.lower() != "nan"}
+
+
 def find_header_size(lines):
     """Number of header lines: the lines before the first line of data.
 
@@ -382,10 +389,11 @@ def find_separator(lines):
 
 
 def read_header(file_path, options=ImportOptions()):
-    """Read the header of an exported file and return (encoding, separator, header_size, columns).
+    """Read the header of an exported file and return (encoding, separator, header_size, columns, text_columns).
 
     columns are the cells of each column (see header_columns), as wide as the data, with the
-    columns that have no header too. Raises ValueError if the file is not an export (see read_export_file).
+    columns that have no header too. text_columns are the positions of the ones with text in the first lines of data (see
+    find_text_columns). Raises ValueError if the file is not an export (see read_export_file).
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
     encoding = options.encoding
@@ -404,6 +412,7 @@ def read_header(file_path, options=ImportOptions()):
     elif len(first_lines) <= header_size:
         raise ValueError(f"no data after {header_size} header lines")
     check_first_x_column(take_data_lines(first_lines, header_size))
+    text_columns = find_text_columns(first_lines[header_size:])
     header_lines = first_lines[:header_size]
     first_header_line = len(exclude_monotone_line(header_lines))
     # The width is the widest line read, not only the first of data: a later line with one more
@@ -412,8 +421,8 @@ def read_header(file_path, options=ImportOptions()):
     if header_size == 0:
         # No header: a column with data is named by its letter, in one word, so no part of it is taken as a unit.
         return encoding, separator, 0, [(f"Column_{column_letter(j)}" if any("".join(cells[j:j + 1]).strip() for cells in first_lines)
-                              else '',) for j in range(width)]
-    return encoding, separator, header_size, header_columns(header_lines[first_header_line:], width)
+                              else '',) for j in range(width)], text_columns
+    return encoding, separator, header_size, header_columns(header_lines[first_header_line:], width), text_columns
 
 
 def read_header_columns(file_path, options=ImportOptions()):
@@ -422,11 +431,16 @@ def read_header_columns(file_path, options=ImportOptions()):
     no data is read to keep them. The ones in the middle are kept, as the reading of the whole file keeps them (see
     drop_empty_columns): otherwise the pairs after them would not be the same.
     """
-    *_, columns = read_header(file_path, options)
+    return read_columns_and_text(file_path, options)[0]
+
+
+def read_columns_and_text(file_path, options=ImportOptions()):
+    """(columns, text_columns) of an exported file: see read_header_columns and find_text_columns."""
+    *_, columns, text_columns = read_header(file_path, options)
     kept = len(columns)
     while kept and not any(columns[kept - 1]):
         kept -= 1
-    return columns[:kept]
+    return columns[:kept], text_columns
 
 
 def read_export_file(file_path, column_ids=False, rows=None, options=ImportOptions()):
@@ -448,7 +462,7 @@ def read_export_file(file_path, column_ids=False, rows=None, options=ImportOptio
     Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
     header that starts with text instead of a number (see check_first_x_column) is "invalid char (line N)".
     """
-    encoding, separator, header_size, columns = read_header(file_path, options)
+    encoding, separator, header_size, columns, _ = read_header(file_path, options)
     # The data only: pandas does not read the header, so the width is the one of the data (with a
     # header it could take the first column as the index when the data is wider) and a repeated
     # name gets no ".1". The names come from the header cells read above.
@@ -536,8 +550,8 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # the column_id of the x column that the free x axis draws the column against (the one of its file at the start, see
 # own_x_columns; "" = none, and the column is not a y). Last, user_enabled: the plot can use the row in this file (True
 # at the start; "Enable" of "Manual Edit" turns it off). Then data_type ("numeric", or "categorical" for a
-# column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
-# drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
+# column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind and its first lines of data
+# give it (see drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
 # Format", so the Type of a custom axis no longer changes them by itself (False at the start). Last, color (e.g.
 # "#ff0000"; "" = the automatic one of the plot), line_size (points) and line_style (LINE_STYLES of plotting.py),
 # and user_color, user_line_size and user_line_style, which start as them. And bar_size (% of the space of the bar) and
@@ -560,10 +574,10 @@ TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wa
                                "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS
 
 
-def drawing_of_kind(kind):
-    """(data_type, draw_as) of a curve of the kind: the values of the fractions are names, drawn as bars; the other
-    curves are numbers, drawn as a line."""
-    return ("categorical", "bar") if kind == "Fraction" else ("numeric", "line")
+def drawing_of_kind(kind, has_text=False):
+    """(data_type, draw_as) of a curve of the kind: the values of the fractions, and of a curve with text in its data
+    (has_text), are names, drawn as bars; the other curves are numbers, drawn as a line."""
+    return ("categorical", "bar") if kind == "Fraction" or has_text else ("numeric", "line")
 
 
 def table_full_name(suffix):
@@ -696,21 +710,23 @@ def sort_key(values):
     return values.str.lower()
 
 
-def make_table(rows, sort_by):
+def make_table(rows, sort_by, text_columns=()):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in the order of the columns of sort_by,
     e.g. ["name_curve", "unit"] (see sort_key). The user_unit and the user_x_unit of every row are
     the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
     the user_full_name_curve and the user_full_name_column are the name_curve and the name_column (the x unit is not
     corrected yet), the user_y1, user_y2 and user_y3 are False, the user_x_column is the one of the file, and the
-    user_enabled is True. The data_type and the draw_as come from the kind (drawing_of_kind), and so do the user_ ones."""
+    user_enabled is True. The data_type and the draw_as come from the kind and from text_columns, the (file, column_id)
+    of the columns with text (drawing_of_kind), and so do the user_ ones."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
                                                                  f"user_full_name{COLUMN}": table[f"name{COLUMN}"]},
                          user_y1=False, user_y2=False, user_y3=False,
                          user_x_column=own_x_columns(table), user_enabled=True)
-    data_types = [drawing_of_kind(kind)[0] for kind in table["kind"]]
-    drawings = [drawing_of_kind(kind)[1] for kind in table["kind"]]
+    types = [drawing_of_kind(kind, column in text_columns)
+             for kind, column in zip(table["kind"], zip(table["file"], table["column_id"]))]
+    data_types, drawings = [data_type for data_type, _ in types], [draw_as for _, draw_as in types]
     table = table.assign(data_type=data_types, draw_as=drawings, user_data_type=data_types, user_draw_as=drawings,
                          user_formatted=False, color="", line_size=1.0, line_style="solid")
     table = table.assign(user_color=table["color"], user_line_size=table["line_size"],
@@ -761,6 +777,7 @@ def scan_folder(folder, options=ImportOptions()):
         return [], 0, [], empty_table()
     units = set()
     column_rows = []
+    text_columns = set()
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
@@ -771,7 +788,7 @@ def scan_folder(folder, options=ImportOptions()):
                 # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets
                 # the unit that the user chose.
                 # The header is read once; the sets of names below come from it.
-                header = read_header_columns(os.path.join(folder, name), options)
+                header, text_positions = read_columns_and_text(os.path.join(folder, name), options)
                 columns = new_column_names(header)
                 # The same columns, in the same order, named with all the words of the header (full_names).
                 full_columns = new_column_names(header, full_names=True)
@@ -808,6 +825,7 @@ def scan_folder(folder, options=ImportOptions()):
                         column_rows.append((name, curve_names[position], column_names[position],
                                             split_column_name(column)[1], texts[position], full_curve_names[position],
                                             column_letter(position), "", "", "", False))
+                text_columns.update((name, column_letter(position)) for position in text_positions)
             except Exception as error:
                 unreadable.append((name, str(error)))
-    return unreadable, file_count, sort_units(units), make_table(column_rows, ["file", "column_id"])
+    return unreadable, file_count, sort_units(units), make_table(column_rows, ["file", "column_id"], text_columns)

@@ -917,6 +917,17 @@ def test_make_table_gives_each_row_once_in_alphabetical_order_ignoring_case():
          False, "A", True, *NUMERIC_LINE]]
 
 
+def test_scan_folder_gives_the_type_text_to_the_columns_with_text_in_the_first_lines_of_data(tmp_path):
+    header = [["UV", "", "Log", "", "Frac", "", "Gap", ""], ["ml", "mAU", "ml", "", "ml", "", "ml", "V"]]
+    rows = [["1,0", "1e-05", "1,0", "12", "1,0", "2", "1,0", "NaN"], ["2,0", "-0,5", "2,0", "Start", "2,0", "3", "2,0", ""]]
+    write_header_file(tmp_path / "a.asc", header, rows)
+    curves = reader.curves_of(scan_folder(tmp_path)[3])
+    # The fractions are text by their name, even with only numbers.
+    assert dict(zip(curves["column_id"], curves["user_data_type"])) == {
+        "B": "numeric", "D": "categorical", "F": "categorical", "H": "numeric"}
+    assert list(curves["user_draw_as"]) == ["line", "bar", "bar", "line"]
+
+
 def test_make_table_sorts_by_the_columns_it_is_told_to():
     rows = [table_row("a", "z"), table_row("a", "y"), table_row("B", "x")]
     table = reader.make_table(rows, ["name_curve", "unit"])
