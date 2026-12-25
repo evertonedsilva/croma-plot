@@ -265,6 +265,8 @@ class ManualEdit(ManualWindow):
         self.import_options = import_options
         self.chosen_rows = chosen_rows
         self.use_file_units = use_file_units
+        # Called by tkinter with the text that a nm field would have after a key: only digits, or empty, are accepted.
+        self.only_digits = (self.window.register(lambda text: text == "" or text.isdecimal()), '%P')
         # The first grid column has the names of the files: the same width in both modes (see show_rows).
         self.rows_frame.grid_columnconfigure(0, minsize=200)
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
@@ -526,6 +528,8 @@ class ManualEdit(ManualWindow):
             else:
                 fields[column] = Entry(self.rows_frame, textvariable=texts[column],
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
+                if column == "user_wavelength":
+                    fields[column].config(validate='key', validatecommand=self.only_digits)
             fields[column].grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=1)
         # The values in the files of the row: the type chosen here may not be in the copy of the table yet.
         fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(

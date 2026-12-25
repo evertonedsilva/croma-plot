@@ -1111,8 +1111,8 @@ def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monk
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
     header_reads = []
-    original = reader.read_header_columns
-    monkeypatch.setattr(reader, "read_header_columns",
+    original = reader.read_columns_and_text
+    monkeypatch.setattr(reader, "read_columns_and_text",
                         lambda path, options: header_reads.append(path) or original(path, options))
     monkeypatch.setattr(reader, "read_export_file", lambda *args, **kwargs: pytest.fail("whole file reading"))
     scan_folder(tmp_path)

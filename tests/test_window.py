@@ -322,6 +322,25 @@ def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a
     use_window(WITH_UNITS, steps)
 
 
+def test_the_nm_field_of_manual_curve_edit_accepts_only_digits(use_window):
+    def steps(window):
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        field = next(field for field in widgets(manual, tkinter.Entry) if field.get() == "280")
+        for text in ("nm", " ", ".5", "-", "²"):
+            field.insert("end", text)
+            assert field.get() == "280"
+        # It can be erased, to type another one.
+        field.delete(0, "end")
+        assert field.get() == ""
+        field.insert(0, "254")
+        named(manual, tkinter.Button, "OK").invoke()
+        assert not manual.winfo_exists()
+        assert "Absorbance 254nm (mAU)" in [field.get() for field in widgets(window, tkinter.Entry)]
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("free_x", [False, True])
 @pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):
