@@ -145,10 +145,11 @@ class ManualWindow:
         self.mode = StringVar(value='curve')
         self.mode_row = mode_row = Frame(self.window)
         mode_row.pack(side=TOP, pady=5)
-        Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
-        for text, value in (("By Curve", 'curve'), ("By File", 'file')):
-            Radiobutton(mode_row, text=text, variable=self.mode, value=value,
-                        command=self.change_mode).pack(side=LEFT, padx=5)
+        Label(mode_row, text="Select By:").pack(side=LEFT, padx=5)
+        # Without the circle (indicatoron) they look like buttons: the chosen one stays pressed.
+        for text, value in (("File", 'file'), ("Curve", 'curve')):
+            Radiobutton(mode_row, text=text, variable=self.mode, value=value, indicatoron=False, width=8,
+                        selectcolor=mode_row.cget('background'), command=self.change_mode).pack(side=LEFT, padx=2)
         Button(mode_row, text="Suggest Names", command=self.suggest_names).pack(side=LEFT, padx=(20, 5))
         # Marked while every curve (or column) is on; a click turns them all on or off, in all the files.
         self.all_on = BooleanVar(self.window)
@@ -174,11 +175,12 @@ class ManualWindow:
         for show in self.on_off_boxes:
             show()
 
-    def add_on_off_box(self, row, column, rows, lock_fields):
+    def add_on_off_box(self, row, column, rows, lock_fields=lambda on: None, title=""):
         """Put on the grid the box "Enable" of a curve (rows: its rows in the copy of the table): marked while it is on
         (user_enabled, which the options of the main window turn on and off too, see sync_enabled). A click turns it on
         or off in the copy of the table; in the custom mode a curve on that is in no axis is still not plotted.
-        lock_fields(on) locks the fields of the row while it is off, and frees them while it is on."""
+        lock_fields(on) locks the fields of the row while it is off, and frees them while it is on. With a title it is the
+        box of a file (rows: all its curves): it turns them all on or off, and is marked while any is on."""
         on = BooleanVar(self.rows_frame)
 
         def show():
@@ -188,10 +190,11 @@ class ManualWindow:
 
         def turn():
             self.draft.loc[rows, "user_enabled"] = on.get()
-            show()
+            for show_box in self.on_off_boxes:
+                show_box()
 
-        box = Checkbutton(self.rows_frame, variable=on, command=turn)
-        box.grid(row=row, column=column, padx=2, pady=1)
+        box = Checkbutton(self.rows_frame, text=title, variable=on, command=turn)
+        box.grid(row=row, column=column, padx=2, pady=1, sticky='w' if title else '')
         # Kept with the box: a mark that Python lets go loses its check.
         box.on = on
         self.on_off_boxes.append(show)
@@ -214,10 +217,11 @@ class ManualEdit(ManualWindow):
     Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder, import_options):
+    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder, import_options, chosen_rows):
         super().__init__(table, suffix, when_ok)
         self.folder = folder
         self.import_options = import_options
+        self.chosen_rows = chosen_rows
         self.custom = custom
         self.use_file_units = use_file_units
         # The first grid column has the names of the files: the same width in both modes (see show_rows).
@@ -242,6 +246,8 @@ class ManualEdit(ManualWindow):
     def reset(self):
         # What was typed and not written yet goes away too. The custom mode has the units of the files.
         reset_edits(self.draft, self.suffix, self.use_file_units or self.custom)
+        # On are again the curves that the options of the main window choose, as when the folder was chosen.
+        self.draft["user_enabled"] = self.chosen_rows(self.draft)
         self.show_rows()
 
     def rows_of(self, curve, index):
@@ -328,7 +334,7 @@ class ManualEdit(ManualWindow):
             fields[column].grid(row=row, column=grid_column, padx=2, pady=1)
         if "user_selected_fractions" in fields:
             # The fractions of the files of the row: the type chosen here may not be in the copy of the table yet.
-            fields["pick"] = Button(self.rows_frame, text="Pick", command=lambda: pick_fractions(folder_fractions(
+            fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
                 self.draft.loc[self.rows_of(curve, index)].assign(user_kind="Fraction"), self.folder,
                 self.import_options),
                 texts["user_selected_fractions"]))
@@ -379,7 +385,7 @@ class ManualEdit(ManualWindow):
             cells = {}
             row = 0
             for file, curves in file_rows(self.draft, self.suffix):
-                Label(self.rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
+                self.add_on_off_box(row, 0, [index for index, _ in curves], title=f"File: {file}")
                 self.add_titles(row)
                 row += 1
                 for index, values in curves:
@@ -749,12 +755,15 @@ class ManualFormat(ManualWindow):
             child.destroy()
         self.size_fields.clear()
         self.on_off_boxes.clear()
-        blocks = [("Name", format_rows(self.draft, self.suffix))] if self.mode.get() == 'curve' else [
-            (f"File: {file}", rows) for file, rows in format_file_rows(self.draft, self.suffix)]
+        blocks = [("", format_rows(self.draft, self.suffix))] if self.mode.get() == 'curve' else format_file_rows(
+            self.draft, self.suffix)
         grid_row = 0
-        for title, curves in blocks:
+        for file, curves in blocks:
             self.add_enable_title(grid_row, 0)
-            Label(self.rows_frame, text=title).grid(row=grid_row, column=1, sticky='w', padx=2, pady=(6, 1))
+            if file:
+                self.add_on_off_box(grid_row, 1, [index for _, rows in curves for index in rows], title=f"File: {file}")
+            else:
+                Label(self.rows_frame, text="Name").grid(row=grid_row, column=1, sticky='w', padx=2, pady=(6, 1))
             for grid_column, (column_title, _) in enumerate(FORMAT_COLUMNS.values(), start=2):
                 Label(self.rows_frame, text=column_title).grid(row=grid_row, column=grid_column, padx=2, pady=(6, 1))
             for grid_row, (_, rows) in enumerate(curves, start=grid_row + 1):

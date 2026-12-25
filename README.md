@@ -94,7 +94,7 @@ These buttons open other windows:
 | Import Options | Header lines, separator (tab, comma, semicolon, space or other) and encoding of the files |
 | Axis Labels By File | The labels of the axes of each file |
 
-In Manual Curve Edit and Manual Curve Format, **By Curve** changes a curve in all the files and **By File** only in
+In Manual Curve Edit and Manual Curve Format, **Select By: Curve** changes a curve in all the files and **File** only in
 one, and **Enable** turns it on or off. Choosing a folder, or **Refresh**, discards what was edited.
 
 Names that are not of fractions, such as `Waste`, `Out 1` or `Injection` (more than 3 characters that are not

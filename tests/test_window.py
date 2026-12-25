@@ -159,7 +159,7 @@ def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title
         named(window, tkinter.Button, title).invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         assert manual.title() == title
-        named(manual, tkinter.Radiobutton, "By File").invoke()
+        named(manual, tkinter.Radiobutton, "File").invoke()
         named(manual, tkinter.Button, "Suggest Names").invoke()
         named(manual, tkinter.Button, "OK").invoke()
         assert not manual.winfo_exists()
@@ -187,6 +187,35 @@ def test_enable_of_manual_format_locks_the_curve_and_unmarks_its_option(use_wind
         named(manual, tkinter.Button, "OK").invoke()
         option = named(window, tkinter.Checkbutton, "Plot Conductivity")
         assert option.getvar(str(option["variable"])) == False
+
+    use_window(WITH_UNITS, steps)
+
+
+@pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
+def test_the_box_of_a_file_turns_all_its_curves_off_and_on(use_window, title):
+    def steps(window):
+        named(window, tkinter.Button, title).invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        named(manual, tkinter.Radiobutton, "File").invoke()
+        file = named(manual, tkinter.Checkbutton, "File: run.asc")
+        # The UV, then the Cond.
+        uv, cond = (box for box in widgets(manual, tkinter.Checkbutton) if not box["text"])
+
+        def marked():
+            return [bool(box.getvar(str(box["variable"]))) for box in (file, uv, cond)]
+
+        cond.invoke()
+        assert marked() == [True, True, False]
+        file.invoke()
+        assert marked() == [False, False, False]
+        file.invoke()
+        assert marked() == [True, True, True]
+        if title == "Manual Curve Edit":
+            # Reset Values makes the rows again, with the curves on as at the start.
+            uv.invoke()
+            named(manual, tkinter.Button, "Reset Values").invoke()
+            file, uv, cond = (box for box in widgets(manual, tkinter.Checkbutton) if box["text"] != "Enable")
+            assert [bool(box.getvar(str(box["variable"]))) for box in (file, uv, cond)] == [True, True, True]
 
     use_window(WITH_UNITS, steps)
 
@@ -257,7 +286,7 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
         field = next(entry for entry in widgets(manual, tkinter.Entry) if entry.get() == "2,3,4,5")
         assert str(field["state"]) == "normal"
         next(button for button in widgets(manual, tkinter.Button)
-             if button["text"] == "Pick" and button["state"] == "normal").invoke()
+             if button["text"] == "Pick Values" and button["state"] == "normal").invoke()
         picker = next(child for child in window.winfo_children()
                       if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Fractions")
         named(picker, tkinter.Checkbutton, "1").invoke()

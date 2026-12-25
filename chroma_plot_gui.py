@@ -383,15 +383,19 @@ class PlotOptions:
             mark.set(False)
         button.config(text=choice_button_text(chosen))
 
+    def chosen_rows(self, table):
+        """Which rows of the table the options of the standard mode choose (see screen_choice_rows)."""
+        return screen_choice_rows(table, plotted_wavelengths(self.pick_wavelengths.get(), self.chosen_wavelengths),
+                                  self.all_wavelengths.get(), self.plot_grad.get(), self.plot_cond.get(),
+                                  self.plot_frac.get())
+
     def sync_enabled(self, rows=None):
         """The options of the standard mode turn on (user_enabled) the curves they choose and off the others (see
         screen_choice_rows), in all their files: only in the rows given (the ones of the option clicked), else in
         every row (a new folder). Manual Edit can then turn each one on or off. The two modes have the same
         curves on, as they have the same names and units: changing the mode does not change them."""
         table = self.window.folder['table']
-        chosen = screen_choice_rows(table, plotted_wavelengths(self.pick_wavelengths.get(), self.chosen_wavelengths),
-                                    self.all_wavelengths.get(), self.plot_grad.get(), self.plot_cond.get(),
-                                    self.plot_frac.get())
+        chosen = self.chosen_rows(table)
         if rows is None:
             table["user_enabled"] = chosen
         else:
@@ -1561,7 +1565,8 @@ class MainWindow:
             copy_full_names(self.folder['table'])
             self.edit_state['edit_window_opened'] = True
         ManualEdit(self.folder['table'], suffix, self.use_edited_table, self.options.plot_mode.get() == 'custom',
-                   self.options.use_file_units.get(), self.folders.source_dir_var.get(), self.folders.import_options)
+                   self.options.use_file_units.get(), self.folders.source_dir_var.get(), self.folders.import_options,
+                   self.options.chosen_rows)
 
     def use_edited_table(self, table):
         """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""
