@@ -1085,7 +1085,57 @@ def find_table_curve(curves, curve, label, missing_message, elution_unit, warn):
     return x_column, y_column
 
 
-def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=False):
+def free_x_curves(cfg, data, table, file):
+    """(data, rows of the table) of a file with the free x axis as if it had curves: each y column after its x column."""
+    columns, rows = {}, [table[:0]]
+    for number in (1, 2, 3):
+        x_column = file_x_column(table, file, number)
+        for y_column in axis_columns(table, file, number) if x_column else []:
+            name, unit = free_name_and_unit(cfg, table, file, y_column)
+            curve = f"{y_column} Y{number}"
+            columns[f"{curve} x"], columns[curve] = data[x_column], data[y_column]
+            rows.append(table[(table["file"] == file) & (table["column_id"] == y_column)].assign(
+                column_id=curve, user_unit=unit, user_x_unit=NO_UNIT, **{f"user_full_name{CURVE}": name},
+                **{f"user_y{axis}": axis == number for axis in (1, 2, 3)}))
+    return pd.DataFrame(columns), pd.concat(rows)
+
+
+def join_files(cfg, source_dir, table, name, failures):
+    """(cfg, data, table) of all the files of the table side by side, as if they were the file name, for chroma_plotting:
+    the name of each curve has its file, and each axis has the labels of the files, each one once. A file that cannot be
+    read goes to failures."""
+    def y_axes(cfg, table, file):
+        return (1, 2, 3) if cfg.custom_y_axes else standard_axes(plotted_rows(cfg, table, file)[0])
+
+    all_data, all_rows, labels = [], [], {}
+    for file, rows in table.groupby("file", sort=False):
+        try:
+            data = read_export_file(os.path.join(source_dir, file), column_ids=True)
+        except Exception as error:
+            failures.append((file, str(error)))
+            continue
+        for axis, default, edited in zip(("x", *y_axes(cfg, table, file)), default_labels(cfg, table, file),
+                                         edited_labels(table, file)):
+            if default:
+                labels.setdefault(axis, {})[edited or default] = True
+        if cfg.custom_y_axes and cfg.free_x:
+            data, rows = free_x_curves(cfg, data, table, file)
+        elif data.shape[1] % 2:
+            data["no values"] = np.nan  # the columns go in pairs (x, y): the next file has to start at an x
+        # With no wavelength, each UV curve is drawn with its name: the same wavelength is in many files.
+        full_names = os.path.splitext(file)[0] + ": " + rows[f"user_full_name{CURVE}"]
+        all_data.append(data.add_prefix(f"{file} "))
+        all_rows.append(rows.assign(file=name, column_id=f"{file} " + rows["column_id"], user_wavelength="",
+                                    **{f"user_full_name{CURVE}": full_names}))
+    if cfg.custom_y_axes and cfg.free_x:
+        cfg = replace(cfg, free_x=False, x_unit="")
+    joined = pd.concat(all_rows, ignore_index=True)
+    for column, axis in zip(AXIS_LABEL_COLUMNS, ("x", *y_axes(cfg, joined, name))):
+        joined[column] = " / ".join(labels.get(axis, ()))
+    return replace(cfg, all_wavelengths=True), pd.concat(all_data, axis=1), joined
+
+
+def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=False, data=None):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
     table (see scan_folder): the table of the folder with the free x axis, else only its curves (see curves_of). Every
@@ -1094,6 +1144,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     user_wavelength, with the unit of each x axis (user_x_unit).
     The title is the name of the file without its extension. The saved files have that name too, or, with
     keep_extension, the name with the extension ("a.txt.png"), so "a.txt" and "a.asc" do not save over each other.
+    data: the data of the file, if it was read already (see join_files).
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -1111,7 +1162,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         return file_warnings
 
     # Every file is read the same way: the columns named by their letters, as the column_id of the table.
-    df_data_raw = read_export_file(file_path, column_ids=True)
+    df_data_raw = read_export_file(file_path, column_ids=True) if data is None else data
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
 
     # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),
@@ -1326,6 +1377,17 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
     problem = settings_problem(cfg)
     if problem:
         return [("Settings", problem)], []
+    if cfg.join_files:
+        folder = os.path.basename(os.path.normpath(source_dir))
+        failures = []
+        try:
+            cfg, data, joined = join_files(cfg, source_dir, table, f"{folder}.joined", failures)
+            warnings = chroma_plotting(cfg, f"{folder}.joined", destination_dir, joined, data=data)
+        except Exception as error:
+            return failures + [(folder, str(error))], []
+        finally:
+            plt.close('all')
+        return failures, [(folder, warning) for warning in warnings]
     #options-------------------------------------------------------------------------
     # Get the list of files in the folder
     file_list = os.listdir(source_dir)

@@ -181,6 +181,8 @@ class Folders:
         self.refresh_button = Button(source_row, text="Refresh", state=DISABLED,
                                      command=self.window.update_wavelength_list)
         self.refresh_button.pack(side=LEFT, padx=(10, 0))
+        self.join_files = BooleanVar(value=False)
+        Checkbutton(source_row, text="Join All Files", variable=self.join_files).pack(side=LEFT, padx=(15, 0))
 
         self.window.row_interface += 1
 
@@ -1606,6 +1608,7 @@ class MainWindow:
         parameters['plot_pdf']=self.folders.plot_pdf.get()
 
         parameters['plot_png']=self.folders.plot_png.get()
+        parameters['join_files'] = self.folders.join_files.get()
 
         parameters['plot_resolution']=self.folders.plot_resolution.get()
 

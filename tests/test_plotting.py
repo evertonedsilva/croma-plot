@@ -897,6 +897,33 @@ def test_the_axes_have_their_default_labels_or_the_ones_of_the_user(tmp_path, mo
     assert labels() == ["My x", plotting.default_labels(cfg, table, "run.asc")[1], "My y2"]
 
 
+@pytest.mark.parametrize("custom, free_x", [(False, False), (True, False), (True, True)])
+def test_join_files_makes_one_plot_with_the_curves_of_all_the_files(tmp_path, monkeypatch, custom, free_x):
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    for name in ("a.asc", "b.asc"):
+        write_asc(source, name, [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm")])
+    table = reader.scan_folder(source)[3]
+    table["user_y1"], table["user_x1"] = table["column_id"] == "B", table["column_id"] == "A"
+    table = table if free_x else reader.curves_of(table)
+    drawn = []
+    save_plot = plotting.save_plot
+
+    def keep_legend(cfg, legend_items, *args):
+        drawn.append(([item.get_label()[:3] for item in legend_items], plt.gcf().axes[0].get_ylabel()))
+        save_plot(cfg, legend_items, *args)
+
+    monkeypatch.setattr(plotting, "save_plot", keep_legend)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, join_files=True, custom_y_axes=custom, free_x=free_x)
+    y_label = plotting.default_labels(cfg, table, "a.asc")[1]
+    assert check_and_process_files_to_plot(cfg, source, destination, table) == ([], [("source", "no fraction data"),
+                                                                                     ("source", "no gradient data")]
+                                                                                if not custom else [])
+    assert drawn == [(["a: ", "b: "] * (1 if custom else 2), y_label)]
+    assert [path.name for path in destination.iterdir()] == ["source.png"]
+
+
 def test_no_curve_message_gives_the_warnings_of_the_file_as_the_reason():
     assert no_curve_message(["280 nm is in min, not ml", "no fraction data"]) == \
         "nothing to plot: 280 nm is in min, not ml; no fraction data"
