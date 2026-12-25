@@ -561,7 +561,7 @@ class PlotOptions:
             self.fractions_title.grid()
             if self.fractions_title.cget('text').startswith('▼'):  # only with the block open
                 self.plot_options.grid()
-            self.window.limits.y_limits.pack(side=LEFT, padx=(40, 0))
+            self.window.limits.y_limits.pack(side=LEFT, padx=(10, 0))
             self.window.custom_axes.custom_axes_block.grid_remove()
         else:
             self.standard_button.config(font='TkDefaultFont')
@@ -578,50 +578,50 @@ class PlotOptions:
 
 
 class XUnit:
-    """The row of GRAPHIC AXES with the unit of the x axis and its conversion."""
+    """The unit of the x axis and its conversion, in GRAPHIC AXES, right of the limits of the x axis."""
 
     def __init__(self, window):
         self.window = window
-        self.make_x_unit_row()
+        self.make_x_unit_rows()
 
-    def make_x_unit_row(self):
-        """The row with the unit of the x axis and its conversion (it is placed by make_graphic_axes)."""
-        # Row with the unit of the x axis of the files, and its conversion. It is placed under the limits of
-        # the axes (GRAPHIC AXES), below.
-        self.x_unit_row = Frame(self.window.content_frame)
-        Label(self.x_unit_row, text="Plot Only With X in:").pack(side=LEFT, padx=(5, 2))
+    def make_x_unit_rows(self):
+        """The unit of the x axis on the row of X min and its conversion on the row of X max."""
+        x_unit_row = Frame(self.window.limits.x_limits)
+        x_unit_row.grid(column=4, row=0, padx=(15, 0), sticky='w')
+        Label(x_unit_row, text="Plot Only With X in:").pack(side=LEFT, padx=(5, 2))
         # The units of the files of the Source folder, filled when the folder is chosen.
-        self.detected_x_units_box = ttk.Combobox(self.x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
+        self.detected_x_units_box = ttk.Combobox(x_unit_row, values=[NO_X_UNIT], state='readonly', width=6)
         self.detected_x_units_box.set(NO_X_UNIT)
         self.detected_x_units_box.pack(side=LEFT, padx=(2, 15))
         # "Correct All X Units To": the user types the unit, and it replaces the one of the files.
         self.correct_all_x_units = BooleanVar(value=False)
-        self.correct_all_x_units_button = Checkbutton(self.x_unit_row, text="Correct All X Units To",
+        self.correct_all_x_units_button = Checkbutton(x_unit_row, text="Correct All X Units To",
                                                       variable=self.correct_all_x_units,
                                                       command=self.toggle_correct_all_x_units)
         self.correct_all_x_units_button.pack(side=LEFT)
         self.correct_all_x_units_text = StringVar(value=NO_X_UNIT)
-        self.correct_all_x_units_field = Entry(self.x_unit_row, textvariable=self.correct_all_x_units_text, width=8,
+        self.correct_all_x_units_field = Entry(x_unit_row, textvariable=self.correct_all_x_units_text, width=8,
                                                state=DISABLED)
         self.correct_all_x_units_field.pack(side=LEFT, padx=(2, 5))
 
-        # Conversion, in the same row: the files are in the unit above and go to "Convert To".
-        conversion_row = self.x_unit_row
+        # Conversion, on the row of X max: the files are in the unit above and go to "Convert To".
+        conversion_row = Frame(self.window.limits.x_limits)
+        conversion_row.grid(column=4, row=1, padx=(15, 0), sticky='we')
         self.conversion_on = BooleanVar(value=False)
         Checkbutton(conversion_row, text="Convert X Unit To", variable=self.conversion_on,
-                    command=self.toggle_conversion).pack(side=LEFT, padx=(100, 0))
+                    command=self.toggle_conversion).pack(side=LEFT)
         self.convert_to_text = StringVar(value='min')
         self.convert_to_field = Entry(conversion_row, textvariable=self.convert_to_text, width=8, state=DISABLED)
         self.convert_to_field.pack(side=LEFT, padx=(2, 10))
-        Label(conversion_row, text="Conversion Factor:").pack(side=LEFT, padx=(5, 2))
+        # On the right side, so its field ends where the one of "Correct All X Units To", above it, ends.
         self.conversion_factor_text = StringVar(value='0.5')
         self.conversion_factor_field = Entry(conversion_row, textvariable=self.conversion_factor_text, width=8,
                                              state=DISABLED)
-        self.conversion_factor_field.pack(side=LEFT, padx=(2, 5))
+        self.conversion_factor_field.pack(side=RIGHT, padx=(2, 5))
+        Label(conversion_row, text="Conversion Factor:").pack(side=RIGHT, padx=(5, 2))
 
         self.correct_all_x_units.trace_add('write', self.write_x_units)
         self.correct_all_x_units_text.trace_add('write', self.write_x_units)
-        self.window.row_interface +=1
 
     def toggle_correct_all_x_units(self):
         # The field of "Correct All X Units To" is on only while its button is marked.
@@ -677,7 +677,7 @@ class AxisLimits:
         self.make_graphic_axes()
 
     def make_graphic_axes(self):
-        """The block GRAPHIC AXES: the limits of the axes and the x unit."""
+        """The start of the block GRAPHIC AXES: its title and the limits of the axes."""
         # The blocks GRAPHIC AXES, FORMAT and TEXT VALUES open and close with the button that is their title
         # (make_collapsible, after the last widget). The rows of each block are noted along the way.
         self.axes_first_row = self.window.row_interface
@@ -689,13 +689,16 @@ class AxisLimits:
         self.axes_title.grid(column=0, row=self.window.row_interface, padx=2, pady=(4, 1), sticky='nw')
         axes_limits = Frame(self.window.content_frame)
         axes_limits.grid(column=1, row=self.window.row_interface, columnspan=20, pady=1, sticky='nw')
-        x_limits = Frame(axes_limits)
-        x_limits.pack(side=LEFT)
+        # The unit of the x axis and its conversion go in x_limits too, right of the limits (XUnit).
+        self.x_limits = Frame(axes_limits)
+        self.x_limits.pack(side=LEFT)
         self.y_limits = Frame(axes_limits)
-        self.y_limits.pack(side=LEFT, padx=(40, 0))
+        self.y_limits.pack(side=LEFT, padx=(10, 0))
 
-        self.x_min_aut, self.x_min_user, self.x_min_user_field = self.make_limit(x_limits, 0, "X min", DEFAULT_X_MIN)
-        self.x_max_aut, self.x_max_user, self.x_max_user_field = self.make_limit(x_limits, 1, "X max", DEFAULT_X_MAX)
+        self.x_min_aut, self.x_min_user, self.x_min_user_field = self.make_limit(self.x_limits, 0, "X min",
+                                                                                 DEFAULT_X_MIN)
+        self.x_max_aut, self.x_max_user, self.x_max_user_field = self.make_limit(self.x_limits, 1, "X max",
+                                                                                 DEFAULT_X_MAX)
         self.window.balloon_for_limits("X", (self.x_min_user_field, self.x_min_user, DEFAULT_X_MIN, self.x_min_aut),
                                        (self.x_max_user_field, self.x_max_user, DEFAULT_X_MAX, self.x_max_aut))
 
@@ -705,11 +708,6 @@ class AxisLimits:
                                                                                  DEFAULT_Y_MAX)
         self.window.balloon_for_limits("Y", (self.y_min_user_field, self.y_min_user, DEFAULT_Y_MIN, self.y_min_aut),
                                        (self.y_max_user_field, self.y_max_user, DEFAULT_Y_MAX, self.y_max_aut))
-        self.window.row_interface +=1
-
-        # The row of the unit of the x axis (made with the plot options above) goes under the axis limits.
-        self.window.x_unit.x_unit_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w',
-                                           pady=(6, 1))
         self.window.row_interface +=1
 
     def make_limit(self, parent, row, name, default):
@@ -755,9 +753,9 @@ class CustomAxes:
         self.custom_axes_block.grid_remove()
         self.window.row_interface +=1
 
-        # Distance of the third y axis from the second one (both on the right): between the columns of Y2 and Y3.
+        # Distance of the third y axis from the second one (both on the right): under the y limits, or the column of Y3.
         axes_distance_row = Frame(self.window.content_frame)
-        axes_distance_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', padx=(530, 0), pady=(8, 1))
+        axes_distance_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', padx=(690, 0), pady=(8, 1))
         Label(axes_distance_row, text="Y2-Y3 Distance:").pack(side=LEFT, padx=(5, 2))
         self.second_y_axes_dist = DoubleVar(value=DEFAULT_Y_AXES_DISTANCE)
         self.second_y_axes_dist_field = Entry(axes_distance_row, textvariable=self.second_y_axes_dist, width=5)
@@ -1430,8 +1428,8 @@ class MainWindow:
         self.make_scroll_area()
         self.folders = Folders(self)
         self.options = PlotOptions(self)
-        self.x_unit = XUnit(self)
         self.limits = AxisLimits(self)
+        self.x_unit = XUnit(self)
         self.custom_axes = CustomAxes(self)
         self.format = FormatBlock(self)
         self.text_values = TextValues(self)
