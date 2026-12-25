@@ -72,6 +72,17 @@ def test_plot_saves_the_plot_of_the_file(use_window, tmp_path):
     assert (tmp_path / "run.png").exists() and (tmp_path / "run.pdf").exists()
 
 
+def test_data_shows_the_first_rows_of_the_file_with_the_letters_and_the_headers(use_window):
+    def steps(window):
+        cells = next(iter(widgets(window, ttk.Treeview)))
+        assert not cells["columns"]
+        named(window, tkinter.Button, "▶ DATA VISUALIZATION").invoke()
+        assert [cells.heading(column)["text"] for column in cells["columns"]][:2] == ["A: UV 1_280 ml", "B: mAU"]
+        assert len(cells.get_children()) == 40
+
+    use_window("UV 1_280\t\nml\tmAU\n" + "\n".join(f"{i},0\t{i},5" for i in range(50)), steps)
+
+
 def test_refresh_reads_the_folder_again(use_window, tmp_path):
     def steps(window):
         (tmp_path / "run.asc").write_text(WITH_UNITS.replace("280", "254"), encoding="latin-1")

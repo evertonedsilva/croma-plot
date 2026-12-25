@@ -1,4 +1,5 @@
 """The main window: choose the folders and plot settings, then plot every file."""
+import os
 from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
@@ -7,8 +8,8 @@ from tkinter import ttk
 
 from config import PlotConfig
 from plotting import check_and_process_files_to_plot, default_labels, edited_labels
-from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, scan_folder,
-                    table_wavelengths)
+from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, read_export_file,
+                    scan_folder, table_wavelengths)
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
                        fill_column_full_names, fill_full_names, fill_line_sizes, fill_new_fractions,
@@ -260,23 +261,27 @@ class PlotOptions:
         self.plot_first_row = self.window.row_interface
         self.plot_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
         self.plot_title.grid(column=0, row=self.window.row_interface, padx=2, pady=1, sticky='nw')
+        # The block FRACTIONS, under the button "Manual Edit": only the standard mode has it.
+        self.fractions_row = self.window.row_interface + 3
+        self.fractions_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
+        self.fractions_title.grid(column=0, row=self.fractions_row, padx=2, pady=(10, 1), sticky='nw')
         self.plot_options = Frame(self.window.content_frame)
-        # The row between first_rows and plot_options has the button "Manual Edit".
-        self.plot_options.grid(column=1, row=self.window.row_interface+2, pady=1, sticky='nw', columnspan=20)
+        self.plot_options.grid(column=1, row=self.fractions_row, pady=(10, 1), sticky='nw', columnspan=20)
         for column, width in PLOT_OPTIONS_COLUMN_WIDTHS.items():
             self.plot_options.columnconfigure(column, minsize=width)
 
         # The first three rows of the block (figure size, wavelengths and curves) are in their own frame,
         # so their spacing does not depend on the columns of the rows below.
         self.first_rows = Frame(self.window.content_frame)
-        self.first_rows.grid(column=1, row=self.window.row_interface, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
+        self.first_rows.grid(column=1, row=self.window.row_interface+1, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
 
         # Plot mode, in the first row: the standard chromatography plot, or the y axes chosen by the user. In
         # the custom mode the options that only the standard plot uses disappear (apply_plot_mode, below).
-        mode_row = Frame(self.first_rows)
+        # They are beside the title of the block, and stay there when it is closed.
+        self.mode_row = mode_row = Frame(self.window.content_frame)
         # A fixed distance from the left (about the middle of the rows below), so the buttons do not move when
         # the rows of the standard plot disappear; and a blank line after them.
-        mode_row.pack(anchor='w', padx=(220, 0), pady=(0, 4))
+        mode_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', padx=(261, 0), pady=(0, 4))
         self.plot_mode = StringVar(value='standard')
         # Without the circle (indicatoron), they look like buttons: the one of the chosen mode stays pressed, with the
         # color of the window (selectcolor; it would be white) and its text in bold (see apply_plot_mode).
@@ -321,10 +326,8 @@ class PlotOptions:
                                                                      self.fig_width_cm_field.get(),
                                                                      self.fig_height_cm_field.get()))
 
-        self.window.row_interface +=1
-        self.window.row_interface +=1
-        self.window.row_interface +=1
-        self.plot_last_row = self.window.row_interface - 1
+        self.window.row_interface +=4
+        self.plot_last_row = self.fractions_row - 1
 
     def make_wavelengths(self):
         """The row of PLOT OPTIONS with the wavelengths."""
@@ -449,7 +452,7 @@ class PlotOptions:
         # Button of the window to edit the curves by hand (the columns with the free x and y columns: see
         # open_edit_curves): alone in its row, in the center, as "Manual Format".
         Button(self.window.content_frame, text="Manual Curve Edit", command=self.window.open_edit_curves).grid(
-            column=0, row=self.plot_first_row + 1, pady=(2, 0), columnspan=21)
+            column=0, row=self.plot_first_row + 2, pady=(2, 0), columnspan=21)
 
     def make_fraction_options(self):
         """The rows of PLOT OPTIONS with the options of the fractions."""
@@ -527,8 +530,8 @@ class PlotOptions:
         pick_fractions(self.found_fractions, self.fraction_names_user)
 
     def keep_plot_options_by_mode(self, opened):
-        """Opening the PLOT OPTIONS block shows all of its widgets; in the custom mode the frame of the
-        options that only the standard plot uses has to stay out."""
+        """Opening the FRACTIONS block shows all of its widgets; in the custom mode the options of the fractions have to
+        stay out."""
         if opened and self.plot_mode.get() == 'custom':
             self.plot_options.grid_remove()
 
@@ -541,7 +544,9 @@ class PlotOptions:
             self.custom_button.config(font='TkDefaultFont')
             self.wavelength_row.pack(anchor='w', after=self.size_row)
             self.curves_row.pack(anchor='w', after=self.wavelength_row)
-            self.plot_options.grid()
+            self.fractions_title.grid()
+            if self.fractions_title.cget('text').startswith('▼'):  # only with the block open
+                self.plot_options.grid()
             self.window.limits.y_limits.pack(side=LEFT, padx=(40, 0))
             self.window.custom_axes.custom_axes_block.grid_remove()
         else:
@@ -551,6 +556,7 @@ class PlotOptions:
             self.curves_row.pack_forget()
             # The whole frame: a frame whose rows are all taken out keeps its last size.
             self.plot_options.grid_remove()
+            self.fractions_title.grid_remove()
             self.window.limits.y_limits.pack_forget()
             self.window.axes_block(True)
         # The units follow the mode, unless "Manual Edit" was opened: its units stay (see write_typed_units).
@@ -729,15 +735,15 @@ class CustomAxes:
         self.y_axes_columns = []
         for x_name, y_name in (("X1", "Y1"), ("X2", "Y2"), ("X3", "Y3")):
             axes_column = Frame(axes_row)
-            axes_column.pack(side=LEFT, anchor='n', padx=(5, 40))
+            axes_column.pack(side=LEFT, anchor='n', padx=(5, 15))
             self.x_axes_boxes.append(self.make_x_axis_box(axes_column, x_name))
             self.y_axes_columns.append(self.make_y_axis_column(axes_column, y_name))
         self.custom_axes_block.grid_remove()
         self.window.row_interface +=1
 
-        # Distance of the third y axis from the second one (both on the right), under the unit of the x axis.
+        # Distance of the third y axis from the second one (both on the right): between the columns of Y2 and Y3.
         axes_distance_row = Frame(self.window.content_frame)
-        axes_distance_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='e', pady=(8, 1))
+        axes_distance_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', padx=(530, 0), pady=(8, 1))
         Label(axes_distance_row, text="Y2-Y3 Distance:").pack(side=LEFT, padx=(5, 2))
         self.second_y_axes_dist = DoubleVar(value=DEFAULT_Y_AXES_DISTANCE)
         self.second_y_axes_dist_field = Entry(axes_distance_row, textvariable=self.second_y_axes_dist, width=5)
@@ -1335,6 +1341,62 @@ class TextValues:
         return bars_problem([field.get() for field, _, _ in self.bar_percent_fields])
 
 
+class DataBlock:
+    """The block DATA VISUALIZATION, under PLOT: the first rows of a file of the Source folder, only to see them. The title
+    of each column has its letter and its header, as they are in the file. The file is read only while the block is open."""
+    ROWS = 40
+
+    def __init__(self, window):
+        self.window = window
+        self.opened = False
+        self.row = self.window.row_interface
+        self.title = Button(self.window.content_frame, relief=FLAT, anchor='w')
+        self.title.grid(column=0, row=self.row, columnspan=20, padx=2, pady=1, sticky='nw')
+        # A fixed size: a file can have many columns, seen with the scroll bar.
+        frame = Frame(self.window.content_frame, width=900, height=300)
+        frame.grid(column=1, row=self.row + 1, columnspan=20, pady=(1, 10), sticky='w')
+        frame.pack_propagate(False)
+        self.file_box = ttk.Combobox(frame, state='readonly', width=FOLDER_FIELD_WIDTH)
+        self.file_box.pack(side=TOP, anchor='w', pady=(0, 5))
+        self.file_box.bind('<<ComboboxSelected>>', lambda event: self.show())
+        self.cells = ttk.Treeview(frame, show='headings')
+        for orient, side, fill, view, option in ((VERTICAL, RIGHT, Y, self.cells.yview, 'yscrollcommand'),
+                                                 (HORIZONTAL, BOTTOM, X, self.cells.xview, 'xscrollcommand')):
+            scroll_bar = Scrollbar(frame, orient=orient, command=view)
+            scroll_bar.pack(side=side, fill=fill)
+            self.cells.config(**{option: scroll_bar.set})
+        self.cells.pack(side=LEFT, fill=BOTH, expand=True)
+
+    def open(self, opened):
+        self.opened = opened
+        self.show()
+
+    def show(self):
+        table = self.window.folder['table']
+        files = list(table["file"].unique())
+        self.file_box.config(values=files)
+        if self.file_box.get() not in files:
+            self.file_box.set(files[0] if files else '')
+        self.cells.delete(*self.cells.get_children())
+        self.cells.config(columns=())
+        if not (self.opened and files):
+            return
+        file = self.file_box.get()
+        try:
+            data = read_export_file(os.path.join(self.window.folders.source_dir_var.get(), file), True, self.ROWS)
+        except Exception as error:
+            messagebox.showwarning("Data visualization", f"{file}: {error}")
+            return
+        rows = table[table["file"] == file]
+        headers = dict(zip(rows["column_id"], rows["full_name"]))
+        self.cells.config(columns=list(data.columns))
+        for column in data.columns:
+            self.cells.heading(column, text=f"{column}: {headers.get(column, '')}")
+            self.cells.column(column, width=140, stretch=False)
+        for values in data.astype(object).where(data.notna(), '').values.tolist():
+            self.cells.insert('', END, values=values)
+
+
 class MainWindow:
     """The main window: what its blocks share (e.g. the table of the folder), the windows that it opens and PLOT.
     Each block is a class, that finds the others by its window. row_interface is the row of content_frame where
@@ -1356,6 +1418,9 @@ class MainWindow:
         self.text_values = TextValues(self)
         self.make_blocks()
         self.make_plot_button()
+        self.data = DataBlock(self)
+        self.blocks.append(self.make_collapsible(self.data.title, "DATA VISUALIZATION", self.data.row, self.data.row + 1,
+                                                 on_change=self.data.open))
         self.set_size()
 
     def make_scroll_area(self):
@@ -1466,6 +1531,7 @@ class MainWindow:
             self.options.fraction_names_user.set(DEFAULT_SELECTED_FRACTIONS)
         self.options.write_selected_fractions()
         self.format.write_line_sizes()
+        self.data.show()
 
     def manual_suffix(self, title):
         """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with "FREE CHOOSE ANY
@@ -1523,15 +1589,18 @@ class MainWindow:
             ManualFormat(self.folder['table'], suffix, self.use_edited_table)
 
     def make_blocks(self):
-        """Make the four blocks open and close with their titles."""
+        """Make the blocks open and close with their titles."""
         # The custom y axes are inside GRAPHIC AXES (update_custom_axes_block shows or hides them with it).
         self.plot_options_block = self.make_collapsible(self.options.plot_title, "PLOT OPTIONS",
                                                         self.options.plot_first_row, self.options.plot_last_row,
-                                                        on_change=self.options.keep_plot_options_by_mode)
+                                                        keep=(self.options.mode_row,))
         self.axes_block = self.make_collapsible(self.limits.axes_title, "GRAPHIC AXES", self.limits.axes_first_row,
                                                 self.custom_axes.axes_last_row,
                                                 on_change=self.custom_axes.update_custom_axes_block)
         self.blocks = [self.plot_options_block, self.axes_block,
+                       self.make_collapsible(self.options.fractions_title, "FRACTIONS", self.options.fractions_row,
+                                             self.options.fractions_row,
+                                             on_change=self.options.keep_plot_options_by_mode),
                        self.make_collapsible(self.format.format_title, "FORMAT", self.format.format_first_row,
                                              self.format.format_last_row,
                                              keep=(self.format.format_cell,), also_hide=(self.format.format_name,)),

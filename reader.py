@@ -365,11 +365,11 @@ def read_header_columns(file_path):
     return columns[:kept]
 
 
-def read_export_file(file_path, column_ids=False):
+def read_export_file(file_path, column_ids=False, rows=None):
     """Read an exported file and return a DataFrame with single-level columns.
 
     column_ids: the columns are named by their letters ("A", "B"...: see column_letter), as the column_id of the
-    tables of scan_folder; else by new_column_names.
+    tables of scan_folder; else by new_column_names. rows: only the first ones are read; None for all.
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -390,7 +390,7 @@ def read_export_file(file_path, column_ids=False):
     # name gets no ".1". The names come from the header cells read above.
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
     df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
-                       skipinitialspace=True)
+                       skipinitialspace=True, nrows=rows)
     df, columns = drop_empty_columns(df, columns)
     if column_ids:
         df.columns = [column_letter(position) for position in range(len(columns))]
