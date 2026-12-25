@@ -7,7 +7,7 @@ from tkinter import scrolledtext
 from tkinter import ttk
 
 from config import PlotConfig
-from plotting import check_and_process_files_to_plot, default_labels, edited_labels
+from plotting import check_and_process_files_to_plot, default_labels, edited_labels, plotted_rows
 from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, ImportOptions, NO_UNIT, read_export_file,
                     scan_folder, table_wavelengths)
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
@@ -1037,14 +1037,18 @@ class AxisLabels:
             variable.trace_add('write', self.show)
         self.window.x_unit.detected_x_units_box.bind('<<ComboboxSelected>>', self.show)
 
+    def config(self):
+        """The settings that the labels and the curves of each axis depend on."""
+        options, x_unit = self.window.options, self.window.x_unit
+        return PlotConfig(lang=options.lang.get(), raw_col_names=options.raw_col_names.get(),
+                          custom_y_axes=options.plot_mode.get() == 'custom', free_x=self.window.custom_axes.free_x.get(),
+                          **x_unit_settings(x_unit.detected_x_units_box.get(), x_unit.correct_all_x_units.get(),
+                                            x_unit.correct_all_x_units_text.get(), x_unit.conversion_on.get(),
+                                            x_unit.convert_to_text.get(), x_unit.conversion_factor_text.get())[0])
+
     def labels(self):
         """The labels of the axes of each file: file -> [X, Y1, Y2, Y3], "" for an axis with no curve."""
-        table, options, x_unit = self.window.folder['table'], self.window.options, self.window.x_unit
-        cfg = PlotConfig(lang=options.lang.get(), raw_col_names=options.raw_col_names.get(),
-                         custom_y_axes=options.plot_mode.get() == 'custom', free_x=self.window.custom_axes.free_x.get(),
-                         **x_unit_settings(x_unit.detected_x_units_box.get(), x_unit.correct_all_x_units.get(),
-                                           x_unit.correct_all_x_units_text.get(), x_unit.conversion_on.get(),
-                                           x_unit.convert_to_text.get(), x_unit.conversion_factor_text.get())[0])
+        table, cfg = self.window.folder['table'], self.config()
         return {file: [default and (edited or default) for default, edited in zip(
             default_labels(cfg, table, file), edited_labels(table, file))] for file in table["file"].unique()}
 
@@ -1564,9 +1568,23 @@ class MainWindow:
         if not self.edit_state['edit_window_opened']:
             copy_full_names(self.folder['table'])
             self.edit_state['edit_window_opened'] = True
-        ManualEdit(self.folder['table'], suffix, self.use_edited_table, self.options.plot_mode.get() == 'custom',
+        ManualEdit(self.folder['table'], suffix, self.use_edited_curves, self.options.plot_mode.get() == 'custom',
                    self.options.use_file_units.get(), self.folders.source_dir_var.get(), self.folders.import_options,
-                   self.options.chosen_rows)
+                   self.options.chosen_rows, self.x_unit.detected_x_units_box.get())
+
+    def use_edited_curves(self, table, x_unit):
+        """OK in "Manual Edit": its table and its "Use Only X Data In" are the ones of the main window. A warning tells the
+        curves that the x unit typed there leaves out of the plot."""
+        changed = table["user_x_unit"] != self.folder['table']["user_x_unit"]
+        self.x_unit.detected_x_units_box.set(x_unit)
+        self.use_edited_table(table)
+        rows = table[changed & table["user_enabled"].astype(bool)]
+        cfg = self.axis_labels.config()
+        left_out = [f"{row.file}: {row.user_full_name_curve} ({row.user_x_unit})" for row in rows.itertuples()
+                    if row.Index not in plotted_rows(cfg, table, row.file)[0].index]
+        if left_out:
+            messagebox.showwarning("X unit", "\n".join(
+                [f"Not plotted: the x unit is not the one of Use Only X Data In ({x_unit})"] + left_out))
 
     def use_edited_table(self, table):
         """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""

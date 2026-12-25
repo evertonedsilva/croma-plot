@@ -924,6 +924,29 @@ def test_join_files_makes_one_plot_with_the_curves_of_all_the_files(tmp_path, mo
     assert [path.name for path in destination.iterdir()] == ["source.png"]
 
 
+@pytest.mark.parametrize("kinds, units, y_labels, left_out", [
+    # Only curves with no type: an axis for each unit; the ones of the same unit are together.
+    (["", "", "", ""], ["a", "b", "a", "b"], ["C1 / C3 (a)", "C2 / C4 (b)"], []),
+    (["", "", "", ""], ["a", "b", "c", "d"], ["C1 (a)", "C2 (b)", "C3 (c)"], ["C4 (d)"]),
+    # After the ones with a type; the fractions have no axis with them.
+    (["", "UV", "Cond", ""], ["a", "mAU", "mS", "d"], ["Absorbance (mAU)", "Conductivity (mS)", "C1 (a)"], ["C4 (d)"]),
+    (["", "Fraction", "UV_extra", ""], ["a", "num", "a", "a"], ["C1 / C3 / C4 (a)"], []),
+])
+def test_the_curves_with_no_type_have_the_axes_left_one_for_each_unit(tmp_path, monkeypatch, kinds, units, y_labels,
+                                                                      left_out):
+    path = write_asc(tmp_path, "run.asc", [(f"C{number}", "ml", "mAU") for number in (1, 2, 3, 4)])
+    table = reader.curves_of(reader.scan_folder(tmp_path)[3])
+    table = table.assign(user_kind=kinds, user_unit=units, user_wavelength="",
+                         user_full_name_curve=["C1", "C2", "C3", "C4"])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False)
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    assert [axes.get_ylabel() for axes in figure.axes] == y_labels
+    assert [label for label in plotting.default_labels(cfg, table, "run.asc")[1:] if label] == y_labels
+    assert plot_file(cfg, path, tmp_path, table) == [f"{curve} does not fit: the plot has only three y axes"
+                                                     for curve in left_out]
+
+
 def test_no_curve_message_gives_the_warnings_of_the_file_as_the_reason():
     assert no_curve_message(["280 nm is in min, not ml", "no fraction data"]) == \
         "nothing to plot: 280 nm is in min, not ml; no fraction data"

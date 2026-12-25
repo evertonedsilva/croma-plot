@@ -611,9 +611,9 @@ def reset_edits(table, suffix, use_file_units):
 
 def with_kind_texts(table):
     """The table with each user_kind as its text in EDIT_KINDS, as "Manual Edit" shows it: a curve with no
-    kind or "UV_extra" has an empty text."""
+    kind or "UV_extra" is "—" (NO_CHOICE)."""
     kind_texts = {kind: text for text, kind in EDIT_KINDS.items() if kind}
-    return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(""))
+    return table.assign(user_kind=table["user_kind"].map(kind_texts).fillna(NO_CHOICE))
 
 
 def edit_columns(suffix):
@@ -754,11 +754,10 @@ def plotted_wavelengths(pick_on, chosen):
 
 
 def nothing_to_plot(table):
-    """True when the table of the folder has curves but none that the standard mode plots: on (user_enabled) and of a
-    kind that it draws. A plot with no absorbance is fine (e.g. only the fractions)."""
+    """True when the table of the folder has curves but none that the standard mode plots: on (user_enabled). A plot with
+    no absorbance is fine (e.g. only the fractions)."""
     curves = curves_of(table)
-    plotted = curves["user_enabled"].astype(bool) & curves["user_kind"].isin(["UV", "Conc", "Cond", "Fraction"])
-    return not curves.empty and not plotted.any()
+    return not curves.empty and not curves["user_enabled"].astype(bool).any()
 
 
 def folders_missing(source_chosen, destination_chosen):

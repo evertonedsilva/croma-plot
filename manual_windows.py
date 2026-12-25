@@ -12,8 +12,9 @@ from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, impo
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
-                       format_rows, has_size_units, mark_x_column, NO_CHOICE, reset_edits, set_drawing, set_size_unit, size_column,
-                       shown_rows, size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names)
+                       format_rows, has_size_units, mark_x_column, NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing,
+                       set_size_unit, size_column, shown_rows, size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE,
+                       suggest_table_names, table_x_units)
 
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
 # which the window shows with a capital letter; none for the color, the size and the style, which have their own fields).
@@ -217,8 +218,10 @@ class ManualEdit(ManualWindow):
     Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder, import_options, chosen_rows):
-        super().__init__(table, suffix, when_ok)
+    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder, import_options, chosen_rows, x_unit):
+        # The x unit of the plot, as in the main window: when_ok gets it with the table.
+        super().__init__(table, suffix, lambda draft: when_ok(draft, self.x_unit.get()))
+        self.x_unit = StringVar(self.window, value=x_unit)
         self.folder = folder
         self.import_options = import_options
         self.chosen_rows = chosen_rows
@@ -241,7 +244,17 @@ class ManualEdit(ManualWindow):
         self.free_columns = suffix == COLUMN
         self.x_boxes = []
         Button(self.mode_row, text="Reset Values", command=self.reset).pack(side=LEFT, padx=5)
+        if not self.free_columns:  # the free x axis has no use for the unit
+            Label(self.mode_row, text="Use Only X Data In:").pack(side=LEFT, padx=(20, 2))
+            box = ttk.Combobox(self.mode_row, textvariable=self.x_unit, state='readonly', width=6)
+            box.config(postcommand=lambda: box.config(values=self.x_units()))
+            box.pack(side=LEFT)
         self.show_rows()
+
+    def x_units(self):
+        """The x units of the curves, with the ones typed in the rows."""
+        self.write_fields()
+        return table_x_units(self.draft) or [NO_X_UNIT]
 
     def reset(self):
         # What was typed and not written yet goes away too. The custom mode has the units of the files.

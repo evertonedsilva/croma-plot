@@ -220,6 +220,29 @@ def test_the_box_of_a_file_turns_all_its_curves_off_and_on(use_window, title):
     use_window(WITH_UNITS, steps)
 
 
+@pytest.mark.parametrize("chosen, warned", [("ml", True), ("min", False)])
+def test_manual_curve_edit_chooses_the_x_unit_and_warns_of_the_curves_left_out(use_window, monkeypatch, chosen, warned):
+    def steps(window):
+        warnings = []
+        monkeypatch.setattr(chroma_plot_gui.messagebox, "showwarning", lambda title, text, **_: warnings.append(text))
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        fields = [field for field in widgets(manual, tkinter.Entry) if field.get() == "ml"]
+        box = next(field for field in fields if isinstance(field, ttk.Combobox))
+        # The x unit of the UV, then the one of the Cond.
+        _, cond = (field for field in fields if field is not box)
+        cond.delete(0, "end")
+        cond.insert(0, "min")
+        box.tk.call(str(box["postcommand"]))
+        assert box["values"][:2] == ("ml", "min")
+        box.set(chosen)
+        named(manual, tkinter.Button, "OK").invoke()
+        assert any(isinstance(field, ttk.Combobox) and field.get() == chosen for field in widgets(window, ttk.Combobox))
+        assert [text.splitlines()[1:] for text in warnings] == ([["run.asc: Cond ml (min)"]] if warned else [])
+
+    use_window(WITH_UNITS, steps)
+
+
 def mark_selected(window, title):
     """Mark the "Selected" of the row of the button title, e.g. "Marks Format"."""
     named(named(window, tkinter.Button, title).master, tkinter.Checkbutton, "Selected").invoke()

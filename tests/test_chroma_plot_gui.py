@@ -363,7 +363,7 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
                           "user_unit": "mAU", "user_x_unit": "As in Files", "user_selected_fractions": ""}
     assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity", "user_wavelength": "",
                             "user_unit": "uS/cm", "user_x_unit": "ml", "user_selected_fractions": ""}
-    assert rows[EXTRA_X]["user_kind"] == ""
+    assert rows[EXTRA_X]["user_kind"] == "—"
 
 
 def test_edit_rows_and_file_rows_leave_out_the_x_axis_columns():
@@ -500,7 +500,7 @@ def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
     assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV",
                                        "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "min",
                                        "user_selected_fractions": ""}
-    assert dict(files["b.asc"])[3]["user_kind"] == ""
+    assert dict(files["b.asc"])[3]["user_kind"] == "—"
 
 
 def file_edit_and_apply(table, changes, use_file_units=False):
@@ -658,13 +658,13 @@ def test_nothing_to_plot_is_false_with_any_curve_on_even_without_wavelength(colu
     assert not gui_rules.nothing_to_plot(table)
 
 
-def test_nothing_to_plot_is_true_with_no_curve_with_a_kind_on():
-    # PLOT warns instead of making empty plots. A curve on with no kind is not plotted in the standard mode.
+def test_nothing_to_plot_is_true_with_no_curve_on():
+    # PLOT warns instead of making empty plots. A curve on with no kind is plotted too.
     table = screen_table()
     table["user_enabled"] = False
     assert gui_rules.nothing_to_plot(table)
     table.loc[table["column_id"] == "B", ["user_enabled", "user_kind"]] = [True, ""]
-    assert gui_rules.nothing_to_plot(table)
+    assert not gui_rules.nothing_to_plot(table)
 
 
 def test_nothing_to_plot_is_false_in_a_folder_with_no_curve():

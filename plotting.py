@@ -207,6 +207,13 @@ def axis_order(available):
     return [first] + [curve for curve in ('grad', 'cond') if curve in available and curve != first]
 
 
+def standard_order(available, others):
+    """(order, left out) of the y axes of the standard plot: the ones of axis_order, then the ones of the curves with no
+    type (others: ("other", unit)) while there is one of the three axes left. The fractions have no axis with them."""
+    order = [*axis_order(available - {'frac'}), *others]
+    return order[:3] or axis_order(available), order[3:]
+
+
 def absorbance_axis(abs_min, abs_max):
     """Automatic y axis of the absorbance, and of curves_axis: 10 % of the range above the highest value (a flat
     curve takes 1 as its range), 1 % of the axis below. Negative values stay inside too."""
@@ -349,6 +356,8 @@ class FileData:
     extra_colors: dict = field(default_factory=dict)  # 'cond', 'grad', 'frac' -> colors of their extra curves
     styles: dict = field(default_factory=dict)  # y column -> CurveStyle (see table_styles); a line if not in it
     frac: list = field(default_factory=list)  # fraction curves found: (volume column, fraction column)
+    # The curves with no type ("—"), an axis for each unit: ("other", unit) -> [(volume column, value column)].
+    others: dict = field(default_factory=dict)
 
 
 def extra_colors(start, counts):
@@ -370,10 +379,13 @@ def automatic_axis(file, curve):
     Only the numeric curves have values for it: with none, FRACTION_AXIS, which only holds the names.
     None when the absorbance has no value inside the x range.
     """
-    found = {'abs': file.curves, 'cond': file.cond, 'grad': file.grad, 'frac': file.frac}[curve]
+    found = {'abs': file.curves, 'cond': file.cond, 'grad': file.grad, 'frac': file.frac, **file.others}[curve]
     numeric = [one for one in found if file.styles.get(column_of(one), NUMERIC_LINE).is_numeric]
     if found and not numeric:
         return FRACTION_AXIS
+    if curve in file.others:
+        axis = curves_axis(file.data, [("", *one) for one in numeric], file.x_axis)
+        return FRACTION_AXIS if math.isnan(axis.max) else axis  # no value in the x range
     if curve == 'abs':
         abs_min, abs_max = values_range(file.data, numeric, file.x_axis.min, file.x_axis.max)
         if math.isnan(abs_max):
@@ -681,6 +693,15 @@ def draw(cfg, file, labels, curve, axes, y_axis):
         # No line: only the axis is set.
         set_fractions_axis(cfg, labels, file.x_axis, y_axis, axes)
         return []
+    if curve in file.others:
+        # Their colors go on after the ones of the other curves.
+        taken = len(file.curves) + sum(map(len, file.extra_colors.values()))
+        all_others = [one for found in file.others.values() for one in found]
+        found = file.others[curve]
+        return plot_curves(cfg, file.data, [(file.names[column][0], volume, column) for volume, column in found],
+                           [ABS_COLORS[(taken + all_others.index(one)) % len(ABS_COLORS)] for one in found],
+                           y_axis_label([file.names[column] for _, column in found]), file.x_axis, y_axis, axes,
+                           file.styles)
     return plot_gradient(cfg, file.data, file.grad, labels, file.x_axis, y_axis, axes, file.names,
                          file.extra_colors.get('grad', []), file.styles)
 
@@ -805,7 +826,10 @@ def standard_axes(rows):
     """The curves of the standard plot in the order of the y axes (see axis_order): 'abs', 'cond'... -> its rows."""
     found = {curve: rows[rows["user_kind"] == kind]
              for curve, kind in (('abs', "UV"), ('cond', "Cond"), ('grad', "Conc"), ('frac', "Fraction"))}
-    return {curve: found[curve] for curve in axis_order({curve for curve in found if not found[curve].empty})}
+    others = {("other", unit): curves for unit, curves in rows[~rows["user_kind"].isin(
+        ("UV", "Cond", "Conc", "Fraction"))].groupby("user_unit", sort=False)}
+    order, _ = standard_order({curve for curve in found if not found[curve].empty}, others)
+    return {curve: {**found, **others}[curve] for curve in order}
 
 
 def default_labels(cfg, table, table_file):
@@ -829,7 +853,7 @@ def default_labels(cfg, table, table_file):
             return y_axis_label([(labels['frac'], 'num')])
         if curve == 'abs':
             rows = rows.sort_values("user_wavelength", key=partial(pd.to_numeric, errors='coerce'))
-        if cfg.raw_col_names:
+        if cfg.raw_col_names or isinstance(curve, tuple):  # ("other", unit)
             return curves_label(rows)
         if curve == 'abs':
             return absorbance_axis_label(labels, list(rows["user_wavelength"]), rows["user_unit"])
@@ -1003,8 +1027,8 @@ def save_plot(cfg, legend_items, file_name, destination_dir, output_name):
 
 
 def file_curves(table, file_name, columns, source_unit):
-    """(row of the table, (x column, y column, unit of the x axis)) of each curve of a file with a kind (user_kind),
-    from the table of the curves of its folder (see scan_folder), in the order of the table.
+    """(row of the table, (x column, y column, unit of the x axis)) of each curve of a file, from the table of the
+    curves of its folder (see scan_folder), in the order of the table.
 
     file_name is the name of the file with its extension, and columns are the names of its columns, read with
     column_ids: a curve is found by its column_id, and its x column is the one right before it. A curve not in the
@@ -1013,16 +1037,16 @@ def file_curves(table, file_name, columns, source_unit):
     """
     columns = list(columns)
     for row in table[table["file"] == file_name].itertuples():
-        if row.user_kind and row.user_enabled and row.column_id in columns:
+        if row.curve and row.user_enabled and row.column_id in columns:
             unit = source_unit if row.user_x_unit == NO_UNIT else row.user_x_unit
             yield row, (columns[columns.index(row.column_id) - 1], row.column_id, unit)
 
 
 def table_curves(table, file_name, columns, source_unit):
-    """(user_kind, user_wavelength) -> (x column, y column, unit of the x axis) of the curves of a file (see
+    """(user_kind, user_wavelength) -> (x column, y column, unit of the x axis) of the curves of a file with a kind (see
     file_curves)."""
     return {(row.user_kind, row.user_wavelength): curve
-            for row, curve in file_curves(table, file_name, columns, source_unit)}
+            for row, curve in file_curves(table, file_name, columns, source_unit) if row.user_kind}
 
 
 def table_uv_without_wavelength(table, file_name, columns, source_unit):
@@ -1033,11 +1057,11 @@ def table_uv_without_wavelength(table, file_name, columns, source_unit):
             if row.user_kind == "UV" and not row.user_wavelength}
 
 
-def table_kind_curves(table, file_name, columns, source_unit, kind):
-    """y column -> (x column, y column, unit of the x axis) of every curve of a file whose user_kind is kind (e.g.
+def table_kind_curves(table, file_name, columns, source_unit, *kinds):
+    """y column -> (x column, y column, unit of the x axis) of every curve of a file whose user_kind is one of kinds (e.g.
     "Cond"), in the order of the table (see file_curves): a file can have more than one curve of a kind."""
     return {row.column_id: curve for row, curve in file_curves(table, file_name, columns, source_unit)
-            if row.user_kind == kind}
+            if row.user_kind in kinds}
 
 
 def table_names(table, file_name):
@@ -1247,6 +1271,20 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
             if volume is not None:
                 kind_curves[curve].append((volume, values))
 
+    # The curves with no type ("—" in the window), by their unit.
+    others = {}
+    found = table_kind_curves(table, os.path.basename(file_path), df_data_raw.columns, cfg.x_unit or NO_UNIT, "",
+                              "UV_extra")
+    if converting:
+        df_data_raw, found = convert_curves(df_data_raw, found, cfg.x_unit, cfg.convert_to_unit, cfg.conversion_factor)
+    for column in found:
+        name, unit = names[column]
+        volume, values = find_table_curve(found, column, name, "", elution_unit, warn)
+        if volume is not None and df_data_raw[values].isna().all():
+            warn(f"{name} empty")
+        elif volume is not None:
+            others.setdefault(("other", unit), []).append((volume, values))
+
     def curve_name(label, curves_of_kind, column):
         return label if len(curves_of_kind) == 1 else names[column][0]
 
@@ -1254,6 +1292,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     drawable = partial(drawable_curves, df_data_raw, styles=styles, name_of=lambda column: names[column][0], warn=warn)
     curves = drawable(curves)
     kind_curves = {curve: drawable(found) for curve, found in kind_curves.items()}
+    others = {axis: drawn for axis, found in others.items() if (drawn := drawable(found))}
     frac_curves = kind_curves['frac']
     cond_curves = kind_curves['cond']
     for _, column in cond_curves:
@@ -1275,13 +1314,17 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     available = {curve for curve, plotted in (('abs', curves), ('cond', plot_cond), ('grad', plot_grad),
                                               ('frac', plot_frac))
                  if plotted}
-    order = axis_order(available)
+    order, left_out = standard_order(available, others)
+    for axis in left_out:
+        for _, column in others[axis]:
+            warn(f"{names[column][0]} ({names[column][1]}) does not fit: the plot has only three y axes")
     if not order:
         raise ValueError(no_curve_message(file_warnings))
 
     # x axis: whole run of the curve(s) on Y1, unless the user set the limits.
     volumes = {'abs': [volume for _, volume, _ in curves], 'cond': [volume for volume, _ in cond_curves],
-               'grad': [volume for volume, _ in grad_curves], 'frac': [volume for volume, _ in frac_curves]}[order[0]]
+               'grad': [volume for volume, _ in grad_curves], 'frac': [volume for volume, _ in frac_curves],
+               **{axis: [volume for volume, _ in found] for axis, found in others.items()}}[order[0]]
     xmax = df_data_raw[volumes].max().max() if cfg.x_max_auto else cfg.xmax
     xmin = df_data_raw[volumes].min().min() if cfg.x_min_auto else cfg.xmin
     check_limits_order("X", xmin, cfg.x_min_auto, xmax, cfg.x_max_auto)
@@ -1290,7 +1333,8 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     colors = extra_colors(len(curves), {'cond': len(cond_curves) if plot_cond else 0,
                                         'grad': len(grad_curves) if plot_grad else 0,
                                         'frac': len(frac_curves) if plot_frac else 0})
-    file = FileData(df_data_raw, curves, cond_curves, grad_curves, x_axis, names, colors, styles, frac_curves)
+    file = FileData(df_data_raw, curves, cond_curves, grad_curves, x_axis, names, colors, styles, frac_curves,
+                    others)
 
     # Y1: the limits typed by the user apply to the curve on it; not to an axis with only names (FRACTION_AXIS), which
     # have no y value.
