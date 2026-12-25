@@ -13,7 +13,7 @@ from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, em
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
                        fill_column_full_names, fill_default_axes, fill_full_names, fill_line_sizes, fill_new_fractions,
-                       fill_selected_fractions,
+                       fill_own_x, fill_selected_fractions,
                        fill_typed_units, fill_x_units,
                        folder_fractions, folder_message, folders_missing, font_sizes_problem,
                        forget_drawings_of_axis,
@@ -910,6 +910,10 @@ class CustomAxes:
                                  ("Fraction", self.window.options.plot_frac)):
                 if (rows & standard_rows(table, kind)).any():
                     option.set(True)
+            if self.free_x.get():
+                # An x axis with no column gets the one of the curve; the user can change it.
+                fill_own_x(table, rows, y_axis['number'])
+                self.show_x_axis(self.x_axes_boxes[y_axis['number'] - 1])
         self.show_changed_axes()
 
     def clear_curves(self, y_axis):

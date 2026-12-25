@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 
 from config import PlotConfig
 from plotting import curve_axes, fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
-from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, read_export_file, sort_units,
+from reader import (COLUMN, column_key, column_letter, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, read_export_file, sort_units,
                     table_full_name)
 
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
@@ -558,6 +558,20 @@ def set_x_column(table, rows, number):
     column = f"user_x{number}"
     table.loc[table["file"].isin(table.loc[rows, "file"]), column] = False
     table.loc[rows, column] = True
+
+
+def fill_own_x(table, rows, number):
+    """The curves of the rows (True or False, one for each) were put in the y axis number (1, 2 or 3) with the free x axis:
+    in each of their files where the x axis of the same number has no column yet, it gets the one of the curve, the column
+    right before it. An x axis column put in the y axis has none to give."""
+    column = f"user_x{number}"
+    for file, curves in table[rows & table["curve"].astype(bool)].groupby("file"):
+        in_file = table["file"] == file
+        if table.loc[in_file, column].astype(bool).any():
+            continue
+        letters = [column_letter(position) for position in range(in_file.sum())]  # every column of the file has a row
+        x_column = letters[letters.index(curves["column_id"].iloc[0]) - 1]
+        table.loc[in_file & (table["column_id"] == x_column), [column, "user_enabled"]] = True
 
 
 def mark_x_column(table, rows, number, on):

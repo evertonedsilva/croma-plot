@@ -150,6 +150,29 @@ def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
     use_window(WITH_UNITS, steps)
 
 
+def test_the_first_curve_of_a_free_y_axis_gives_its_x_column_which_can_be_changed(use_window):
+    def steps(window):
+        named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
+        y1 = axis_buttons(window)[0]
+        x1 = next(button for label in widgets(window, tkinter.Label) if label["text"] == "X1"
+                  for button in label.master.winfo_children() if isinstance(button, tkinter.Menubutton))
+        x_menu, y_menu = (button.nametowidget(button["menu"]) for button in (x1, y1))
+
+        def click(menu, start):
+            menu.invoke(next(i for i in range(1, menu.index("end") + 1) if menu.entrycget(i, "label").startswith(start)))
+
+        # The values of the conductivity: their header has only the unit.
+        click(y_menu, "Col D (mS/cm)")
+        assert x1["text"].startswith("Cond (ml)")
+        # The second curve does not change it, and the user can.
+        click(y_menu, "Col B (mAU)")
+        assert x1["text"].startswith("Cond (ml)")
+        click(x_menu, "UV 1_280 (ml)")
+        assert x1["text"].startswith("UV 1_280 (ml)")
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("free_x", [False, True])
 @pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):
