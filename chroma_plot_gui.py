@@ -267,27 +267,27 @@ class PlotOptions:
         self.plot_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
         self.plot_title.grid(column=0, row=self.window.row_interface, padx=2, pady=1, sticky='nw')
 
-        # The first three rows of the block (figure size, wavelengths and curves) are in their own frame,
+        # The first three rows of the block (figure size, XY pairs or any columns, and curves) are in their own frame,
         # so their spacing does not depend on the columns of the rows below.
         self.first_rows = Frame(self.window.content_frame)
         self.first_rows.grid(column=1, row=self.window.row_interface, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
 
         # Figure size.
-        self.size_row = Frame(self.first_rows)
-        self.size_row.pack(anchor='w')
-        Label(self.size_row, text="Width (cm):").pack(side=LEFT, padx=(5, 2))
+        size_row = Frame(self.first_rows)
+        size_row.pack(anchor='w')
+        Label(size_row, text="Width (cm):").pack(side=LEFT, padx=(5, 2))
         width_default = StringVar(value=DEFAULT_WIDTH_CM)
-        self.fig_width_cm_field = Entry(self.size_row, textvariable=width_default, width=5)
+        self.fig_width_cm_field = Entry(size_row, textvariable=width_default, width=5)
         self.fig_width_cm_field.pack(side=LEFT, padx=(2, 5))
-        Label(self.size_row, text="Height (cm):").pack(side=LEFT, padx=(5, 2))
+        Label(size_row, text="Height (cm):").pack(side=LEFT, padx=(5, 2))
         height_default = StringVar(value=DEFAULT_HEIGHT_CM)
-        self.fig_height_cm_field = Entry(self.size_row, textvariable=height_default, width=5)
+        self.fig_height_cm_field = Entry(size_row, textvariable=height_default, width=5)
         self.fig_height_cm_field.pack(side=LEFT, padx=(2, 5))
         # Language of the texts of the plot, in the same row.
-        Label(self.size_row, text="Language:").pack(side=LEFT, padx=(45, 2))
+        Label(size_row, text="Language:").pack(side=LEFT, padx=(45, 2))
         self.lang = StringVar(value='en')
-        Radiobutton(self.size_row, text="English", variable=self.lang, value='en').pack(side=LEFT)
-        Radiobutton(self.size_row, text="Português", variable=self.lang, value='pt').pack(side=LEFT, padx=(10, 0))
+        Radiobutton(size_row, text="English", variable=self.lang, value='en').pack(side=LEFT)
+        Radiobutton(size_row, text="Português", variable=self.lang, value='pt').pack(side=LEFT, padx=(10, 0))
         # Small balloon, under the field, with the problem of the figure size (DPI, Width, Height). It opens when one of
         # the three fields loses the focus (and that field goes back to its default), and closes with a click
         # anywhere in the window, or after 5 seconds.
@@ -301,12 +301,30 @@ class PlotOptions:
                                                                      self.fig_width_cm_field.get(),
                                                                      self.fig_height_cm_field.get()))
 
+        # The row of the buttons "XY | XY Pair Curves" and "Any Columns as X or Y" (made by CustomAxes), with the names and
+        # the units of the curves after them.
+        mode_row = Frame(self.first_rows)
+        mode_row.pack(anchor='w', pady=2)
+        self.mode_buttons = Frame(mode_row)
+        self.mode_buttons.pack(side=LEFT, padx=(5, 0))
+        self.names_row = Frame(mode_row)
+        self.names_row.pack(side=LEFT, padx=(20, 0))
+        # Names of the curves from the table (user_full_name_curve), with no translation; only the names, the units come
+        # from "Use File Units". The free x axis does not have the two: it already uses them (see show_rows).
+        self.raw_col_names = BooleanVar(value=False)
+        Checkbutton(self.names_row, text="Use File Y Names", variable=self.raw_col_names).pack(side=LEFT)
+        # The units of the curves with a kind: the ones of the files, or the fixed ones (FIXED_UNITS). It writes in the
+        # table of the folder when it is changed (write_typed_units), and again when a folder is chosen.
+        self.use_file_units = BooleanVar(value=False)
+        Checkbutton(self.names_row, text="Use File Units", variable=self.use_file_units,
+                    command=lambda: self.window.custom_axes.write_typed_units(start_again=True)).pack(side=LEFT,
+                                                                                                      padx=(20, 0))
+
         self.window.row_interface +=2
         self.plot_last_row = self.window.row_interface - 1
 
     def make_wavelengths(self):
-        """The row of PLOT OPTIONS with the wavelengths."""
-        # row with the wavelengths
+        """The start of the row of PLOT OPTIONS with the curves to plot: the wavelengths."""
         self.wavelength_row = Frame(self.first_rows)
         self.wavelength_row.pack(anchor='w')
         Label(self.wavelength_row, text="Wavelength (nm):").pack(side=LEFT, padx=(5, 2))
@@ -320,7 +338,7 @@ class PlotOptions:
         # chosen. It starts unmarked when "Plot All Unique UV" starts marked.
         self.pick_wavelengths = BooleanVar(value=not self.all_wavelengths.get())
         Checkbutton(self.wavelength_row, text="Pick Found Ones", variable=self.pick_wavelengths,
-                    command=lambda: self.toggle_uv_options("pick")).pack(side=LEFT, padx=(15, 2))
+                    command=lambda: self.toggle_uv_options("pick")).pack(side=LEFT, padx=(0, 2))
         self.chosen_wavelengths = []  # the marked wavelengths, in the order of the clicks
         self.wavelength_marks = {}  # the variable of the box of each wavelength in the list
         # Greyed out while "Pick Found Ones" is unmarked.
@@ -330,17 +348,6 @@ class PlotOptions:
         self.wavelength_menu = Menu(self.wavelength_button, tearoff=0)
         self.wavelength_button.config(menu=self.wavelength_menu)
         self.wavelength_button.pack(side=LEFT, padx=(2, 5))
-        # Names of the curves from the table (user_full_name_curve), with no translation; only the names, the units come
-        # from "Use File Units". The free x axis does not have this row: it already uses them (see show_rows).
-        self.raw_col_names = BooleanVar(value=False)
-        Checkbutton(self.wavelength_row, text="Use File Y Names", variable=self.raw_col_names).pack(side=LEFT,
-                                                                                                     padx=(60, 0))
-        # The units of the curves with a kind: the ones of the files, or the fixed ones (FIXED_UNITS). It writes in the
-        # table of the folder when it is changed (write_typed_units), and again when a folder is chosen.
-        self.use_file_units = BooleanVar(value=False)
-        Checkbutton(self.wavelength_row, text="Use File Units", variable=self.use_file_units,
-                    command=lambda: self.window.custom_axes.write_typed_units(start_again=True)).pack(side=LEFT,
-                                                                                                      padx=(20, 0))
 
     def clear_choices(self, chosen, marks, button):
         # Called by "—" in a list (the wavelengths, the curves of a y axis): unmarks everything.
@@ -422,26 +429,23 @@ class PlotOptions:
         self.wavelength_button.config(text=choice_button_text(self.chosen_wavelengths))
 
     def make_curve_options(self):
-        """The row of PLOT OPTIONS with the curves to plot, and the button of "Manual Edit"."""
-        # Row with the curves to plot.
-        self.curves_row = Frame(self.first_rows)
-        self.curves_row.pack(anchor='w')
+        """The other curves to plot, on the row of the wavelengths, and the button of "Manual Edit"."""
         # Plot the gradient (Conc) curve.
         self.plot_grad = BooleanVar(value=True)
-        Checkbutton(self.curves_row, text="Plot Gradient", variable=self.plot_grad,
-                    command=lambda: self.sync_kind("Conc")).pack(side=LEFT, padx=(0, 60))
+        Checkbutton(self.wavelength_row, text="Plot Gradient", variable=self.plot_grad,
+                    command=lambda: self.sync_kind("Conc")).pack(side=LEFT, padx=(25, 0))
         # Plot the conductivity curve.
         self.plot_cond = BooleanVar(value=True)
-        Checkbutton(self.curves_row, text="Plot Conductivity", variable=self.plot_cond,
-                    command=lambda: self.sync_kind("Cond")).pack(side=LEFT, padx=(0, 60))
+        Checkbutton(self.wavelength_row, text="Plot Conductivity", variable=self.plot_cond,
+                    command=lambda: self.sync_kind("Cond")).pack(side=LEFT, padx=(10, 0))
         # Plot the bars of the fractions.
         self.plot_frac = BooleanVar(value=True)
-        Checkbutton(self.curves_row, text="Plot Fractions", variable=self.plot_frac,
-                    command=lambda: self.sync_kind("Fraction")).pack(side=LEFT, padx=(0, 60))
+        Checkbutton(self.wavelength_row, text="Plot Fractions", variable=self.plot_frac,
+                    command=lambda: self.sync_kind("Fraction")).pack(side=LEFT, padx=(10, 0))
         # Button of the window to edit the curves by hand (the columns with the free x and y columns: see
         # open_edit_curves): alone in its row, in the center, as "Manual Format".
         Button(self.window.content_frame, text="Manual Curve Edit", command=self.window.open_edit_curves).grid(
-            column=0, row=self.plot_first_row + 1, pady=(2, 0), columnspan=21)
+            column=0, row=self.plot_first_row + 1, pady=(2, 10), columnspan=21)
 
     def make_fraction_options(self):
         """The block FRACTIONS. It is under GRAPHIC AXES, so the main window calls this after making it."""
@@ -457,13 +461,14 @@ class PlotOptions:
         self.selected = SelectedValues(self.window, self.plot_options, True)
 
     def show_rows(self, shown):
-        """Show the rows of the options that choose the curves, or take them out: the free x axis does not use them."""
+        """Show the options that choose the curves and their names and units, or take them out: the free x axis does not use
+        them."""
         if shown:
-            self.wavelength_row.pack(anchor='w', after=self.size_row)
-            self.curves_row.pack(anchor='w', after=self.wavelength_row)
+            self.names_row.pack(side=LEFT, padx=(20, 0))
+            self.wavelength_row.pack(anchor='w')
         else:
+            self.names_row.pack_forget()
             self.wavelength_row.pack_forget()
-            self.curves_row.pack_forget()
 
 
 class SelectedValues:
@@ -718,10 +723,9 @@ class CustomAxes:
         self.custom_axes_block.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', pady=(8, 1))
         self.free_x = BooleanVar(value=False)
         self.free_x_shown = False  # what apply_free_x showed last
-        # The two buttons are in PLOT OPTIONS, on the row of the figure size, which is always there. Without the circle
-        # (indicatoron) they look like buttons: the chosen one stays pressed, with its text in bold.
-        free_x_row = Frame(self.window.options.size_row)
-        free_x_row.pack(side=LEFT, padx=(20, 0))
+        # The two buttons are in PLOT OPTIONS (mode_buttons). Without the circle (indicatoron) they look like buttons: the
+        # chosen one stays pressed, with its text in bold.
+        free_x_row = self.window.options.mode_buttons
         self.free_x_buttons = {}
         for text, value in (("XY | XY Pair Curves", False), ("Any Columns as X or Y", True)):
             self.free_x_buttons[value] = Radiobutton(
