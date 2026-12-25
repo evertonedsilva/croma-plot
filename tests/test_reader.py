@@ -863,8 +863,8 @@ def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
 # The end of a row of the table: data_type and draw_as, then the user_ ones, which start as them, and user_formatted;
 # then color (automatic), line_size and line_style, and the user_ ones, which start as them; then bar_size, the user_
 # one and user_bar_sized; then marker and the user_ one; then user_named_curve and user_named_column; then
-# user_selected_fractions; then user_bar_unit and user_line_unit.
-LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"]
+# user_selected_fractions; then user_bar_unit and user_line_unit; then the labels of the axes.
+LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 4
 NUMERIC_LINE = ["numeric", "line"] * 2 + LOOK
 CATEGORICAL_BAR = ["categorical", "bar"] * 2 + LOOK
 

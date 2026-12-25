@@ -6,8 +6,9 @@ from tkinter import scrolledtext
 from tkinter import ttk
 
 from config import PlotConfig
-from plotting import check_and_process_files_to_plot
-from reader import COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, scan_folder, table_wavelengths
+from plotting import check_and_process_files_to_plot, default_labels, edited_labels
+from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, scan_folder,
+                    table_wavelengths)
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
                        fill_column_full_names, fill_full_names, fill_line_sizes, fill_new_fractions,
@@ -23,7 +24,7 @@ from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_
                        single_choice_button_text,
                        standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
                        without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
-from manual_windows import ManualEdit, ManualFormat, MarksFormat, NamesFormat, pick_fractions
+from manual_windows import AxisLabelsByFile, ManualEdit, ManualFormat, MarksFormat, NamesFormat, pick_fractions
 
 # Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
 # "Select ..." always fits.
@@ -62,6 +63,8 @@ DEFAULT_Y_MIN = -0.2
 DEFAULT_Y_MAX = 305
 # Distance (points) of the third y axis from the second one, when the window opens, and the largest accepted.
 DEFAULT_Y_AXES_DISTANCE = 50
+# What the field of an axis label shows when the files have different ones; a click clears it.
+ONE_LABEL_FOR_ALL = 'Click to use one for all'
 # Fractions typed after "Selected:" when the window opens.
 DEFAULT_SELECTED_FRACTIONS = '2,3,4,5'
 # Columns of the legend when the window opens, and the most that fit in the plot.
@@ -379,6 +382,7 @@ class PlotOptions:
             table["user_enabled"] = chosen
         else:
             table.loc[rows, "user_enabled"] = chosen[rows]
+        self.window.axis_labels.show()
 
     def turn_on(self, rows):
         # A curve put in a custom axis is on, so it is plotted; taken out, it stays as it is (with no axis, the custom
@@ -624,6 +628,7 @@ class XUnit:
         self.detected_x_units_box.config(values=units or [NO_X_UNIT])
         self.detected_x_units_box.set(kept_x_unit(self.detected_x_units_box.get(), units))
         self.detected_x_units_box.config(state='readonly' if units else 'disabled')
+        self.window.axis_labels.show()
 
     def toggle_conversion(self):
         # The fields of the conversion are on only while its button is marked.
@@ -730,8 +735,8 @@ class CustomAxes:
 
         # Distance of the third y axis from the second one (both on the right), under the unit of the x axis.
         axes_distance_row = Frame(self.window.content_frame)
-        axes_distance_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', pady=(8, 1))
-        Label(axes_distance_row, text="Second-Third Y Axes (Right) Distance:").pack(side=LEFT, padx=(5, 2))
+        axes_distance_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='e', pady=(8, 1))
+        Label(axes_distance_row, text="Y2-Y3 Distance:").pack(side=LEFT, padx=(5, 2))
         self.second_y_axes_dist = DoubleVar(value=DEFAULT_Y_AXES_DISTANCE)
         self.second_y_axes_dist_field = Entry(axes_distance_row, textvariable=self.second_y_axes_dist, width=5)
         self.second_y_axes_dist_field.pack(side=LEFT, padx=(2, 5))
@@ -749,13 +754,13 @@ class CustomAxes:
         column = Frame(parent)
         column.pack(side=TOP, anchor='w')
         # List of the curves of the Source folder, filled when the folder is chosen.
-        button = Menubutton(column, text=choice_button_text([]), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
+        list_row = Frame(column)
+        list_row.grid(column=0, row=1, columnspan=4, sticky='w', pady=1)
+        Label(list_row, text=axis).pack(side=LEFT)
+        button = Menubutton(list_row, text=choice_button_text([]), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
         menu = Menu(button, tearoff=0)
         button.config(menu=menu)
-        button.grid(column=0, row=1, columnspan=4, sticky='w', pady=1)
-        # The name of the axis, above the button, starts at half the width of the button.
-        Label(column, text=axis).grid(column=0, row=0, columnspan=4, sticky='w',
-                                      padx=(button.winfo_reqwidth() // 2, 0))
+        button.pack(side=LEFT)
         # The unit of the axis: the one found in the files, or the one typed with "Correct All Yn Units To"
         # (its field is on only while the button is marked).
         correct_all_unit = BooleanVar(value=False)
@@ -793,12 +798,11 @@ class CustomAxes:
         names of the columns."""
         box = Frame(parent)
         chosen = StringVar(value='')
+        Label(box, text=axis).pack(side=LEFT)
         button = Menubutton(box, text=single_choice_button_text(''), relief=RAISED, width=CHOICE_BUTTON_WIDTH)
         menu = Menu(button, tearoff=0)
         button.config(menu=menu)
-        button.grid(column=0, row=1, sticky='w', pady=1)
-        # The name of the axis, above the button, starts at half the width of the button, as in the y axes.
-        Label(box, text=axis).grid(column=0, row=0, sticky='w', padx=(button.winfo_reqwidth() // 2, 0))
+        button.pack(side=LEFT, pady=1)
         return {'frame': box, 'number': int(axis[1:]), 'chosen': chosen, 'button': button, 'menu': menu,
                 'columns': {}}
 
@@ -829,6 +833,7 @@ class CustomAxes:
             set_x_column(table, rows, x_axis['number'])
             self.window.options.turn_on(rows)
         self.show_x_axis(x_axis)
+        self.window.axis_labels.show()
 
     def fill_x_column_list(self, x_axis, items):
         """Put the columns of the folder in the list of a free x axis, one choice only, with "—" (no column)
@@ -897,6 +902,7 @@ class CustomAxes:
             fill_column_full_names(self.window.folder['table'])
         self.write_axis_types()
         self.window.format.write_bar_sizes()
+        self.window.axis_labels.show()
 
     def click_axis_type(self, number):
         # Called by the Type of a y axis: it sets all the curves of the axis, the ones of "Manual Format" too.
@@ -978,6 +984,82 @@ class CustomAxes:
             self.custom_axes_block.grid()
         else:
             self.custom_axes_block.grid_remove()
+
+
+class AxisLabels:
+    """The rows of FORMAT before the legend: the labels of the axes, the same in all the files, and the window to edit them
+    by file. The fields show the labels of the plot (see default_labels) until they are edited; an erased one goes back."""
+
+    def __init__(self, window):
+        self.window = window
+        frame = Frame(self.window.content_frame)
+        frame.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', pady=(8, 1))
+        # What each field shows, to tell what the user types from what the program writes.
+        self.shown = [""] * len(AXIS_LABEL_COLUMNS)
+        self.texts = []
+        self.fields = []
+        for axis, (title, row, column) in enumerate((("X Label", 0, 0), ("Y1 Label", 1, 0), ("Y2 Label", 1, 2),
+                                                     ("Y3 Label", 1, 4))):
+            Label(frame, text=title).grid(row=row, column=column, padx=(5, 2))
+            self.texts.append(StringVar())
+            self.fields.append(Entry(frame, textvariable=self.texts[axis], width=32, state=DISABLED))
+            self.fields[axis].grid(row=row, column=column + 1, padx=(2, 15), pady=2)
+            self.fields[axis].bind('<FocusIn>', lambda event, axis=axis: self.clear_hint(axis))
+            self.fields[axis].bind('<FocusOut>', self.show)
+            self.texts[axis].trace_add('write', lambda *_, axis=axis: self.type_label(axis))
+        Button(frame, text="Axis Labels By File", command=self.open_by_file).grid(row=0, column=2, columnspan=2)
+        self.window.row_interface += 1
+        # The other options that change the labels call show when they write in the table.
+        for variable in (self.window.options.lang, self.window.options.raw_col_names, self.window.x_unit.conversion_on,
+                         self.window.x_unit.convert_to_text):
+            variable.trace_add('write', self.show)
+        self.window.x_unit.detected_x_units_box.bind('<<ComboboxSelected>>', self.show)
+
+    def labels(self):
+        """The labels of the axes of each file: file -> [X, Y1, Y2, Y3], "" for an axis with no curve."""
+        table, options, x_unit = self.window.folder['table'], self.window.options, self.window.x_unit
+        cfg = PlotConfig(lang=options.lang.get(), raw_col_names=options.raw_col_names.get(),
+                         custom_y_axes=options.plot_mode.get() == 'custom', free_x=self.window.custom_axes.free_x.get(),
+                         **x_unit_settings(x_unit.detected_x_units_box.get(), x_unit.correct_all_x_units.get(),
+                                           x_unit.correct_all_x_units_text.get(), x_unit.conversion_on.get(),
+                                           x_unit.convert_to_text.get(), x_unit.conversion_factor_text.get())[0])
+        return {file: [default and (edited or default) for default, edited in zip(
+            default_labels(cfg, table, file), edited_labels(table, file))] for file in table["file"].unique()}
+
+    def show(self, *_):
+        for axis, labels in enumerate(zip(*self.labels().values()) if len(self.window.folder['table']) else [()] * 4):
+            found = set(labels) - {""}
+            self.shown[axis] = ONE_LABEL_FOR_ALL if len(found) > 1 else "".join(found)
+            self.texts[axis].set(self.shown[axis])
+            self.fields[axis].config(state=NORMAL if found else DISABLED)
+
+    def clear_hint(self, axis):
+        # Nothing is written: left empty, the field shows the hint again (show).
+        if self.shown[axis] == ONE_LABEL_FOR_ALL:
+            self.shown[axis] = ""
+            self.texts[axis].set("")
+
+    def type_label(self, axis):
+        text = self.texts[axis].get()
+        if text != self.shown[axis]:
+            self.shown[axis] = text
+            self.window.folder['table'][AXIS_LABEL_COLUMNS[axis]] = text.strip()
+
+    def open_by_file(self):
+        labels = self.labels()
+        if not labels:
+            messagebox.showwarning("Axis Labels By File", "Choose a Source folder with curves first")
+            return
+
+        def use_labels(new_labels):
+            table = self.window.folder['table']
+            for file, texts in new_labels.items():
+                for column, text, old_text in zip(AXIS_LABEL_COLUMNS, texts, labels[file]):
+                    if text != old_text:
+                        table.loc[table["file"] == file, column] = text.strip()
+            self.show()
+
+        AxisLabelsByFile(labels, use_labels)
 
 
 class FormatBlock:
@@ -1110,11 +1192,11 @@ class FormatBlock:
         self.window.row_interface +=1
 
         # Window to choose how each curve is drawn: its button is alone in the row, in the center.
-        Button(self.window.content_frame, text="Manual Format", command=self.window.open_manual_format).grid(
+        Button(self.window.content_frame, text="Manual Curve Format", command=self.window.open_manual_format).grid(
             column=0, row=self.window.row_interface, pady=5, columnspan=21)
         self.window.row_interface +=1
 
-        self.window.row_interface +=1
+        self.window.axis_labels = AxisLabels(self.window)
 
         Label(self.window.content_frame, text = 'LEGEND:').grid(column=0, row=self.window.row_interface,padx = 2,
                                                                 pady=5, sticky='e')
@@ -1434,7 +1516,7 @@ class MainWindow:
             self.custom_axes.write_typed_units()
 
     def open_manual_format(self):
-        suffix = self.manual_suffix("Manual Format")
+        suffix = self.manual_suffix("Manual Curve Format")
         if suffix is not None:
             ManualFormat(self.folder['table'], suffix, self.use_edited_table)
 

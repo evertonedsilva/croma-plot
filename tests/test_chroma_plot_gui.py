@@ -1263,10 +1263,10 @@ def test_y_axes_distance_problem_is_none_for_values_in_range(text):
 
 
 @pytest.mark.parametrize("text, problem", [
-    ("abc", "Second-Third Y Axes Distance must be a number"),
-    ("", "Second-Third Y Axes Distance must be a number"),
-    ("-1", "Second-Third Y Axes Distance must be between 0 and 300"),
-    ("300.5", "Second-Third Y Axes Distance must be between 0 and 300"),
+    ("abc", "Y2-Y3 Distance must be a number"),
+    ("", "Y2-Y3 Distance must be a number"),
+    ("-1", "Y2-Y3 Distance must be between 0 and 300"),
+    ("300.5", "Y2-Y3 Distance must be between 0 and 300"),
 ])
 def test_y_axes_distance_problem_tells_what_is_wrong(text, problem):
     assert gui_rules.y_axes_distance_problem(text) == problem

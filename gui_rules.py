@@ -926,7 +926,7 @@ def y_axes_distance_problem(text):
     """Reason why the distance of the third y axis (typed in the window, in points) is not accepted, or None.
 
     It must be a number from 0 to MAX_Y_AXES_DISTANCE: a negative one would put the axis over the second one."""
-    return range_problem([("Second-Third Y Axes Distance", text, 0, MAX_Y_AXES_DISTANCE)])
+    return range_problem([("Y2-Y3 Distance", text, 0, MAX_Y_AXES_DISTANCE)])
 
 
 def selected_fractions_problem(text):

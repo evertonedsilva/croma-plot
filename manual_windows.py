@@ -22,6 +22,50 @@ FORMAT_COLUMNS = {"user_data_type": ("Data", ("numeric", "categorical")),
                   "user_line_style": ("Style", ())}
 
 
+def scrolled_frame(window, height):
+    """A canvas with a scroll bar in the window and the frame in it: the canvas is as wide as the frame, and scrolls over
+    all of it."""
+    canvas = Canvas(window, height=height, highlightthickness=0)
+    scroll_bar = Scrollbar(window, orient=VERTICAL, command=canvas.yview)
+    canvas.configure(yscrollcommand=scroll_bar.set)
+    scroll_bar.pack(side=RIGHT, fill=Y)
+    canvas.pack(side=LEFT, fill=BOTH, expand=True)
+    frame = Frame(canvas)
+    canvas.create_window((0, 0), window=frame, anchor='nw')
+    frame.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
+                                                             width=frame.winfo_reqwidth()))
+    return canvas, frame
+
+
+class AxisLabelsByFile:
+    """Window "Axis Labels By File": the labels of the axes of each file, labels (file -> [X, Y1, Y2, Y3]); an axis with no
+    curve ("") is off. OK gives the new ones to when_ok, as labels; Cancel closes with no change."""
+
+    def __init__(self, labels, when_ok):
+        self.when_ok = when_ok
+        self.window = Toplevel()
+        self.window.title("Axis Labels By File")
+        # While it is open, the main window waits.
+        self.window.grab_set()
+        buttons = Frame(self.window)
+        buttons.pack(side=BOTTOM, pady=5)
+        Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
+        Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
+        _, rows = scrolled_frame(self.window, 300)
+        for column, title in enumerate(("File", "X", "Y1", "Y2", "Y3")):
+            Label(rows, text=title).grid(row=0, column=column, padx=2, pady=(6, 1))
+        self.texts = {file: [StringVar(value=text) for text in texts] for file, texts in labels.items()}
+        for row, (file, texts) in enumerate(self.texts.items(), start=1):
+            Label(rows, text=file).grid(row=row, column=0, sticky='w', padx=5)
+            for column, text in enumerate(texts, start=1):
+                Entry(rows, textvariable=text, width=28, state=NORMAL if text.get() else DISABLED).grid(
+                    row=row, column=column, padx=2, pady=1)
+
+    def ok(self):
+        self.when_ok({file: [text.get() for text in texts] for file, texts in self.texts.items()})
+        self.window.destroy()
+
+
 class ManualWindow:
     """What "Manual Edit" and "Manual Format" have in common: a window with a scroll bar that edits a copy (draft) of the
     table of the folder, "By Curve" in all the files of each curve or "By File" only in one. The rows are the curves
@@ -54,16 +98,7 @@ class ManualWindow:
         # Marked while every curve (or column) is on; a click turns them all on or off, in all the files.
         self.all_on = BooleanVar(self.window)
         self.all_rows = shown_rows(self.draft, suffix).index
-        self.canvas = Canvas(self.window, height=400, highlightthickness=0)
-        scroll_bar = Scrollbar(self.window, orient=VERTICAL, command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=scroll_bar.set)
-        scroll_bar.pack(side=RIGHT, fill=Y)
-        self.canvas.pack(side=LEFT, fill=BOTH, expand=True)
-        self.rows_frame = Frame(self.canvas)
-        self.canvas.create_window((0, 0), window=self.rows_frame, anchor='nw')
-        # The canvas is as wide as the rows, and scrolls over all of them.
-        self.rows_frame.bind('<Configure>', lambda event: self.canvas.configure(
-            scrollregion=self.canvas.bbox('all'), width=self.rows_frame.winfo_reqwidth()))
+        self.canvas, self.rows_frame = scrolled_frame(self.window, 400)
 
     def change_mode(self):
         self.show_rows()
@@ -453,16 +488,7 @@ class ChooseFractions:
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
         Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
 
-        canvas = Canvas(self.window, height=300, highlightthickness=0)
-        scroll_bar = Scrollbar(self.window, orient=VERTICAL, command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll_bar.set)
-        scroll_bar.pack(side=RIGHT, fill=Y)
-        canvas.pack(side=LEFT, fill=BOTH, expand=True)
-        boxes = Frame(canvas)
-        canvas.create_window((0, 0), window=boxes, anchor='nw')
-        # The canvas is as wide as the boxes, and scrolls over all of them.
-        boxes.bind('<Configure>', lambda event: canvas.configure(scrollregion=canvas.bbox('all'),
-                                                                 width=boxes.winfo_reqwidth()))
+        _, boxes = scrolled_frame(self.window, 300)
         boxes.columnconfigure(tuple(range(self.COLUMNS)), minsize=80)
         for index, (name, mark) in enumerate(self.marks.items()):
             Checkbutton(boxes, text=name, variable=mark).grid(row=index // self.COLUMNS, column=index % self.COLUMNS,
@@ -486,7 +512,7 @@ class ManualFormat(ManualWindow):
     """Window "Manual Format": the name of each curve (or column) and how it is drawn (FORMAT_COLUMNS). A choice is
     written in the copy of the table as soon as it is made (set_drawing). The first column, "Enable", turns each curve on
     or off for the plot, as in "Manual Edit" (see add_on_off_box): the fields of a curve that is off are locked."""
-    title = "Manual Format"
+    title = "Manual Curve Format"
 
     def __init__(self, table, suffix, when_ok):
         super().__init__(table, suffix, when_ok)
@@ -696,6 +722,6 @@ class ManualFormat(ManualWindow):
             if self.draft.loc[rows, "user_enabled"].any() and problem():
                 # The name as it is now: it may have been typed in this window.
                 name = format_rows(self.draft.loc[rows], self.suffix)[0][0]
-                messagebox.showwarning("Manual Format", f"{name}: {problem()}", parent=self.window)
+                messagebox.showwarning(self.title, f"{name}: {problem()}", parent=self.window)
                 return
         super().ok()

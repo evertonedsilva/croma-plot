@@ -878,6 +878,25 @@ def write_asc(folder, name, curves):
     return path
 
 
+@pytest.mark.parametrize("raw_col_names", [False, True])
+@pytest.mark.parametrize("custom", [False, True])
+def test_the_axes_have_their_default_labels_or_the_ones_of_the_user(tmp_path, monkeypatch, custom, raw_col_names):
+    path = write_asc(tmp_path, "run.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU"),
+                                           ("Cond", "ml", "mS/cm")])
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, raw_col_names=raw_col_names, custom_y_axes=custom)
+    table = window_table(PlotConfig(x_unit="ml"), tmp_path)
+    table["user_y1"], table["user_y2"] = table["user_kind"] == "UV", table["user_kind"] == "Cond"
+
+    def labels():
+        figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+        plt.close(figure)
+        return [figure.axes[0].get_xlabel(), *(axes.get_ylabel() for axes in figure.axes)]
+
+    assert labels() == plotting.default_labels(cfg, table, "run.asc")[:3]
+    table[["user_x_label", "user_y2_label"]] = ["My x", "My y2"]
+    assert labels() == ["My x", plotting.default_labels(cfg, table, "run.asc")[1], "My y2"]
+
+
 def test_no_curve_message_gives_the_warnings_of_the_file_as_the_reason():
     assert no_curve_message(["280 nm is in min, not ml", "no fraction data"]) == \
         "nothing to plot: 280 nm is in min, not ml; no fraction data"

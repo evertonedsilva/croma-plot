@@ -111,7 +111,7 @@ python tests/update_reference_images.py
 | File | Purpose |
 | --- | --- |
 | `chroma_plot_gui.py` | Main window (Tkinter): each block is a class |
-| `manual_windows.py` | The windows Manual Edit and Manual Format |
+| `manual_windows.py` | The windows Manual Curve Edit and Manual Curve Format |
 | `gui_rules.py` | What the windows calculate and check |
 | `plotting.py` | Plotting |
 | `reader.py` | Reads exported files and finds the curve columns |

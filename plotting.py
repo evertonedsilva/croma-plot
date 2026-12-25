@@ -8,7 +8,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import read_export_file, column_key, NO_UNIT, CURVE, COLUMN
+from reader import AXIS_LABEL_COLUMNS, read_export_file, column_key, NO_UNIT, CURVE, COLUMN
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -784,6 +784,64 @@ def file_x_column(columns_table, table_file, number):
     return rows["column_id"].iloc[0] if not rows.empty else ""
 
 
+def edited_labels(table, table_file):
+    """The labels that the user gave to the axes of a file: [X, Y1, Y2, Y3], "" for the one of the plot."""
+    return table.loc[table["file"] == table_file, AXIS_LABEL_COLUMNS].iloc[0].tolist()
+
+
+def plotted_rows(cfg, table, table_file):
+    """The rows of the curves of a file that are on and whose x axis is in the unit of the plot (see chroma_plotting), and
+    this unit."""
+    rows = table[(table["file"] == table_file) & table["user_enabled"].astype(bool)]
+    units = rows["user_x_unit"].replace(NO_UNIT, cfg.x_unit or NO_UNIT)
+    plot_unit = cfg.x_unit or NO_UNIT
+    if cfg.x_unit and cfg.convert_x_unit:
+        plot_unit = cfg.convert_to_unit
+        units = units.replace(cfg.x_unit, plot_unit)
+    return rows[units == plot_unit], plot_unit
+
+
+def standard_axes(rows):
+    """The curves of the standard plot in the order of the y axes (see axis_order): 'abs', 'cond'... -> its rows."""
+    found = {curve: rows[rows["user_kind"] == kind]
+             for curve, kind in (('abs', "UV"), ('cond', "Cond"), ('grad', "Conc"), ('frac', "Fraction"))}
+    return {curve: found[curve] for curve in axis_order({curve for curve in found if not found[curve].empty})}
+
+
+def default_labels(cfg, table, table_file):
+    """The labels that the plot gives to the axes of a file, [X, Y1, Y2, Y3], "" for an axis with no curve. They come only
+    from the table: a curve that the data leaves out (e.g. a gradient that never leaves 0 %) still has its label."""
+    if cfg.custom_y_axes and cfg.free_x:
+        pairs = [(file_x_column(table, table_file, number), axis_columns(table, table_file, number))
+                 for number in (1, 2, 3)]
+        x_label = free_x_axis_label([free_name_and_unit(cfg, table, table_file, x) for x, columns in pairs
+                                     if x and columns])
+        return [x_label, *(y_axis_label([free_name_and_unit(cfg, table, table_file, column) for column in columns])
+                           if x else "" for x, columns in pairs)]
+    labels = LABEL_TRANSLATIONS.get(cfg.lang, LABEL_TRANSLATIONS['en'])
+    rows, plot_unit = plotted_rows(cfg, table, table_file)
+
+    def curves_label(rows):
+        return y_axis_label(list(zip(rows[f"user_full_name{CURVE}"], rows["user_unit"])))
+
+    def standard_label(curve, rows):
+        if curve == 'frac':
+            return y_axis_label([(labels['frac'], 'num')])
+        if curve == 'abs':
+            rows = rows.sort_values("user_wavelength", key=partial(pd.to_numeric, errors='coerce'))
+        if cfg.raw_col_names:
+            return curves_label(rows)
+        if curve == 'abs':
+            return absorbance_axis_label(labels, list(rows["user_wavelength"]), rows["user_unit"])
+        return name_with_units(labels[curve], rows["user_unit"])
+
+    if cfg.custom_y_axes:
+        y_labels = [curves_label(rows[rows[f"user_y{number}"].astype(bool)]) for number in (1, 2, 3)]
+    else:
+        y_labels = [standard_label(curve, found) for curve, found in standard_axes(rows).items()]
+    return [elution_axis_label(labels, plot_unit) if any(y_labels) else "", *y_labels, "", "", ""][:4]
+
+
 def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
     """Make the figure of the free x axis: the y columns of each pair against its x column (see
     find_free_x_pairs), all the x columns on one x axis, and the y axes as in draw_y_axes.
@@ -810,7 +868,8 @@ def draw_free_x_axes(cfg, data_raw, warn, file_name, columns_table, table_file):
     x_columns = [volume for found in axes_curves for _, volume, _, _ in found]
     x_label = free_x_axis_label([free_name_and_unit(cfg, columns_table, table_file, column)
                                  for column in x_columns])
-    return draw_y_axes(cfg, data_raw, axes_curves, x_label, table_styles(columns_table, table_file), warn)
+    return draw_y_axes(cfg, data_raw, axes_curves, x_label, table_styles(columns_table, table_file), warn,
+                       edited_labels(columns_table, table_file))
 
 
 def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, curves_table, table_file):
@@ -855,16 +914,16 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
     if not any(axes_curves):
         raise ValueError(f"none of the chosen curves in {file_name}")
     return draw_y_axes(cfg, data, axes_curves, elution_axis_label(labels, elution_unit),
-                       table_styles(curves_table, table_file), warn)
+                       table_styles(curves_table, table_file), warn, edited_labels(curves_table, table_file))
 
 
-def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
+def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn, edited):
     """Make the figure with the curves of Y1 (left), Y2 (right) and Y3 (further right).
 
     axes_curves has, for each y axis, its curves as (name, x column, y column, unit); at least one curve.
-    x_label is the label of the x axis. Each axis has its own typed limits. styles are y column -> CurveStyle (see
-    table_styles). Returns what was drawn, for the legend. Raises ValueError when no curve can be drawn (see
-    drawable_curves).
+    x_label is the label of the x axis; the ones that the user gave (edited, see edited_labels) take the place of the
+    automatic ones. Each axis has its own typed limits. styles are y column -> CurveStyle (see table_styles). Returns
+    what was drawn, for the legend. Raises ValueError when no curve can be drawn (see drawable_curves).
     """
     data_raw = data_raw.copy()
     names = {column: name for found in axes_curves for name, _, column, _ in found}
@@ -882,7 +941,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
-    main_axes.set_xlabel(x_label, **axis_label_style(cfg))
+    main_axes.set_xlabel(edited[0] or x_label, **axis_label_style(cfg))
     # Y1 is the main axes, so it always exists: with no curve, its numbers and label are hidden, and its line
     # stays, so the box of the graphic stays closed. Y2 and Y3 stay where they are (the user may want the
     # curves on the right on purpose).
@@ -901,7 +960,7 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn):
         # Y3 goes further right, so it doesn't overlap Y2.
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
-        axis_label = y_axis_label([(name, unit) for name, _, _, unit in found])
+        axis_label = edited[position] or y_axis_label([(name, unit) for name, _, _, unit in found])
         curves = [(name, volume, column) for name, volume, column, _ in found]
         # The names of the categorical curves have no y value: the axis is the one of the numeric curves, or, with none,
         # from 0 to 1.
@@ -1197,9 +1256,13 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
 
     plt.figure(figsize=(cfg.fig_width_cm * 0.3937, cfg.fig_height_cm * 0.3937))
     main_axes = plt.gca()
-    main_axes.set_xlabel(elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
+    x_label, *y_labels = edited_labels(table, os.path.basename(file_path))
+    main_axes.set_xlabel(x_label or elution_axis_label(labels, elution_unit), **axis_label_style(cfg))
+    # The labels of the user go with their curves: a curve that the data left out does not change the ones of the others.
+    y_labels = dict(zip(standard_axes(plotted_rows(cfg, table, os.path.basename(file_path))[0]), y_labels))
 
     legend_items = draw(cfg, file, labels, order[0], main_axes, y1_axis)
+    main_axes.set_ylabel(y_labels.get(order[0]) or main_axes.get_ylabel())
 
     # Before the right axes are made: the bars are drawn on the current axes, Y1.
     if plot_frac:
@@ -1227,6 +1290,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
         legend_items += draw(cfg, file, labels, curve, axes, automatic_axis(file, curve))
+        axes.set_ylabel(y_labels.get(curve) or axes.get_ylabel())
 
     save_plot(cfg, legend_items, file_name, destination_dir, output_name)
     return file_warnings

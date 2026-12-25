@@ -81,6 +81,31 @@ def test_refresh_reads_the_folder_again(use_window, tmp_path):
     use_window(WITH_UNITS, steps)
 
 
+def test_axis_labels_show_the_defaults_and_can_be_edited_for_all_or_by_file(use_window):
+    def steps(window):
+        frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
+        fields = widgets(frame, tkinter.Entry)
+
+        def shown():
+            return [field.get() for field in fields]
+
+        assert shown() == ["Elution (mL)", "Absorbance 280nm (mAU)", "Conductivity (mS/cm)", ""]
+        assert [field["state"] for field in fields] == ["normal"] * 3 + ["disabled"]
+        fields[1].delete(0, "end")
+        fields[1].insert(0, "My UV")
+        named(window, tkinter.Button, "Axis Labels By File").invoke()
+        by_file = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        x, y1, _, _ = widgets(by_file, tkinter.Entry)
+        assert (x.get(), y1.get()) == ("Elution (mL)", "My UV")
+        x.insert("end", " x")
+        # Erased: it goes back to the default.
+        y1.delete(0, "end")
+        named(by_file, tkinter.Button, "OK").invoke()
+        assert shown() == ["Elution (mL) x", "Absorbance 280nm (mAU)", "Conductivity (mS/cm)", ""]
+
+    use_window(WITH_UNITS, steps)
+
+
 def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
     def steps(window):
         named(window, tkinter.Radiobutton, "CUSTOM XY").invoke()
@@ -100,7 +125,7 @@ def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
 
 
 @pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
-@pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Format"])
+@pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, mode):
     def steps(window):
         named(window, tkinter.Radiobutton, mode).invoke()
@@ -117,7 +142,7 @@ def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title
 
 def test_enable_of_manual_format_locks_the_curve_and_unmarks_its_option(use_window):
     def steps(window):
-        named(window, tkinter.Button, "Manual Format").invoke()
+        named(window, tkinter.Button, "Manual Curve Format").invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         # The UV, then the Cond.
         enable_all, uv, cond = widgets(manual, tkinter.Checkbutton)
