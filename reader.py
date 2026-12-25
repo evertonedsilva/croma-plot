@@ -1,10 +1,26 @@
-"""Reading of exported chromatography files (.txt or .asc, tab-separated)."""
+"""Reading of exported chromatography files (EXTENSIONS)."""
+import csv
 import os
 import re
 from collections import Counter, namedtuple
+from dataclasses import dataclass
 from itertools import islice
 
 import pandas as pd
+
+# The files of a folder that are read.
+EXTENSIONS = ('.txt', '.asc', '.csv')
+
+
+@dataclass(frozen=True)
+class ImportOptions:
+    """How the files are read ("Import Options"): the number of header lines (None: found by itself, see
+    find_header_size), the character between the cells (" ": any number of spaces; None: see find_separator) and the
+    encoding (None: UTF-16 with its mark at the start of the file, else Latin-1)."""
+    header_lines: int | None = None
+    separator: str | None = None
+    encoding: str | None = None
+
 
 # How many lines at the start of a file are looked at to find where the header ends.
 HEADER_SEARCH_LINES = 20
@@ -332,20 +348,46 @@ def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=Fals
     return new_columns
 
 
-def read_header(file_path):
-    """Read the header of an exported file and return (encoding, header_size, columns).
+def split_cells(line, separator):
+    """The cells of a line. Only with a separator that is not the tab the quotes around a cell are taken out."""
+    if separator == "\t":
+        return line.split("\t")
+    return (line.split() if separator == " " else next(csv.reader([line], delimiter=separator), [])) or [""]
+
+
+def find_separator(lines):
+    """The character between the cells of the first lines of a file: the tab if there is one; else the first that puts a
+    number at the start of the last line and something after it (for the spaces, only numbers); else the tab."""
+    last_line = next((line for line in reversed(lines) if line.strip()), "")
+    for separator in () if any("\t" in line for line in lines) else (";", "|", " ", ","):
+        cells = split_cells(last_line, separator)
+        if len(cells) > 1 and all(map(is_number, cells if separator == " " else cells[:1])):
+            return separator
+    return "\t"
+
+
+def read_header(file_path, options=ImportOptions()):
+    """Read the header of an exported file and return (encoding, separator, header_size, columns).
 
     columns are the cells of each column (see header_columns), as wide as the data, with the
     columns that have no header too. Raises ValueError if the file is not an export (see read_export_file).
     """
     # UTF-16 files start with a byte order mark; older exports are plain text.
-    with open(file_path, 'rb') as file:
-        encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
+    encoding = options.encoding
+    if encoding is None:
+        with open(file_path, 'rb') as file:
+            encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
     with open(file_path, encoding=encoding) as file:
         # The lines to find the header and, after it, the lines of data to check: read once.
-        first_lines = [line.rstrip('\r\n').split('\t')
-                       for line in islice(file, HEADER_SEARCH_LINES + DATA_CHECK_LINES)]
-    header_size = find_header_size(first_lines[:HEADER_SEARCH_LINES])
+        first_lines = [line.rstrip('\r\n')
+                       for line in islice(file, (options.header_lines or HEADER_SEARCH_LINES) + DATA_CHECK_LINES)]
+    separator = options.separator or find_separator(first_lines)
+    first_lines = [split_cells(line, separator) for line in first_lines]
+    header_size = options.header_lines
+    if header_size is None:
+        header_size = find_header_size(first_lines[:HEADER_SEARCH_LINES])
+    elif len(first_lines) <= header_size:
+        raise ValueError(f"no data after {header_size} header lines")
     check_first_x_column(take_data_lines(first_lines, header_size))
     header_lines = first_lines[:header_size]
     first_header_line = len(exclude_monotone_line(header_lines))
@@ -354,25 +396,25 @@ def read_header(file_path):
     width = max(len(cells) for cells in first_lines[header_size:])
     if header_size == 0:
         # No header: a column with data is named by its letter, in one word, so no part of it is taken as a unit.
-        return encoding, 0, [(f"Column_{column_letter(j)}" if any("".join(cells[j:j + 1]).strip() for cells in first_lines)
+        return encoding, separator, 0, [(f"Column_{column_letter(j)}" if any("".join(cells[j:j + 1]).strip() for cells in first_lines)
                               else '',) for j in range(width)]
-    return encoding, header_size, header_columns(header_lines[first_header_line:], width)
+    return encoding, separator, header_size, header_columns(header_lines[first_header_line:], width)
 
 
-def read_header_columns(file_path):
+def read_header_columns(file_path, options=ImportOptions()):
     """The cells of each column of the header of an exported file (see header_columns), as a header-only
     reading gives them: the columns with no header at the end are left out (the tab at the end of every line), since
     no data is read to keep them. The ones in the middle are kept, as the reading of the whole file keeps them (see
     drop_empty_columns): otherwise the pairs after them would not be the same.
     """
-    _, _, columns = read_header(file_path)
+    *_, columns = read_header(file_path, options)
     kept = len(columns)
     while kept and not any(columns[kept - 1]):
         kept -= 1
     return columns[:kept]
 
 
-def read_export_file(file_path, column_ids=False, rows=None):
+def read_export_file(file_path, column_ids=False, rows=None, options=ImportOptions()):
     """Read an exported file and return a DataFrame with single-level columns.
 
     column_ids: the columns are named by their letters ("A", "B"...: see column_letter), as the column_id of the
@@ -391,13 +433,14 @@ def read_export_file(file_path, column_ids=False, rows=None):
     Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
     header that starts with text instead of a number (see check_first_x_column) is "invalid char (line N)".
     """
-    encoding, header_size, columns = read_header(file_path)
+    encoding, separator, header_size, columns = read_header(file_path, options)
     # The data only: pandas does not read the header, so the width is the one of the data (with a
     # header it could take the first column as the index when the data is wider) and a repeated
     # name gets no ".1". The names come from the header cells read above.
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
     df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
-                       skipinitialspace=True, nrows=rows)
+                       skipinitialspace=True, nrows=rows,
+                       sep=r'\s+' if separator == " " else separator)
     df, columns = drop_empty_columns(df, columns)
     if column_ids:
         df.columns = [column_letter(position) for position in range(len(columns))]
@@ -681,11 +724,11 @@ def table_wavelengths(table):
     return sorted(set(table.loc[uv_with_wavelength, "user_wavelength"]), key=int)
 
 
-def scan_folder(folder):
-    """Return (unreadable, file_count, units, table) of the .txt/.asc files in folder.
+def scan_folder(folder, options=ImportOptions()):
+    """Return (unreadable, file_count, units, table) of the files in folder (EXTENSIONS), read with the options.
 
     unreadable are the files that could not be read, as (file name, error message); they do not stop the others.
-    file_count is how many .txt/.asc files the folder has, readable or not. units are the units of
+    file_count is how many of these files the folder has, readable or not. units are the units of
     the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
     of a file is the one find_elution_unit gives; a file with no unit has none.
     table (TABLE_COLUMNS) has a row for each column of every file read with all_x (for the free x and y columns), in
@@ -705,14 +748,14 @@ def scan_folder(folder):
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
-        if name.lower().endswith(('.txt', '.asc')):
+        if name.lower().endswith(EXTENSIONS):
             file_count += 1
             try:
                 # Only the header: reading whole files could freeze the window.
                 # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets
                 # the unit that the user chose.
                 # The header is read once; the sets of names below come from it.
-                header = read_header_columns(os.path.join(folder, name))
+                header = read_header_columns(os.path.join(folder, name), options)
                 columns = new_column_names(header)
                 # The same columns, in the same order, named with all the words of the header (full_names).
                 full_columns = new_column_names(header, full_names=True)

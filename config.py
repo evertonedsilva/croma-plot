@@ -1,9 +1,13 @@
 """Plot settings. Defaults match the initial values shown in the GUI."""
 from dataclasses import dataclass
 
+from reader import ImportOptions
+
 
 @dataclass
 class PlotConfig:
+    import_options: ImportOptions = ImportOptions()  # how the files are read
+
     # Output
     plot_pdf: bool = True
     plot_png: bool = True

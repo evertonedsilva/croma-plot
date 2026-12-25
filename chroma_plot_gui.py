@@ -8,7 +8,7 @@ from tkinter import ttk
 
 from config import PlotConfig
 from plotting import check_and_process_files_to_plot, default_labels, edited_labels
-from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, NO_UNIT, read_export_file,
+from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, ImportOptions, NO_UNIT, read_export_file,
                     scan_folder, table_wavelengths)
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_names, curve_label, custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
@@ -25,7 +25,7 @@ from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_
                        single_choice_button_text,
                        standard_rows, table_x_units, title_distance_problem, toggle_choice, uv_options,
                        without_field_name, x_choice_button_text, x_unit_settings, y_axes_distance_problem)
-from manual_windows import AxisLabelsByFile, ManualEdit, ManualFormat, MarksFormat, NamesFormat, pick_fractions
+from manual_windows import AxisLabelsByFile, ImportOptionsWindow, ManualEdit, ManualFormat, MarksFormat, NamesFormat, pick_fractions
 
 # Fixed width (in characters) of the button that opens a list, and the longest name shown on it, so
 # "Select ..." always fits.
@@ -182,6 +182,9 @@ class Folders:
         self.refresh_button = Button(source_row, text="Refresh", state=DISABLED,
                                      command=self.window.update_wavelength_list)
         self.refresh_button.pack(side=LEFT, padx=(10, 0))
+        self.import_options = ImportOptions()
+        Button(source_row, text="Import Options", command=lambda: ImportOptionsWindow(
+            self.import_options, self.use_import_options)).pack(side=LEFT, padx=(10, 0))
         self.join_files = BooleanVar(value=False)
         Checkbutton(source_row, text="Join All Files", variable=self.join_files).pack(side=LEFT, padx=(15, 0))
 
@@ -229,6 +232,12 @@ class Folders:
         if select_directory(self.source_dir_var):
             self.source_chosen.set(True)
             self.refresh_button.config(state=NORMAL)
+            self.window.update_wavelength_list()
+
+    def use_import_options(self, options):
+        """OK in "Import Options": the folder, if there is one, is read again with them."""
+        self.import_options = options
+        if self.source_chosen.get():
             self.window.update_wavelength_list()
 
     def choose_destination_directory(self):
@@ -526,7 +535,8 @@ class PlotOptions:
         # The files are read only at the first click, and again after a new folder or "Manual Edit" (found_fractions).
         if self.found_fractions is None:
             self.found_fractions = folder_fractions(self.window.folder['table'],
-                                                    self.window.folders.source_dir_var.get())
+                                                    self.window.folders.source_dir_var.get(),
+                                                    self.window.folders.import_options)
         pick_fractions(self.found_fractions, self.fraction_names_user)
 
     def keep_plot_options_by_mode(self, opened):
@@ -1383,7 +1393,8 @@ class DataBlock:
             return
         file = self.file_box.get()
         try:
-            data = read_export_file(os.path.join(self.window.folders.source_dir_var.get(), file), True, self.ROWS)
+            data = read_export_file(os.path.join(self.window.folders.source_dir_var.get(), file), True, self.ROWS,
+                                    self.window.folders.import_options)
         except Exception as error:
             messagebox.showwarning("Data visualization", f"{file}: {error}")
             return
@@ -1502,7 +1513,7 @@ class MainWindow:
 
     def update_wavelength_list(self):
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        unreadable, file_count, _, table = scan_folder(self.folders.source_dir_var.get())
+        unreadable, file_count, _, table = scan_folder(self.folders.source_dir_var.get(), self.folders.import_options)
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
@@ -1550,7 +1561,7 @@ class MainWindow:
             copy_full_names(self.folder['table'])
             self.edit_state['edit_window_opened'] = True
         ManualEdit(self.folder['table'], suffix, self.use_edited_table, self.options.plot_mode.get() == 'custom',
-                   self.options.use_file_units.get(), self.folders.source_dir_var.get())
+                   self.options.use_file_units.get(), self.folders.source_dir_var.get(), self.folders.import_options)
 
     def use_edited_table(self, table):
         """OK in "Manual Edit" or "Manual Format": its table is the one of the folder, and the main window follows it."""
@@ -1678,6 +1689,7 @@ class MainWindow:
 
         parameters['plot_png']=self.folders.plot_png.get()
         parameters['join_files'] = self.folders.join_files.get()
+        parameters['import_options'] = self.folders.import_options
 
         parameters['plot_resolution']=self.folders.plot_resolution.get()
 

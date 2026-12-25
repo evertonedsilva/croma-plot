@@ -4,10 +4,11 @@ import os
 import pytest
 from matplotlib.testing.compare import compare_images
 
-from update_reference_images import plot_example, CUSTOM_EXAMPLE, CUSTOM_REFERENCE_DIR
+from update_reference_images import plot_example, CUSTOM_EXAMPLE, CUSTOM_REFERENCE_DIR, NO_HEADER_EXAMPLE
 
 REFERENCE_DIR = "tests/reference"
-EXAMPLE_PATHS = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
+EXAMPLE_PATHS = [path for path in glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
+                 if not path.endswith(NO_HEADER_EXAMPLE)]
 
 
 def example_name(path):
@@ -28,6 +29,11 @@ def test_plot_matches_reference_image(path, tmp_path):
     # compare_images returns None when the images match.
     # Small tolerance: ignores tiny pixel differences between machines.
     assert compare_images(expected, actual, tol=2) is None
+
+
+def test_the_example_with_no_header_has_nothing_to_plot_with_the_default_settings(tmp_path):
+    with pytest.raises(ValueError, match="nothing to plot"):
+        plot_example(os.path.join("examples", NO_HEADER_EXAMPLE), tmp_path)
 
 
 def test_custom_plot_matches_reference_image(tmp_path):

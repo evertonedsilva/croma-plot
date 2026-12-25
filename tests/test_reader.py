@@ -668,6 +668,32 @@ def test_a_file_with_no_header_keeps_its_first_line_and_names_the_columns_by_the
     assert scan_folder(tmp_path)[3]["full_name"].tolist() == ["Column_A", "Column_B", "Column_C", "Column_D"]
 
 
+@pytest.mark.parametrize("separator, text", [(",", '"UV, 1_280",\nml,mAU\n0.5,10\n1.5,20\n'),
+                                             (";", "UV, 1_280;\nml;mAU\n0,5;10\n1,5;20\n"),
+                                             (" ", "ml  mAU\n0,5  10\n1,5  20\n"), ("|", "UV|\nml|mAU\n0,5|10\n1,5|20\n")])
+def test_import_options_read_other_separators_in_a_csv(tmp_path, separator, text):
+    (tmp_path / "a.csv").write_text(text, encoding="latin-1")
+    # Chosen in the window, or found by itself.
+    for options in (reader.ImportOptions(separator=separator), reader.ImportOptions()):
+        assert read_export_file(tmp_path / "a.csv", True, options=options).values.tolist() == [[0.5, 10], [1.5, 20]]
+        table = scan_folder(tmp_path, options)[3]
+        assert table["unit"].tolist() == ["ml", "mAU"] and table["user_kind"].tolist() == ["", "UV"]
+
+
+@pytest.mark.parametrize("lines, separator", [(["UV; 1", "0,5\t1;5"], "\t"), (["ml,mAU", "0,10", ""], ","), (["text"], "\t")])
+def test_find_separator_prefers_the_tab(lines, separator):
+    assert reader.find_separator(lines) == separator
+
+
+def test_import_options_have_the_header_lines_and_the_encoding(tmp_path):
+    (tmp_path / "a.txt").write_text("1\t2\nFração\t\nml\tmAU\n0\t5\n1\t6\n", encoding="utf-8")
+    options = reader.ImportOptions(header_lines=3, encoding="utf-8-sig")
+    assert read_export_file(tmp_path / "a.txt", True, options=options).values.tolist() == [[0, 5], [1, 6]]
+    assert "Fração" in scan_folder(tmp_path, options)[3]["full_name"].iloc[0]
+    unreadable = scan_folder(tmp_path, reader.ImportOptions(header_lines=9))[0]
+    assert unreadable == [("a.txt", "no data after 9 header lines")]
+
+
 def test_table_wavelengths_of_an_empty_table_is_empty():
     assert reader.table_wavelengths(reader.empty_table()) == []
 
@@ -1075,7 +1101,8 @@ def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monk
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
     header_reads = []
     original = reader.read_header_columns
-    monkeypatch.setattr(reader, "read_header_columns", lambda path: header_reads.append(path) or original(path))
+    monkeypatch.setattr(reader, "read_header_columns",
+                        lambda path, options: header_reads.append(path) or original(path, options))
     monkeypatch.setattr(reader, "read_export_file", lambda *args, **kwargs: pytest.fail("whole file reading"))
     scan_folder(tmp_path)
     assert len(header_reads) == 2

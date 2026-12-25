@@ -83,6 +83,22 @@ def test_data_shows_the_first_rows_of_the_file_with_the_letters_and_the_headers(
     use_window("UV 1_280\t\nml\tmAU\n" + "\n".join(f"{i},0\t{i},5" for i in range(50)), steps)
 
 
+def test_import_options_read_the_folder_again_with_them(use_window):
+    def steps(window):
+        named(window, tkinter.Button, "Import Options").invoke()
+        # The separator of the file is not found by itself: the report of the folder is open too.
+        opened = next(child for child in window.winfo_children()
+                      if isinstance(child, tkinter.Toplevel) and child.title() == "Import Options")
+        named(opened, tkinter.Radiobutton, "Other").invoke()
+        other = named(opened, tkinter.Radiobutton, "Other").master.pack_slaves()[-1]
+        other.delete(0, "end")
+        other.insert(0, "~")
+        named(opened, tkinter.Button, "OK").invoke()
+        assert any("280" in button["text"] for button in widgets(window, tkinter.Menubutton))
+
+    use_window(WITH_UNITS.replace("\t", "~"), steps)
+
+
 def test_refresh_reads_the_folder_again(use_window, tmp_path):
     def steps(window):
         (tmp_path / "run.asc").write_text(WITH_UNITS.replace("280", "254"), encoding="latin-1")

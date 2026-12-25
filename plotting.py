@@ -8,7 +8,7 @@ import os
 import math
 from dataclasses import dataclass, field, replace
 from functools import partial
-from reader import AXIS_LABEL_COLUMNS, read_export_file, column_key, NO_UNIT, CURVE, COLUMN
+from reader import AXIS_LABEL_COLUMNS, EXTENSIONS, read_export_file, column_key, NO_UNIT, CURVE, COLUMN
 
 # Texts shown in the plot, by language.
 LABEL_TRANSLATIONS = {
@@ -1110,7 +1110,7 @@ def join_files(cfg, source_dir, table, name, failures):
     all_data, all_rows, labels = [], [], {}
     for file, rows in table.groupby("file", sort=False):
         try:
-            data = read_export_file(os.path.join(source_dir, file), column_ids=True)
+            data = read_export_file(os.path.join(source_dir, file), column_ids=True, options=cfg.import_options)
         except Exception as error:
             failures.append((file, str(error)))
             continue
@@ -1156,13 +1156,13 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         # Free x axis: the columns chosen are found by the column_id of the table, and a column with no unit takes
         # the unit chosen in the config only in the labels. "Correct All X Units To" and the conversion are not
         # used: with no pairs, they would change columns that may be y.
-        data = read_export_file(file_path, column_ids=True)
+        data = read_export_file(file_path, column_ids=True, options=cfg.import_options)
         legend_items = draw_free_x_axes(cfg, data, warn, file_name, table, os.path.basename(file_path))
         save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
     # Every file is read the same way: the columns named by their letters, as the column_id of the table.
-    df_data_raw = read_export_file(file_path, column_ids=True) if data is None else data
+    df_data_raw = read_export_file(file_path, column_ids=True, options=cfg.import_options) if data is None else data
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
 
     # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),
@@ -1363,7 +1363,7 @@ def settings_problem(cfg):
 
 
 def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None):
-    """Plot every .txt and .asc file of source_dir, saving the plots in destination_dir.
+    """Plot every file (EXTENSIONS) of source_dir, saving the plots in destination_dir.
 
     table: the table of source_dir for the mode of the plot (see scan_folder), given to chroma_plotting.
 
@@ -1391,16 +1391,16 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
     #options-------------------------------------------------------------------------
     # Get the list of files in the folder
     file_list = os.listdir(source_dir)
-    # A folder with .txt and .asc files: every image keeps the extension of its file, so "a.txt" and "a.asc" do not
+    # A folder with files of more than one extension: every image keeps the extension of its file, so "a.txt" and "a.asc" do not
     # save over each other.
-    mixed = all(any(name.lower().endswith(extension) for name in file_list) for extension in ('.txt', '.asc'))
+    mixed = sum(any(name.lower().endswith(extension) for name in file_list) for extension in EXTENSIONS) > 1
     # Loop over the list of files and apply the function to each file
     # Returns two lists: (file name, error message) for the files that failed and
     # (file name, warning) for the files plotted with a warning.
     failures = []
     warnings = []
     for file_name in file_list:
-        if file_name.lower().endswith(('.txt', '.asc')):
+        if file_name.lower().endswith(EXTENSIONS):
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:

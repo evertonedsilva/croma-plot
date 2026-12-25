@@ -1974,7 +1974,7 @@ def test_the_standard_and_custom_modes_read_the_file_always_the_same_way(tmp_pat
     monkeypatch.setattr(plotting, "read_export_file", stop_after_reading)
     with pytest.raises(ValueError):
         chroma_plotting(PlotConfig(x_unit="ml", plot_pdf=False, **changes), "any.asc", tmp_path)
-    assert calls == [{"column_ids": True}]
+    assert calls == [{"column_ids": True, "options": reader.ImportOptions()}]
 
 
 def custom_config(**changes):

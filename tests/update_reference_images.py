@@ -30,6 +30,8 @@ REFERENCE_DIR = os.path.join(ROOT, "tests", "reference")
 # The example of the custom mode, whose image is in its own folder: it has the name of the standard one.
 CUSTOM_EXAMPLE = os.path.join(ROOT, "examples", "Desalting HiPrep.txt")
 CUSTOM_REFERENCE_DIR = os.path.join(REFERENCE_DIR, "custom")
+# The example with no image: with no header its curves have no type, and the default settings plot nothing.
+NO_HEADER_EXAMPLE = "Superdex 200 No Header.asc"
 
 
 def plot_example(path, destination, custom=False):
@@ -56,6 +58,7 @@ def plot_example(path, destination, custom=False):
 if __name__ == "__main__":
     os.makedirs(CUSTOM_REFERENCE_DIR, exist_ok=True)
     for path in glob.glob(os.path.join(ROOT, "examples", "*.txt")) + glob.glob(os.path.join(ROOT, "examples", "*.asc")):
-        plot_example(path, REFERENCE_DIR)
+        if not path.endswith(NO_HEADER_EXAMPLE):
+            plot_example(path, REFERENCE_DIR)
     plot_example(CUSTOM_EXAMPLE, CUSTOM_REFERENCE_DIR, custom=True)
     print("Reference images saved in", REFERENCE_DIR)

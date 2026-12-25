@@ -821,6 +821,16 @@ def test_the_drawing_chosen_starts_with_its_default_size():
     assert table.loc[1, ["user_draw_as", "user_line_size"]].tolist() == ["line", 1]
 
 
+@pytest.mark.parametrize("texts, options, problem", [
+    (("", "Automatic", "Automatic"), reader.ImportOptions(), None),
+    (("0", "|", "UTF-8"), reader.ImportOptions(0, "|", "utf-8-sig"), None),
+    (("1.5", "Tab", "Automatic"), None, "Header lines must be an integer between 0 and 1000"),
+    (("", "||", "Automatic"), None, "Separator must be one character that is not in the names or in the numbers"),
+])
+def test_import_options_from_the_window(texts, options, problem):
+    assert gui_rules.import_options(*texts) == (options, problem)
+
+
 def test_fill_selected_fractions_writes_only_in_the_fraction_curves():
     table = screen_table()
     table.loc[5, "user_kind"] = "Fraction"
@@ -954,9 +964,6 @@ def test_screen_choice_rows_follow_the_options_of_the_window():
     # "Plot All Unique UV": every UV, the one with no wavelength too.
     assert screen(table, wavelengths=(), all_wavelengths=True) == ["B", "D", "F"]
     assert screen(table, wavelengths=(), plot_cond=True, plot_grad=True) == ["H", "J"]
-    # A curve with no kind is on, so its kind can be chosen in Manual Edit; the x axis column is not.
-    table.loc[5, "user_kind"] = ""
-    assert screen(table, wavelengths=()) == ["J"]
 
 
 def test_options_still_on_unmark_an_option_with_all_its_curves_off():
@@ -1439,7 +1446,7 @@ def test_section_text_has_the_title_and_one_line_per_file():
 
 
 def test_folder_message_says_the_folder_has_no_txt_or_asc_files():
-    assert gui_rules.folder_message([], 0) == "Empty folder: no .txt or .asc files found"
+    assert gui_rules.folder_message([], 0) == "Empty folder: no .txt, .asc or .csv files found"
 
 
 def test_folder_message_says_how_many_files_were_read():

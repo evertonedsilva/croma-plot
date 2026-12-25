@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 
 from config import PlotConfig
 from plotting import fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
-from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, NO_UNIT, read_export_file, sort_units,
+from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, read_export_file, sort_units,
                     table_full_name)
 
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
@@ -408,14 +408,31 @@ def selected_fractions_text(table):
     return texts[0] if len(texts) == 1 else AS_IN_FILES
 
 
-def folder_fractions(table, folder):
+# "Import Options": the separators and the encodings of the window, with their values in ImportOptions.
+SEPARATORS = {"Automatic": None, "Tab": "\t", "Comma": ",", "Semicolon": ";", "Space": " "}
+ENCODINGS = {"Automatic": None, "UTF-8": "utf-8-sig", "UTF-16": "utf-16", "Latin-1": "latin-1"}
+
+
+def import_options(header, separator, encoding):
+    """(ImportOptions, problem) from what "Import Options" has: the header lines ("" for automatic), the separator (one
+    of SEPARATORS, or the character typed) and the encoding (one of ENCODINGS). problem is None if all is fine."""
+    problem = range_problem([("Header lines", header, 0, 1000, True, True)]) if header else None
+    separator = SEPARATORS.get(separator, separator)
+    if separator is not None and (len(separator) != 1 or separator.isalnum() or separator in '"\'.+-'):
+        problem = problem or "Separator must be one character that is not in the names or in the numbers"
+    if problem:
+        return None, problem
+    return ImportOptions(int(float(header)) if header else None, separator, ENCODINGS[encoding]), None
+
+
+def folder_fractions(table, folder, options=ImportOptions()):
     """The names of the fractions of every fraction curve (user_kind) of the table of the folder, each one once, in the
     order of the files. The files are read whole, so it can take a while; one that cannot be read is left out (PLOT
     tells why)."""
     names = []
     for file, curves in table[table["user_kind"] == "Fraction"].groupby("file", sort=False):
         try:
-            data = read_export_file(os.path.join(folder, file), column_ids=True)
+            data = read_export_file(os.path.join(folder, file), True, options=options)
         except Exception:
             continue
         for column in curves["column_id"]:
@@ -705,8 +722,7 @@ def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond
     chosen = uv & (all_wavelengths | table["user_wavelength"].isin(wavelengths))
     for kind, plotted in (("Conc", plot_grad), ("Cond", plot_cond), ("Fraction", plot_frac)):
         chosen |= standard_rows(table, kind) & plotted
-    # A curve with no kind is not plotted, but it is on: "Manual Edit" locks what is off, and its kind is chosen there.
-    return chosen | (standard_rows(table, "") & table["curve"].astype(bool))
+    return chosen
 
 
 def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
@@ -824,13 +840,13 @@ def report_text(failures, warnings):
 def folder_message(unreadable, file_count):
     """Text of the window shown when the Source folder is chosen.
 
-    The files that could not be read; or, if there are none, that the folder has no .txt/.asc
+    The files that could not be read; or, if there are none, that the folder has no .txt/.asc/.csv
     files; or how many files were read (the number helps to notice a wrong folder).
     """
     if unreadable:
         return section_text("Not read", unreadable)
     if file_count == 0:
-        return "Empty folder: no .txt or .asc files found"
+        return "Empty folder: no .txt, .asc or .csv files found"
     if file_count == 1:
         return "1 file was read successfully"
     return f"{file_count} files were read successfully"

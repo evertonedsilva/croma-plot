@@ -34,6 +34,8 @@ Tab-separated text files, with two columns (x and value) for each curve, e.g. th
 
 - `.txt` files (UTF-16)
 - older `.asc` exports (plain text, decimal comma or point)
+- `.csv` files and files with another separator (semicolon, `|`, spaces or comma), which is found by itself
+- what is not found by itself (header lines, separator, encoding) can be set in **Import Options**
 
 The header is detected by itself: it is every line before the first line of data (usually
 two lines, the curve name and the unit). A file whose first column is not a number is
@@ -62,7 +64,7 @@ python chroma_plot_gui.py
 
 ![Window of the program](docs/window.png)
 
-1. Choose the **Source** folder (the exported `.txt` or `.asc` files). A message says how
+1. Choose the **Source** folder (the exported `.txt`, `.asc` or `.csv` files). A message says how
    many files were read, and the wavelength and unit boxes are filled from them.
 2. Choose the **Destination** folder (where the plots are saved).
 3. Keep **Plot All Unique UV**, or choose the wavelengths in **Pick Found Ones**.
@@ -89,6 +91,7 @@ These buttons open other windows:
 | Manual Curve Format | Name, color, size and style of each curve, drawn as a line, points or bars |
 | Names Format, Marks Format | How the names and the marks of the selected fractions are drawn |
 | Pick Fractions | Marks the selected fractions in a list with the ones of the files |
+| Import Options | Header lines, separator (tab, comma, semicolon, space or other) and encoding of the files |
 | Axis Labels By File | The labels of the axes of each file |
 
 In Manual Curve Edit and Manual Curve Format, **By Curve** changes a curve in all the files and **By File** only in

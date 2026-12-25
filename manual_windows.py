@@ -7,7 +7,8 @@ from tkinter import ttk
 
 from plotting import is_non_fraction, LINE_STYLES, MARKERS, parse_selected_fractions
 from reader import COLUMN
-from gui_rules import (folder_fractions, fractions_list_problem, selected_format_problem, SELECTED_FORMAT_FIELDS,
+from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, import_options, SEPARATORS,
+                       selected_format_problem, SELECTED_FORMAT_FIELDS,
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
@@ -64,6 +65,60 @@ class AxisLabelsByFile:
     def ok(self):
         self.when_ok({file: [text.get() for text in texts] for file, texts in self.texts.items()})
         self.window.destroy()
+
+
+class ImportOptionsWindow:
+    """Window "Import Options": how the files of the Source folder are read. options are the ones in use (ImportOptions);
+    OK gives the new ones to when_ok, Cancel closes with no change."""
+    title = "Import Options"
+
+    def __init__(self, options, when_ok):
+        self.when_ok = when_ok
+        self.window = Toplevel()
+        self.window.title(self.title)
+        # While it is open, the main window waits.
+        self.window.grab_set()
+        rows = Frame(self.window)
+        rows.pack(padx=10, pady=5)
+        frames = []
+        for row, text in enumerate(("Header lines:", "Separator:", "Encoding:")):
+            Label(rows, text=text).grid(row=row, column=0, sticky='e', pady=3)
+            frames.append(Frame(rows))
+            frames[row].grid(row=row, column=1, sticky='w')
+        header_row, separator_row, encoding_row = frames
+
+        self.automatic = BooleanVar(self.window, value=options.header_lines is None)
+        self.header = StringVar(self.window, value=options.header_lines or 0)
+        for text, value in (("Automatic", True), ("Custom:", False)):
+            Radiobutton(header_row, text=text, variable=self.automatic, value=value).pack(side=LEFT)
+        Entry(header_row, textvariable=self.header, width=5).pack(side=LEFT)
+
+        name = next((name for name, separator in SEPARATORS.items() if separator == options.separator), "Other")
+        self.separator = StringVar(self.window, value=name)
+        self.other = StringVar(self.window, value=options.separator if name == "Other" else "|")
+        for text in (*SEPARATORS, "Other"):
+            Radiobutton(separator_row, text=text, variable=self.separator, value=text).pack(side=LEFT)
+        Entry(separator_row, textvariable=self.other, width=3).pack(side=LEFT)
+
+        self.encoding = ttk.Combobox(encoding_row, values=list(ENCODINGS), state='readonly', width=12)
+        self.encoding.set(next(name for name, encoding in ENCODINGS.items() if encoding == options.encoding))
+        self.encoding.pack(side=LEFT)
+
+        buttons = Frame(self.window)
+        buttons.pack(pady=5)
+        Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
+        Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
+
+    def ok(self):
+        # An empty field of the header lines is not the automatic one.
+        options, problem = import_options("" if self.automatic.get() else self.header.get() or "?",
+                                          self.other.get() if self.separator.get() == "Other" else self.separator.get(),
+                                          self.encoding.get())
+        if problem:
+            messagebox.showwarning(self.title, problem, parent=self.window)
+            return
+        self.window.destroy()
+        self.when_ok(options)
 
 
 class ManualWindow:
@@ -159,9 +214,10 @@ class ManualEdit(ManualWindow):
     Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder):
+    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder, import_options):
         super().__init__(table, suffix, when_ok)
         self.folder = folder
+        self.import_options = import_options
         self.custom = custom
         self.use_file_units = use_file_units
         # The first grid column has the names of the files: the same width in both modes (see show_rows).
@@ -273,7 +329,8 @@ class ManualEdit(ManualWindow):
         if "user_selected_fractions" in fields:
             # The fractions of the files of the row: the type chosen here may not be in the copy of the table yet.
             fields["pick"] = Button(self.rows_frame, text="Pick", command=lambda: pick_fractions(folder_fractions(
-                self.draft.loc[self.rows_of(curve, index)].assign(user_kind="Fraction"), self.folder),
+                self.draft.loc[self.rows_of(curve, index)].assign(user_kind="Fraction"), self.folder,
+                self.import_options),
                 texts["user_selected_fractions"]))
             fields["pick"].grid(row=row, column=2 + len(self.columns), padx=2, pady=1)
         if self.custom:
