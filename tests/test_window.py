@@ -220,21 +220,77 @@ def test_the_box_of_a_file_turns_all_its_curves_off_and_on(use_window, title):
     use_window(WITH_UNITS, steps)
 
 
+def axis_buttons(window):
+    """The buttons of the lists of Y1, Y2 and Y3."""
+    return [next(button for button in label.master.winfo_children() if isinstance(button, tkinter.Menubutton))
+            for name in ("Y1", "Y2", "Y3") for label in widgets(window, tkinter.Label) if label["text"] == name]
+
+
+def axis_lists(window):
+    """The texts of the buttons of the lists of Y1, Y2 and Y3."""
+    return [button["text"] for button in axis_buttons(window)]
+
+
+@pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
+def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_them(use_window, mode):
+    def steps(window):
+        named(window, tkinter.Radiobutton, mode).invoke()
+
+        def shown():
+            return [text.split("   ")[0] for text in axis_lists(window)]
+
+        def click(axis, position):
+            button = axis_buttons(window)[axis - 1]
+            button.nametowidget(button["menu"]).invoke(position)
+
+        option = named(window, tkinter.Checkbutton, "Plot Conductivity")
+        assert shown() == ["UV 1_280 (mAU)", "Cond (mS/cm)", "—"]
+        # After "—" (none): the UV, then the conductivity. Out of its only axis, the conductivity is not plotted.
+        click(2, 2)
+        assert shown() == ["UV 1_280 (mAU)", "—", "—"]
+        assert not int(option.getvar(str(option["variable"])))
+        click(3, 2)
+        assert shown() == ["UV 1_280 (mAU)", "—", "Cond (mS/cm)"]
+        assert int(option.getvar(str(option["variable"])))
+        # The same curve in two axes.
+        click(2, 1)
+        assert shown() == ["UV 1_280 (mAU)", "UV 1_280 (mAU)", "Cond (mS/cm)"]
+
+    use_window(WITH_UNITS, steps)
+
+
+def test_the_curves_of_the_y_axes_come_back_after_the_free_x_axis(use_window):
+    def steps(window):
+        named(window, tkinter.Radiobutton, "CUSTOM XY").invoke()
+        before = axis_lists(window)
+        free = named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y")
+        free.invoke()
+        assert {text.split("   ")[0] for text in axis_lists(window)} == {"—"}
+        free.invoke()
+        assert axis_lists(window) == before
+        # The standard mode does not have it: it goes away with the mode.
+        free.invoke()
+        named(window, tkinter.Radiobutton, "STANDARD").invoke()
+        assert axis_lists(window) == before
+
+    use_window(WITH_UNITS, steps)
+
+
 def test_manual_curve_edit_chooses_the_y_axis_of_a_curve(use_window):
     def steps(window):
         named(window, tkinter.Button, "Manual Curve Edit").invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        boxes = [box for box in widgets(manual, ttk.Combobox) if "Y1" in box["values"]]
-        assert sorted(box.get() for box in boxes) == ["Y1", "Y2"]
-        cond = next(box for box in boxes if box.get() == "Y2")
-        # The fractions have no axis to choose.
-        kind = next(box for box in widgets(manual, ttk.Combobox) if box.get() == "Conductivity")
-        kind.set("Fraction")
-        assert str(cond["state"]) == "disabled"
-        kind.set("Conductivity")
-        assert str(cond["state"]) == "readonly"
-        cond.set("Y1")
+        boxes = widgets(manual, tkinter.Menubutton)
+        assert sorted(box["text"] for box in boxes) == ["Y1", "Y2"]
+        cond = next(box for box in boxes if box["text"] == "Y2")
+        menu = cond.nametowidget(cond["menu"])
+        # After "—" (none): Y1, Y2 and Y3.
+        menu.invoke(1)
+        assert cond["text"] == "Y1, Y2"
+        menu.invoke(2)
+        assert cond["text"] == "Y1"
         named(manual, tkinter.Button, "OK").invoke()
+        assert [text.split("   ")[0] for text in axis_lists(window)] == ["UV 1_280 (mAU)", "—", "—"]
         frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
         assert [field.get() for field in widgets(frame, tkinter.Entry)][1:] == [
             "Absorbance 280nm (mAU) / Conductivity (mS/cm)", "", ""]

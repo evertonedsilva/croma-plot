@@ -77,7 +77,7 @@ The window has these groups of options:
 | --- | --- |
 | DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, PDF, PNG and DPI |
 | PLOT OPTIONS | Figure size, language, wavelengths and curves to plot |
-| GRAPHIC AXES | Limits of the axes, unit of the x axis and, in CUSTOM XY, the curves of each axis |
+| GRAPHIC AXES | Limits and unit of each axis, and the curves of each y axis |
 | FRACTIONS | Which fractions have names and marks, the selected fractions and their format |
 | FORMAT | Fonts, sizes, labels of the axes and legend |
 | TEXT VALUES | Size of the marks and names of the fractions and of the other curves of text, and, only for the other curves, the same options as FRACTIONS |

@@ -39,7 +39,7 @@ def test_plot_config_free_x_starts_off():
 
 
 def test_plot_config_raw_col_names_starts_off():
-    # "Use Column Labels" starts off: the standard plot keeps its translated texts and fixed units.
+    # "Use File Y Names" starts off: the standard plot keeps its translated texts and fixed units.
     assert PlotConfig().raw_col_names is False
 
 

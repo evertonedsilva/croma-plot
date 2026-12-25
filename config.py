@@ -46,8 +46,7 @@ class PlotConfig:
     free_x: bool = False
     # The curves of each custom y axis are not here: they are in the table of the folder (user_y1, user_y2, user_y3).
     # How each curve is drawn is in the table too (user_data_type, user_draw_as).
-    # Limits of each custom y axis, like the ones of the standard plot below (True = automatic,
-    # False = use the value). Used only with custom_y_axes.
+    # Limits of each y axis, also in the standard plot (True = automatic, False = use the value).
     y1_min_auto: bool = True
     y1_min: float = 0
     y1_max_auto: bool = True
@@ -112,12 +111,8 @@ class PlotConfig:
     legend_columns: int = 4
     legend_font_size: int = 8
 
-    # Axis limits (True = automatic, False = use the value below)
+    # Limits of the x axis (True = automatic, False = use the value below)
     x_min_auto: bool = True
     xmin: float = 3
     x_max_auto: bool = True
     xmax: float = 160
-    y_min_auto: bool = True
-    ymin: float = -0.2
-    y_max_auto: bool = True
-    ymax: float = 305

@@ -42,13 +42,16 @@ MIN_FONT_SIZE = 1
 MAX_FONT_SIZE = 72
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
+# The columns of the table with the y axes of each curve and with the free x axes of each column.
+Y_AXES = ["user_y1", "user_y2", "user_y3"]
+X_AXES = ["user_x1", "user_x2", "user_x3"]
 # Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
 FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
 # text of a cell whose value is not the same in every file; and the kinds of the list (text -> user_kind), "—" for
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Signal", "user_data_type": "Type",
-                "user_wavelength": "nm", "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_axis": "Y Axis",
+                "user_wavelength": "nm", "user_unit": "Y Unit", "user_x_unit": "X Unit",
                 "user_selected_fractions": "Fractions"}
 # With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
@@ -200,21 +203,22 @@ def x_choice_button_text(labels):
 def custom_axes_settings(custom, y_axes, free_x=False, x_chosen=(False, False, False)):
     """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
 
-    custom: the CUSTOM mode is on; if not, it only turns the custom axes off. y_axes are Y1, Y2 and Y3, each
+    custom: the CUSTOM mode is on; if not, it turns the custom axes off, and sends only the limits. y_axes are Y1, Y2 and Y3, each
     a dict with chosen (the curves) and limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed
     unit and the type are not sent: they are in the table of the folder (user_y1..., fill_typed_units, fill_axis_types).
     free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_chosen then says, for X1, X2 and X3, if the axis has a column
     in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the reason why
     the plot cannot go on, or None.
     """
-    if not custom:
-        return {"custom_y_axes": False}, None
-    parameters = {"custom_y_axes": True, "free_x": free_x}
+    parameters = {"custom_y_axes": custom}
     for number, axis in enumerate(y_axes, start=1):
         for limit in ("min", "max"):
             auto, value = axis["limits"][limit]
             parameters[f"y{number}_{limit}_auto"] = auto
             parameters[f"y{number}_{limit}"] = value
+    if not custom:
+        return parameters, None
+    parameters["free_x"] = free_x
     if not any(axis["chosen"] for axis in y_axes):
         return parameters, f"choose a {'column' if free_x else 'curve'} for Y1, Y2 or Y3"
     if free_x:
@@ -524,6 +528,31 @@ def set_curve_axis(table, curve, number, in_axis, suffix):
     table.loc[named_rows(table, curve, suffix), f"user_y{number}"] = in_axis
 
 
+def fill_default_axes(table):
+    """Mark in the table of the folder (user_y1...) the y axes that the standard plot gives to the curves that are on
+    (user_enabled) and in no axis, in each file (see curve_axes). Until the user changes the axes, the main window only
+    does it in a copy, to show them: so the plot still chooses them by itself."""
+    curves = curves_of(table)
+    for _, rows in curves[curves["user_enabled"].astype(bool)].groupby("file"):
+        axes = curve_axes(rows)
+        for index, column in rows["column_id"].items():
+            for number in axes[column]:
+                table.loc[index, f"user_y{number}"] = True
+
+
+def mark_axis(table, rows, number, on):
+    """A click on the y axis number (1, 2 or 3) of the rows (True or False, one for each) of the table: on, they are in the
+    axis and on (user_enabled), and the ones that were off only in it; off, they leave it, and the ones left in no axis
+    are off."""
+    rows = pd.Series(list(rows), index=table.index, dtype=bool)
+    if on:
+        table.loc[rows & ~table["user_enabled"].astype(bool), Y_AXES] = False
+        table.loc[rows, [f"user_y{number}", "user_enabled"]] = True
+    else:
+        table.loc[rows, f"user_y{number}"] = False
+        table.loc[rows & ~table[Y_AXES + X_AXES].astype(bool).any(axis=1), "user_enabled"] = False
+
+
 def set_x_column(table, rows, number):
     """Make the rows of the table of the folder (True or False, one for each) the x axis number (1, 2 or 3) of the
     free x axis in their files (user_x1...): the other columns of those files are no longer that x axis, as a file
@@ -600,7 +629,8 @@ def copy_full_names(table):
 
 def reset_edits(table, suffix, use_file_units):
     """"Reset Values" of "Manual Edit": the names and the units of the curves (suffix CURVE) or of the columns
-    (COLUMN) are again the ones of the files, and so are the kinds, the wavelengths and the x units of the curves."""
+    (COLUMN) are again the ones of the files, and so are the kinds, the wavelengths and the x units of the curves, which
+    go back to the y axes of their kinds (see fill_default_axes)."""
     table[f"user_named{suffix}"] = False
     if suffix == COLUMN:
         write_names(table, table[f"name{COLUMN}"], COLUMN)
@@ -615,7 +645,7 @@ def reset_edits(table, suffix, use_file_units):
         table.loc[table["kind"] != "Fraction", "user_selected_fractions"] = ""
         for column in ("kind", "wavelength", "x_unit"):
             table[f"user_{column}"] = table[column]
-        table["user_axis"] = ""
+        table[Y_AXES] = False
     fill_typed_units(table, [], use_file_units)
 
 
@@ -627,16 +657,6 @@ def with_kind_texts(table):
                         user_data_type=table["user_data_type"].map({"numeric": "Numeric", "categorical": "Text"}))
 
 
-def with_axes(table):
-    """The table with each user_axis as the y axis of the curve in the standard plot of its file, "Y1", "Y2" or "Y3" (see
-    curve_axes): a curve that is off has the one that it would have with all of them on."""
-    table = table.copy()
-    for _, curves in table.groupby("file"):
-        axes = {**curve_axes(curves), **curve_axes(curves[curves["user_enabled"].astype(bool)])}
-        table.loc[curves.index, "user_axis"] = [f"Y{axes[column]}" for column in curves["column_id"]]
-    return table
-
-
 def edit_columns(suffix):
     """The columns of the table that "Manual Edit" edits, with their titles: EDIT_COLUMNS for the curves
     (suffix CURVE), FREE_EDIT_COLUMNS for the columns of the free x axis (COLUMN)."""
@@ -645,8 +665,8 @@ def edit_columns(suffix):
 
 def shown_rows(table, suffix):
     """The rows of the table that "Manual Edit" shows: the curves (suffix CURVE, see curves_of), with the
-    kind as with_kind_texts gives it and the y axis as with_axes does, or every column (COLUMN)."""
-    return with_kind_texts(with_axes(curves_of(table))) if suffix == CURVE else table
+    kind as with_kind_texts gives it, or every column (COLUMN)."""
+    return with_kind_texts(curves_of(table)) if suffix == CURVE else table
 
 
 def file_rows(table, suffix=CURVE):
@@ -723,7 +743,7 @@ def write_cells(table, rows, initial, cells, use_file_units):
     if "user_data_type" in changed:
         set_drawing(table, rows, "user_data_type", EDIT_DATA_TYPES[changed["user_data_type"]])
     for column in (f"user_full_name{CURVE}", f"user_full_name{COLUMN}", "user_wavelength", "user_unit", "user_x_unit",
-                   "user_axis", "user_selected_fractions"):
+                   "user_selected_fractions"):
         if column in changed:
             table.loc[rows, column] = changed[column]
     # A curve of numbers has no names to select.

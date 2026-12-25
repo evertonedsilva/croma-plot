@@ -516,9 +516,10 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit and which the
 # window changes. Then the kind, the wavelength and the names that the user can edit: user_kind and user_wavelength
 # start as kind and wavelength, and user_full_name_curve and user_full_name_column as name_curve and name_column.
-# Then user_y1, user_y2 and user_y3: the curve is in the custom y axis in this file (True or False, False at the
-# start). Then user_x1, user_x2 and user_x3: the column is the x axis of the pair of the free x axis in this file (at
-# most one column of each file; False at the start). Last, user_enabled: the plot can use the row in this file (True
+# Then user_y1, user_y2 and user_y3: the curve is in the y axis in this file (True or False, False at the start; a curve
+# in none has the one of its kind in the standard plot, see curve_axes of plotting.py). Then user_x1, user_x2 and
+# user_x3: the column is the x axis of the pair of the free x axis in this file (at most one column of each file; False
+# at the start). Last, user_enabled: the plot can use the row in this file (True
 # at the start; "Enable" of "Manual Edit" turns it off). Then data_type ("numeric", or "categorical" for a
 # column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind gives it (see
 # drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
@@ -541,8 +542,7 @@ TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wa
                                "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
                                "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
                                "marker", "user_marker", f"user_named{CURVE}", f"user_named{COLUMN}",
-                               "user_selected_fractions", "user_bar_unit", "user_line_unit",
-                               "user_axis"] + AXIS_LABEL_COLUMNS  # user_axis: see curve_axes of plotting.py
+                               "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS
 
 
 def drawing_of_kind(kind):
@@ -701,7 +701,7 @@ def make_table(rows, sort_by):
     table = table.assign(user_color=table["color"], user_line_size=table["line_size"],
                          user_line_style=table["line_style"], bar_size=80.0, user_bar_size=80.0, user_bar_sized=False,
                          marker="o", user_marker="o", **{f"user_named{CURVE}": False, f"user_named{COLUMN}": False},
-                         user_selected_fractions="", user_bar_unit="%", user_line_unit="pt", user_axis="",
+                         user_selected_fractions="", user_bar_unit="%", user_line_unit="pt",
                          **dict.fromkeys(AXIS_LABEL_COLUMNS, ""))
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 

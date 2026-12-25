@@ -95,9 +95,9 @@ def y_axis(**changes):
     return axis
 
 
-def test_custom_axes_settings_of_the_standard_mode_only_turn_the_custom_axes_off():
-    parameters, problem = gui_rules.custom_axes_settings(False, [])
-    assert parameters == {"custom_y_axes": False}
+def test_custom_axes_settings_of_the_standard_mode_send_only_the_limits():
+    parameters, problem = gui_rules.custom_axes_settings(False, [y_axis(limits={"min": (False, 2.0), "max": (True, 9.0)})])
+    assert parameters == {"custom_y_axes": False, "y1_min_auto": False, "y1_min": 2.0, "y1_max_auto": True, "y1_max": 9.0}
     assert problem is None
 
 
@@ -360,10 +360,10 @@ def test_edit_rows_give_one_row_for_each_curve_with_as_in_files_where_the_files_
     rows = dict(gui_rules.edit_rows(table))
     assert list(rows) == [COND_X, EXTRA_X, UV_X]
     assert rows[UV_X] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_data_type": "Numeric",
-                          "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "As in Files", "user_axis": "Y1",
+                          "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "As in Files",
                           "user_selected_fractions": ""}
     assert rows[COND_X] == {"user_full_name_curve": "Cond x", "user_kind": "Conductivity",
-                            "user_data_type": "Numeric", "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml", "user_axis": "Y2",
+                            "user_data_type": "Numeric", "user_wavelength": "", "user_unit": "uS/cm", "user_x_unit": "ml",
                             "user_selected_fractions": ""}
     assert rows[EXTRA_X]["user_kind"] == "—"
 
@@ -501,7 +501,7 @@ def test_file_rows_give_each_file_with_one_row_for_each_of_its_curves():
     assert [table.at[index, "name_curve"] for index, _ in files["a.asc"]] == ["Cond", "Extra", "UV"]
     assert dict(files["b.asc"])[4] == {"user_full_name_curve": "UV x", "user_kind": "UV", "user_data_type": "Numeric",
                                        "user_wavelength": "280", "user_unit": "mAU", "user_x_unit": "min",
-                                       "user_axis": "Y1", "user_selected_fractions": ""}
+                                       "user_selected_fractions": ""}
     assert dict(files["b.asc"])[3]["user_kind"] == "—"
 
 
@@ -518,13 +518,38 @@ def test_the_type_chosen_is_written_as_in_manual_format_and_reset_values_gives_t
     assert not table["user_formatted"].any()
 
 
-def test_the_y_axis_chosen_is_written_and_reset_values_gives_the_first_one_again():
-    table = edit_table()
-    edit_and_apply(table, {COND_X: {"user_axis": "Y1"}})
-    assert sorted(table["user_axis"]) == ["", "", "", "", "Y1"]
-    assert dict(gui_rules.edit_rows(table))[COND_X]["user_axis"] == "Y1"
+def marked_axes(table):
+    """The y axes marked in each row of the table, e.g. [1, 3]."""
+    return [[number for number in (1, 2, 3) if row[f"user_y{number}"]] for _, row in table.iterrows()]
+
+
+def test_fill_default_axes_gives_an_axis_only_to_the_curves_on_that_have_none():
+    # The rows: an x axis column, UV 280, UV 254, a UV with no wavelength, Cond and Conc.
+    table = screen_table()
+    table.loc[2, "user_enabled"] = False
+    table.loc[3, "user_y3"] = True
+    gui_rules.fill_default_axes(table)
+    # With the absorbance, the gradient is before the conductivity.
+    assert marked_axes(table) == [[], [1], [], [3], [3], [2]]
     gui_rules.reset_edits(table, "_curve", True)
-    assert dict(gui_rules.edit_rows(table))[COND_X]["user_axis"] == "Y2"
+    assert marked_axes(table) == [[]] * 6
+
+
+def test_mark_axis_turns_the_curves_on_and_off_with_their_axes():
+    table = screen_table()
+    gui_rules.fill_default_axes(table)
+    cond = table.index == 4
+    # A curve can be in two axes; out of the last one, it is off.
+    gui_rules.mark_axis(table, cond, 1, True)
+    assert marked_axes(table)[4] == [1, 3]
+    gui_rules.mark_axis(table, cond, 1, False)
+    assert table.loc[4, "user_enabled"]
+    gui_rules.mark_axis(table, cond, 3, False)
+    assert (marked_axes(table)[4], bool(table.loc[4, "user_enabled"])) == ([], False)
+    # Off by its option, it keeps its axis for when it is on again; in the list of another axis, it is only in that one.
+    table.loc[5, "user_enabled"] = False
+    gui_rules.mark_axis(table, table.index == 5, 1, True)
+    assert (marked_axes(table)[5], bool(table.loc[5, "user_enabled"])) == ([1], True)
 
 
 def file_edit_and_apply(table, changes, use_file_units=False):

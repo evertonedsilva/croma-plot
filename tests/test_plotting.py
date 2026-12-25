@@ -264,7 +264,7 @@ def test_plot_absorbance_with_one_curve_keeps_elution_legend():
 
 @pytest.mark.parametrize("raw_col_names, label", [(False, "Absorbance 280nm (AU)"), (True, "a (AU)")])
 def test_plot_absorbance_takes_the_unit_of_the_table_with_or_without_use_column_labels(raw_col_names, label):
-    # "Use Column Labels" changes only the name: the unit is always the user_unit of the table.
+    # "Use File Y Names" changes only the name: the unit is always the user_unit of the table.
     data = pd.DataFrame({"a (ml)": [0, 1, 2], "a (mAU)": [1, 2, 3]})
     plt.figure()
     plot_absorbance(PlotConfig(raw_col_names=raw_col_names), data, [('280', "a (ml)", "a (mAU)")],
@@ -692,7 +692,8 @@ def test_file_with_only_fractions_is_plotted_with_y1_from_0_to_1(tmp_path, monke
     ] + [f"{i},0\t{i}" for i in range(10)]
     path = tmp_path / "only_frac.asc"
     path.write_text("\n".join(lines), encoding="latin-1")
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, wavelengths=('280',), y1_min_auto=False, y1_min=-5,
+                     y1_max_auto=False, y1_max=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -726,22 +727,24 @@ def test_absorbance_axis_of_a_flat_curve_takes_1_as_its_range():
     assert axis.min == pytest.approx(-0.001)
 
 
-def test_manual_y_limits_apply_to_the_absorbance_on_y1(tmp_path, monkeypatch):
-    path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
+def test_the_typed_limits_of_each_y_axis_apply_to_it_in_the_standard_mode(tmp_path, monkeypatch):
+    # The absorbance on Y1, the gradient on Y2 and the conductivity on Y3.
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, y1_min_auto=False, y1_min=-5, y1_max_auto=False, y1_max=50,
+                     y2_min_auto=False, y2_min=-1, y2_max_auto=False, y2_max=99,
+                     y3_min_auto=False, y3_min=10, y3_max_auto=False, y3_max=20)
 
-    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
+    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
-    assert figure.axes[0].get_ylim() == (-5, 50)
+    assert [axes.get_ylim() for axes in figure.axes] == [(-5, 50), (-1, 99), (10, 20)]
 
 
 # A file whose x goes from 0 to 9 and whose absorbance goes from 0 to 90: the automatic y axis is -0.99 to 99.
 @pytest.mark.parametrize("limits, message", [
     ({"x_min_auto": False, "xmin": 20}, "X min (20) is not less than the automatic X max (9)"),
     ({"x_max_auto": False, "xmax": -5}, "the automatic X min (0) is not less than X max (-5)"),
-    ({"y_min_auto": False, "ymin": 500}, "Y min (500) is not less than the automatic Y max (99)"),
-    ({"y_max_auto": False, "ymax": -50}, "the automatic Y min (-0.99) is not less than Y max (-50)"),
+    ({"y1_min_auto": False, "y1_min": 500}, "Y1 min (500) is not less than the automatic Y1 max (99)"),
+    ({"y1_max_auto": False, "y1_max": -50}, "the automatic Y1 min (-0.99) is not less than Y1 max (-50)"),
 ])
 def test_a_typed_limit_on_the_wrong_side_of_the_automatic_one_is_not_plotted(tmp_path, limits, message):
     # The axis would be upside down: the file is not plotted, and the message goes to the report.
@@ -767,7 +770,7 @@ def test_automatic_y_min_of_the_absorbance_ignores_the_manual_y_max(tmp_path, mo
     # Absorbance from 0 to 90: the automatic axis goes to 99, so its bottom margin is
     # 1 % of 99 (-0.99), even when the user typed another Y max.
     path = write_asc(tmp_path, "only_280.asc", [("UV1_280nm", "ml", "mAU")])
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, y_max_auto=False, ymax=50)
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, y1_max_auto=False, y1_max=50)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -940,15 +943,19 @@ NO_AXES = ["", "", "", ""]
     (["", "UV", "Cond", ""], ["a", "mAU", "mS", "d"], ["Y1", "", "Y3", "Y3"],
      ["Absorbance (mAU) / C1 (a)", "Conductivity (mS) / C4 (d)"]),
     (["", "", "", ""], ["a", "a", "a", "a"], ["", "Y2", "Y2", "Y3"], ["C1 (a)", "C2 / C3 (a)", "C4 (a)"]),
-    # The fractions do not leave the first axis.
+    # The fractions have no axis only for them while there are other curves.
     (["", "Fraction", "", ""], ["a", "num", "a", "a"], ["", "Y3", "", ""], ["C1 / C3 / C4 (a)"]),
+    # A curve on two axes.
+    (["", "UV", "Cond", ""], ["a", "mAU", "mS", "d"], ["Y1", "Y1 Y2", "Y3", "Y3"],
+     ["Absorbance (mAU) / C1 (a)", "Absorbance (mAU)", "Conductivity (mS) / C4 (d)"]),
 ])
 def test_each_curve_is_on_its_y_axis_or_on_the_one_that_the_user_chose(tmp_path, monkeypatch, kinds, units, user_axes,
                                                                        y_labels):
     path = write_asc(tmp_path, "run.asc", [(f"C{number}", "ml", "mAU") for number in (1, 2, 3, 4)])
     table = reader.curves_of(reader.scan_folder(tmp_path)[3])
-    table = table.assign(user_kind=kinds, user_unit=units, user_wavelength="", user_axis=user_axes,
-                         user_full_name_curve=["C1", "C2", "C3", "C4"])
+    table = table.assign(user_kind=kinds, user_unit=units, user_wavelength="",
+                         user_full_name_curve=["C1", "C2", "C3", "C4"],
+                         **{f"user_y{number}": [f"Y{number}" in axes for axes in user_axes] for number in (1, 2, 3)})
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False)
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
@@ -2147,15 +2154,6 @@ def test_custom_y_axes_can_have_only_the_min_or_only_the_max_typed(tmp_path, mon
     assert figure.axes[1].get_ylim()[1] == 200 and figure.axes[1].get_ylim()[0] != -3
 
 
-def test_custom_y_axes_do_not_use_the_limits_of_graphic_axes(tmp_path, monkeypatch):
-    # The Y min and Y max of GRAPHIC AXES are for the standard plot; the custom axes have their own.
-    cfg = custom_config(y1_columns=(UV,), y_min_auto=False, ymin=-5, y_max_auto=False, ymax=50)
-    figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
-    plt.close(figure)
-
-    assert figure.axes[0].get_ylim() != (-5, 50)
-
-
 def test_custom_y_axes_plot_only_the_curves_of_the_file_with_no_warning_for_the_others(tmp_path):
     # pH is not in this file, so it is in no axis of it in the table: nothing to warn.
     assert plot_file(custom_config(y1_columns=(UV, "pH (pH)")), custom_file(tmp_path), tmp_path) == []
@@ -2301,10 +2299,10 @@ def test_custom_categorical_axis_with_marks_is_in_the_legend(tmp_path, monkeypat
     assert legend_names == ["Run:10_UV1_280nm", "Fraction"]
 
 
-def test_standard_plot_ignores_the_y_axes_lists(tmp_path, monkeypatch):
-    # custom_y_axes off (the default): the plot of today, whatever the custom y axes of the table have.
+def test_standard_plot_follows_the_y_axes_lists_and_puts_the_other_curves_on_their_axes(tmp_path, monkeypatch):
+    # The gradient is marked in Y1; the absorbance and the conductivity in none: they have the axes of their kinds.
     cfg = AxesConfig(x_unit="ml", plot_pdf=False, plot_frac=False, y1_columns=(CONC,))
     figure = plot_and_keep_figure(monkeypatch, cfg, custom_file(tmp_path), tmp_path)
     plt.close(figure)
 
-    assert figure.axes[0].get_ylabel() == "Absorbance 280nm (mAU)"
+    assert [axes.get_ylabel() for axes in figure.axes] == ["Absorbance 280nm (mAU) / Gradient (%)", "Conductivity (mS/cm)"]

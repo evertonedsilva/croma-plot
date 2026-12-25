@@ -214,15 +214,15 @@ def curve_key(row):
 
 
 def curve_axes(rows):
-    """column_id -> y axis (1, 2 or 3) of the curves of a file in the standard plot: the one that the user chose
-    (user_axis, e.g. "Y2"), else the one of its kind (see axis_order); the curves with no type have the next ones, one for
-    each unit, and the third one when there is none left. The fractions are always on the first one."""
+    """column_id -> y axes, e.g. (1,) or (1, 3), of the curves of a file in the standard plot: the ones marked in the table
+    (user_y1...), else the one of its kind (see axis_order); the curves with no type have the next ones, one for each unit,
+    and the third one when there is none left. The one of the fractions is the first."""
     keys = {row.column_id: curve_key(row) for row in rows.itertuples()}
     others = dict.fromkeys(key for key in keys.values() if isinstance(key, tuple))
     order = [*axis_order(set(keys.values()) - {'frac'} - set(others)), *others]
     default = {key: min(number, 3) for number, key in enumerate(order, start=1)}
-    return {row.column_id: int(row.user_axis[1:]) if row.user_axis and row.user_kind != "Fraction"
-            else default.get(keys[row.column_id], 1) for row in rows.itertuples()}
+    return {row.column_id: tuple(number for number in (1, 2, 3) if getattr(row, f"user_y{number}"))
+            or (default.get(keys[row.column_id], 1),) for row in rows.itertuples()}
 
 
 def absorbance_axis(abs_min, abs_max):
@@ -254,6 +254,11 @@ def manual_y_limits(name, axis, min_auto, typed_min, max_auto, typed_max):
     if (ymin, ymax) == (axis.min, axis.max):
         return axis
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
+
+
+def typed_limits(cfg, number):
+    """The limits of the y axis number (1, 2 or 3) in the settings: (min auto, min, max auto, max)."""
+    return tuple(getattr(cfg, f"y{number}_{limit}") for limit in ("min_auto", "min", "max_auto", "max"))
 
 
 def conductivity_axis(data_raw, curves, x_axis):
@@ -480,7 +485,7 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
     curves is a list of (wavelength, volume column, absorbance column), the wavelength "" for a UV curve with no
     wavelength; requested are the chosen wavelengths, shown in the y label when none of them was found. names are
     absorbance column -> (name, unit), see table_names: the y label always has the units of names; with
-    cfg.raw_col_names ("Use Column Labels") the legend and the y label have their names too.
+    cfg.raw_col_names ("Use File Y Names") the legend and the y label have their names too.
     """
     names_and_units = [names[absorbance] for _, _, absorbance in curves]
     if cfg.raw_col_names:
@@ -636,7 +641,7 @@ def plot_kind_curves(cfg, data_raw, curves, name, colors, x_axis, y_axis, axes, 
     was drawn of each curve, for the legend (None: no marks).
 
     names are y column -> (name, unit), see table_names: the y label always has their units. With
-    cfg.raw_col_names ("Use Column Labels") the legend and the y label have their names. Without it, the y label
+    cfg.raw_col_names ("Use File Y Names") the legend and the y label have their names. Without it, the y label
     has name (e.g. "Conductivity"), and so has the legend of one curve; with more curves, each one has its name in
     names in the legend, so they can be told apart.
     """
@@ -835,13 +840,18 @@ def plotted_rows(cfg, table, table_file):
 
 def standard_axes(rows):
     """The curves of each y axis of the standard plot of a file (see curve_axes): number -> {'abs', 'cond'... -> its rows}.
-    The fractions are only there when they are alone: otherwise their bars are drawn on the first axis."""
+    The fractions are only there when they are alone: otherwise their bars are drawn on the axis of other curves."""
     keys, numbers = [curve_key(row) for row in rows.itertuples()], curve_axes(rows)
     axes = {1: {}, 2: {}, 3: {}}
     for key in [key for key in dict.fromkeys(('abs', 'cond', 'grad', *keys)) if key in keys]:
         found = rows[[one == key for one in keys]]
-        for number, curves in found.groupby(found["column_id"].map(numbers)):
-            if key != 'frac' or set(keys) == {'frac'}:
+        if key == 'frac':
+            if set(keys) == {'frac'}:
+                axes[1][key] = found
+            continue
+        for number in axes:
+            curves = found[[number in numbers[column] for column in found["column_id"]]]
+            if not curves.empty:
                 axes[number][key] = curves
     return axes
 
@@ -987,12 +997,8 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn, edited):
     if not axes_curves[0]:
         main_axes.yaxis.set_visible(False)
 
-    # The typed limits of each axis: (min auto, min, max auto, max).
-    limits = ((cfg.y1_min_auto, cfg.y1_min, cfg.y1_max_auto, cfg.y1_max),
-              (cfg.y2_min_auto, cfg.y2_min, cfg.y2_max_auto, cfg.y2_max),
-              (cfg.y3_min_auto, cfg.y3_min, cfg.y3_max_auto, cfg.y3_max))
     legend_items = []
-    for position, (found, axis_limits) in enumerate(zip(axes_curves, limits), start=1):
+    for position, found in enumerate(axes_curves, start=1):
         if not found:
             continue
         axes = main_axes if position == 1 else main_axes.twinx()
@@ -1006,7 +1012,8 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn, edited):
         numeric = [curve for curve in curves if styles[column_of(curve)].is_numeric]
         y_axis = FRACTION_AXIS
         if numeric:
-            y_axis = manual_y_limits(f"Y{position}", curves_axis(data_raw, numeric, x_axis), *axis_limits)
+            y_axis = manual_y_limits(f"Y{position}", curves_axis(data_raw, numeric, x_axis),
+                                     *typed_limits(cfg, position))
         # The colors go on through the axes, so no two numeric curves have the same color; the names are blue, as the
         # fractions.
         colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] if curve in numeric else 'b'
@@ -1081,7 +1088,7 @@ def table_kind_curves(table, file_name, columns, source_unit, *kinds):
 
 def table_names(table, file_name):
     """y column (column_id) -> (user_full_name_curve, user_unit) of the curves of a file, from the table of the curves
-    of its folder (see scan_folder), to show with raw_col_names ("Use Column Labels"), and in the legend of a UV curve
+    of its folder (see scan_folder), to show with raw_col_names ("Use File Y Names"), and in the legend of a UV curve
     with no wavelength."""
     rows = table[table["file"] == file_name]
     return dict(zip(rows["column_id"], zip(rows[f"user_full_name{CURVE}"], rows["user_unit"])))
@@ -1332,11 +1339,15 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     y_axes = {1: {}, 2: {}, 3: {}}
     for kind, found in all_curves.items():
         for curve in found:
-            y_axes[numbers[column_of(curve)]].setdefault(kind, []).append(curve)
+            for number in numbers[column_of(curve)]:
+                y_axes[number].setdefault(kind, []).append(curve)
     y_axes = {number: kinds for number, kinds in y_axes.items() if kinds} or ({1: {'frac': frac_curves}} if plot_frac
                                                                              else {})
     if not y_axes:
         raise ValueError(no_curve_message(file_warnings))
+    # The bars of the fractions are on their axes that have other curves, or else on the first axis of the plot.
+    fraction_axes = {column: [number for number in numbers[column] if number in y_axes] or [next(iter(y_axes))]
+                     for _, column in frac_curves}
 
     # x axis: whole run of the curve(s) on the first y axis, unless the user set the limits.
     volumes = [curve[-2] for found in next(iter(y_axes.values())).values() for curve in found]
@@ -1391,10 +1402,9 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         if position == 3:
             axes.spines['right'].set_position(('outward', cfg.second_y_axis_distance))
         y_axis = automatic_axis_of(kinds)
-        # The limits typed by the user apply to the first axis; not to one with only names (FRACTION_AXIS), which have no y
-        # value.
-        if position == 1 and y_axis is not FRACTION_AXIS:
-            y_axis = manual_y_limits("Y", y_axis, cfg.y_min_auto, cfg.ymin, cfg.y_max_auto, cfg.ymax)
+        # The limits typed by the user do not apply to an axis with only names (FRACTION_AXIS), which have no y value.
+        if y_axis is not FRACTION_AXIS:
+            y_axis = manual_y_limits(f"Y{number}", y_axis, *typed_limits(cfg, number))
         kind_labels = []
         for kind, found in kinds.items():
             items = draw(cfg, file_of(kinds), labels, kind, axes, y_axis)
@@ -1406,19 +1416,18 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
                         item.set_label(names[column_of(curve)][0])
             legend_items += [item for item in items if item is not None]
         axes.set_ylabel(y_labels[number - 1] or " / ".join(kind_labels))
-        if position > 1:
-            continue
-        # The bars of the fractions are on the first axis. More than one fraction curve: they overlap, each one with its
-        # color and its name in the legend.
+        # More than one fraction curve: they overlap, each one with its color and its name in the legend.
         for (volume, fraction_names), color in zip(frac_curves, ['b', *colors['frac']]):
+            if number not in fraction_axes[fraction_names]:
+                continue
             legend_label = labels['frac'] if len(frac_curves) == 1 else names[fraction_names][0]
             style = styles[fraction_names]
             if style.is_numeric:
-                bars = plot_curve(cfg, df_data_raw, volume, fraction_names, style, x_axis, y_axis, main_axes, color,
+                bars = plot_curve(cfg, df_data_raw, volume, fraction_names, style, x_axis, y_axis, axes, color,
                                   legend_label)
             else:
                 bars = plot_fractions(categorical_config(cfg, style), df_data_raw, volume, fraction_names, legend_label,
-                                      x_axis, y_axis, main_axes, warn=warn, color=color, style=style)
+                                      x_axis, y_axis, axes, warn=warn, color=color, style=style)
                 if not (cfg.frac_names_selected or cfg.frac_marks_selected):
                     bars = None  # every fraction is alike: they are not in the legend
             if bars is not None:
