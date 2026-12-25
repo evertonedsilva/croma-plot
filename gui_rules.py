@@ -53,7 +53,7 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Signal", "user_data_type": "Type",
                 "user_wavelength": "nm", "user_unit": "Y Unit", "user_x_unit": "X Unit",
                 "user_selected_fractions": "Fractions"}
-# With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
+# With the free x axis ("Any Columns as X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
 # Width and height (pixels) of the samples of the lines and of the points in "Manual Format".
@@ -204,7 +204,7 @@ def custom_axes_settings(free_x, y_axes, x_chosen=(False, False, False)):
     """Parameters of the y axes and of the free x axis for the PlotConfig, from what the window shows: (parameters,
     problem).
 
-    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on. y_axes are Y1, Y2 and Y3, each a dict with chosen (the curves) and
+    free_x: "Any Columns as X or Y" is on. y_axes are Y1, Y2 and Y3, each a dict with chosen (the curves) and
     limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed unit and the type are not sent: they are
     in the table of the folder (user_y1..., fill_typed_units, fill_axis_types). x_chosen says, for X1, X2 and X3, if the
     axis has a column in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the

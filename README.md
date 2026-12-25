@@ -9,7 +9,7 @@ publication-ready plots. One possible use is the runs exported from ÄKTA system
 
 - Plots every run in a folder in one go, one plot for each file or all the files in the same plot
 - Finds the curves by itself and puts them on up to three y axes; you can choose the curves of each one, or any column of
-  the files as x or y (**FREE CHOOSE**)
+  the files as x or y (**Any Columns as X or Y**)
 - Absorbance at the chosen wavelengths, or at all the wavelengths of each file
 - Optional curves:
   - conductivity
@@ -98,7 +98,7 @@ In Manual Curve Edit and Manual Curve Format, **Select By: Curve** changes a cur
 one, and **Enable** turns it on or off. Choosing a folder, or **Refresh**, discards what was edited.
 
 Names that are not of fractions, such as `Waste`, `Out 1` or `Injection` (more than 3 characters that are not
-digits), are plotted only when they are selected (with **FREE CHOOSE**, always).
+digits), are plotted only when they are selected (with **Any Columns as X or Y**, always).
 
 ### X axis unit
 

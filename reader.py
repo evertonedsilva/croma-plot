@@ -499,7 +499,7 @@ def split_column_name(column):
 # Ends of the names of the columns that are filled by the rule of the curves (pairs of x and value columns) or by the
 # rule of the columns (any column as x, see all_x_column_names): name, full_name and user_full_name (e.g. name_curve
 # and name_column). They also say by which rule a function finds the curves in the table of a folder (see
-# scan_folder): the curves, or any column with "FREE CHOOSE ANY COLUMN AS X or Y".
+# scan_folder): the curves, or any column with "Any Columns as X or Y".
 CURVE, COLUMN = "_curve", "_column"
 
 # Columns of a row of the table of a folder (see scan_folder): the name of the file, the name by the rule of the curves

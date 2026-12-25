@@ -216,7 +216,7 @@ class ManualEdit(ManualWindow):
     with a row for each of its curves (see file_rows). Changing the mode writes in the copy of the table what was changed
     (see apply_edits and apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from
     their x units (see fill_full_names). The y axes of each curve are chosen too: by curve in all its files, by file only in
-    one. With "FREE CHOOSE ANY COLUMN AS X or Y" the rows are
+    one. With "Any Columns as X or Y" the rows are
     the columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
     fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
     "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File

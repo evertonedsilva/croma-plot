@@ -135,7 +135,7 @@ def test_axis_labels_show_the_defaults_and_can_be_edited_for_all_or_by_file(use_
 
 def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
     def steps(window):
-        named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y").invoke()
+        named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
         # The lists of X1, X2 and X3 are the only ones with one choice (radiobutton).
         x1 = next(button for button in widgets(window, tkinter.Menubutton)
                   if button.nametowidget(button["menu"]).index("end") is not None
@@ -155,7 +155,7 @@ def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):
     def steps(window):
         if free_x:
-            named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y").invoke()
+            named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
         named(window, tkinter.Button, title).invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         assert manual.title() == title
@@ -260,15 +260,36 @@ def test_the_curves_of_the_y_axes_and_the_options_come_back_after_the_free_x_axi
     def steps(window):
         option = named(window, tkinter.Checkbutton, "Plot Conductivity").master
         before = axis_lists(window)
-        free = named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y")
-        free.invoke()
-        assert {text.split("   ")[0] for text in axis_lists(window)} == {"—"}
-        assert option.winfo_manager() == ""
-        free.invoke()
-        assert axis_lists(window) == before
-        assert option.winfo_manager() == "pack"
+        free = named(window, tkinter.Radiobutton, "Any Columns as X or Y")
+        pairs = named(window, tkinter.Radiobutton, "XY | XY Pair Curves")
+        # A second click on the same button changes nothing.
+        for _ in range(2):
+            free.invoke()
+            assert {text.split("   ")[0] for text in axis_lists(window)} == {"—"}
+            assert option.winfo_manager() == ""
+        for _ in range(2):
+            pairs.invoke()
+            assert axis_lists(window) == before
+            assert option.winfo_manager() == "pack"
 
     use_window(WITH_UNITS, steps)
+
+
+def test_the_buttons_of_the_x_axis_keep_the_options_marked_before_a_folder_is_chosen(monkeypatch):
+    marked = []
+
+    def click(window):
+        for text in ("Any Columns as X or Y", "XY | XY Pair Curves"):
+            named(window, tkinter.Radiobutton, text).invoke()
+        for text in ("Plot All Unique UV", "Plot Gradient", "Plot Conductivity", "Plot Fractions"):
+            option = named(window, tkinter.Checkbutton, text)
+            marked.append(bool(int(option.getvar(str(option["variable"])))))
+        window.destroy()
+
+    monkeypatch.setattr(chroma_plot_gui, "Tk", open_tk)
+    monkeypatch.setattr(tkinter.Tk, "mainloop", click)
+    chroma_plot_gui.create_interface()
+    assert marked == [True] * 4
 
 
 def test_manual_curve_edit_chooses_the_y_axis_of_a_curve(use_window):

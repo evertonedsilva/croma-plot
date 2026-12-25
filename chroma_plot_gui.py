@@ -369,8 +369,10 @@ class PlotOptions:
 
     def show_enabled(self):
         """The options follow the curves that are on, after they were turned on or off in another place: an option with all
-        its curves off is unmarked."""
+        its curves off is unmarked. With no curves (no folder yet) they stay as they are, for the next folder."""
         table = self.window.folder['table']
+        if curves_of(table).empty:
+            return
         wavelengths = table_wavelengths(curves_of(table))
         # The kinds and the wavelengths may have changed: the list is made again, keeping marked the wavelengths still in it.
         still_on = options_still_on(table, kept_wavelengths(self.chosen_wavelengths, wavelengths),
@@ -710,13 +712,23 @@ class CustomAxes:
 
     def make_custom_axes(self):
         """The part of GRAPHIC AXES with the axes X1 to X3 and Y1 to Y3."""
-        # Block of the axes, under the unit of the x axis: the button of the free x and y columns, then one column for
-        # each pair of axes (X1 above Y1...). The x axes are there only while the button is marked (apply_free_x).
+        # Block of the axes, under the unit of the x axis: one column for each pair of axes (X1 above Y1...). The x axes are
+        # there only with the free x and y columns (apply_free_x).
         self.custom_axes_block = Frame(self.window.content_frame)
         self.custom_axes_block.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', pady=(8, 1))
         self.free_x = BooleanVar(value=False)
-        Checkbutton(self.custom_axes_block, text="FREE CHOOSE ANY COLUMN AS X or Y", variable=self.free_x,
-                    command=self.apply_free_x).pack(side=TOP)
+        self.free_x_shown = False  # what apply_free_x showed last
+        # The two buttons are in PLOT OPTIONS, on the row of the figure size, which is always there. Without the circle
+        # (indicatoron) they look like buttons: the chosen one stays pressed, with its text in bold.
+        free_x_row = Frame(self.window.options.size_row)
+        free_x_row.pack(side=LEFT, padx=(20, 0))
+        self.free_x_buttons = {}
+        for text, value in (("XY | XY Pair Curves", False), ("Any Columns as X or Y", True)):
+            self.free_x_buttons[value] = Radiobutton(
+                free_x_row, text=text, variable=self.free_x, value=value, indicatoron=False, width=20,
+                selectcolor=free_x_row.cget('background'), command=self.apply_free_x)
+            self.free_x_buttons[value].pack(side=LEFT, padx=(0, 6))
+        self.show_free_x_button()
         axes_row = Frame(self.custom_axes_block)
         axes_row.pack(side=TOP, anchor='w')
         self.x_axes_boxes = []
@@ -846,7 +858,7 @@ class CustomAxes:
         self.show_x_axis(x_axis)
 
     def list_kind(self):
-        """What the lists of the y axes show: 'columns' with "FREE CHOOSE ANY COLUMN AS X or Y", else 'curves'."""
+        """What the lists of the y axes show: 'columns' with "Any Columns as X or Y", else 'curves'."""
         return 'columns' if self.free_x.get() else 'curves'
 
     def table_with_axes(self):
@@ -989,7 +1001,7 @@ class CustomAxes:
     def fill_axes_lists(self):
         """Fill the lists of the axes with what the Source folder has, with nothing marked (see show_axes): the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
-        "FREE CHOOSE ANY COLUMN AS X or Y"."""
+        "Any Columns as X or Y"."""
         self.window.folder['table'][Y_AXES + X_AXES] = False
         column_items = self.list_items('columns')
         curve_items = self.list_items('curves')
@@ -997,10 +1009,19 @@ class CustomAxes:
             self.fill_x_column_list(x_axis, column_items)
             self.fill_curve_list(y_axis, column_items if self.free_x.get() else curve_items)
 
+    def show_free_x_button(self):
+        for value, button in self.free_x_buttons.items():
+            button.config(font=('Segoe UI', 9, 'bold') if value == self.free_x.get() else 'TkDefaultFont')
+
     def apply_free_x(self):
-        """With "FREE CHOOSE ANY COLUMN AS X or Y", show X1, X2 and X3, each one above the y axis of the same number, and the
+        """With "Any Columns as X or Y", show X1, X2 and X3, each one above the y axis of the same number, and the
         lists of the y axes have the columns, with none marked; the options that choose the curves go away. Without it,
-        hide the x axes, and the options and the lists of the curves are again as they were before."""
+        hide the x axes, and the options and the lists of the curves are again as they were before. A click on the button
+        that is already pressed changes nothing."""
+        if self.free_x.get() == self.free_x_shown:
+            return
+        self.free_x_shown = self.free_x.get()
+        self.show_free_x_button()
         columns = ["user_enabled", *Y_AXES]
         if self.free_x.get():
             self.before_free = self.window.folder['table'][columns].copy()
@@ -1573,8 +1594,8 @@ class MainWindow:
         return self.options.selected, self.text_values.selected
 
     def manual_suffix(self, title):
-        """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with "FREE CHOOSE ANY
-        COLUMN AS X or Y", else the curves (CURVE); None, with a warning, with nothing to show."""
+        """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with "Any Columns
+        as X or Y", else the curves (CURVE); None, with a warning, with nothing to show."""
         suffix = COLUMN if self.custom_axes.free_x.get() else CURVE
         if shown_rows(self.folder['table'], suffix).empty:
             messagebox.showwarning(title, "Choose a Source folder with curves first")
