@@ -954,6 +954,9 @@ def test_screen_choice_rows_follow_the_options_of_the_window():
     # "Plot All Unique UV": every UV, the one with no wavelength too.
     assert screen(table, wavelengths=(), all_wavelengths=True) == ["B", "D", "F"]
     assert screen(table, wavelengths=(), plot_cond=True, plot_grad=True) == ["H", "J"]
+    # A curve with no kind is on, so its kind can be chosen in Manual Edit; the x axis column is not.
+    table.loc[5, "user_kind"] = ""
+    assert screen(table, wavelengths=()) == ["J"]
 
 
 def test_options_still_on_unmark_an_option_with_all_its_curves_off():

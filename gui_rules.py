@@ -705,7 +705,8 @@ def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond
     chosen = uv & (all_wavelengths | table["user_wavelength"].isin(wavelengths))
     for kind, plotted in (("Conc", plot_grad), ("Cond", plot_cond), ("Fraction", plot_frac)):
         chosen |= standard_rows(table, kind) & plotted
-    return chosen
+    # A curve with no kind is not plotted, but it is on: "Manual Edit" locks what is off, and its kind is chosen there.
+    return chosen | (standard_rows(table, "") & table["curve"].astype(bool))
 
 
 def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):

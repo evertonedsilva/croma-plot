@@ -61,9 +61,12 @@ def find_header_size(lines):
 
     lines are the first lines of the file, each one a list of cells. A line is data if any of its cells
     is a number (the x axis column always is, even in a file with only fractions).
-    The search starts at the 2nd line: the 1st one is always header, and older exports
-    may have numbers in it.
+    The search starts at the 2nd line: older exports may have numbers in the 1st one, with empty cells between them. Only
+    a 1st line with a number in every cell, and data in the 2nd one, is data too: the file has no header (0).
     """
+    first_cells = "\t".join(lines[0]).rstrip().split("\t") if len(lines) > 1 else []
+    if len(first_cells) > 1 and all(map(is_number, first_cells)) and any(map(is_number, lines[1])):
+        return 0
     for index in range(1, len(lines)):
         if any(is_number(cell) for cell in lines[index]):
             return index
@@ -349,6 +352,10 @@ def read_header(file_path):
     # The width is the widest line read, not only the first of data: a later line with one more
     # field would stop the reading. Extra columns with no header and no data are dropped later.
     width = max(len(cells) for cells in first_lines[header_size:])
+    if header_size == 0:
+        # No header: a column with data is named by its letter, in one word, so no part of it is taken as a unit.
+        return encoding, 0, [(f"Column_{column_letter(j)}" if any("".join(cells[j:j + 1]).strip() for cells in first_lines)
+                              else '',) for j in range(width)]
     return encoding, header_size, header_columns(header_lines[first_header_line:], width)
 
 

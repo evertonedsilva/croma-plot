@@ -661,6 +661,13 @@ def test_table_wavelengths_reads_the_user_kind_and_the_user_wavelength():
     assert reader.table_wavelengths(table) == ["254", "300"]
 
 
+def test_a_file_with_no_header_keeps_its_first_line_and_names_the_columns_by_their_letters(tmp_path):
+    (tmp_path / "a.asc").write_text("0\t239.4\t0.001\t173.2\t\n0.001\t261.5\t0.005\t235.6\t\n", encoding="latin-1")
+    data = read_export_file(tmp_path / "a.asc", column_ids=True)
+    assert data.values.tolist() == [[0, 239.4, 0.001, 173.2], [0.001, 261.5, 0.005, 235.6]]
+    assert scan_folder(tmp_path)[3]["full_name"].tolist() == ["Column_A", "Column_B", "Column_C", "Column_D"]
+
+
 def test_table_wavelengths_of_an_empty_table_is_empty():
     assert reader.table_wavelengths(reader.empty_table()) == []
 
