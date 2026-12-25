@@ -270,7 +270,7 @@ class PlotOptions:
         self.plot_first_row = self.window.row_interface
         self.plot_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
         self.plot_title.grid(column=0, row=self.window.row_interface, padx=2, pady=1, sticky='nw')
-        # The block SELECTED VALUES, under the button "Manual Edit": for the curves of text, in both modes.
+        # The block FRACTIONS, under the button "Manual Edit": for the curves of text, in both modes.
         self.fractions_row = self.window.row_interface + 3
         self.fractions_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
         self.fractions_title.grid(column=0, row=self.fractions_row, padx=2, pady=(10, 1), sticky='nw')
@@ -468,13 +468,13 @@ class PlotOptions:
             column=0, row=self.plot_first_row + 2, pady=(2, 0), columnspan=21)
 
     def make_fraction_options(self):
-        """The rows of the block SELECTED VALUES, for all the curves of text (the fractions and any other one)."""
+        """The rows of the block FRACTIONS, for all the curves of text (the fractions and any other one)."""
         # The format of the selected values; the button of each part is on only with the "Selected" of its row.
         self.selected_format = dict(SELECTED_FORMAT_DEFAULTS)
         # Which values have their names in the plot: with both, the selected ones have their own format.
         names_row = Frame(self.plot_options)
         names_row.grid(column=1, row=2, columnspan=9, sticky='w', pady=1)
-        Label(names_row, text="Value Names:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
+        Label(names_row, text="Fraction Names:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
         self.fraction_names_aut = BooleanVar(value=True)
         Checkbutton(names_row, text="All", variable=self.fraction_names_aut).pack(side=LEFT)
         self.frac_names_selected = BooleanVar(value=False)
@@ -487,7 +487,7 @@ class PlotOptions:
         # Which values have their marks (bars, line or dots): with both, the selected ones are over the others.
         marks_row = Frame(self.plot_options)
         marks_row.grid(column=1, row=3, columnspan=9, sticky='w', pady=1)
-        Label(marks_row, text="Value Marks:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
+        Label(marks_row, text="Fraction Marks:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
         self.frac_marks_all = BooleanVar(value=True)
         Checkbutton(marks_row, text="All", variable=self.frac_marks_all).pack(side=LEFT)
         self.frac_marks_selected = BooleanVar(value=False)
@@ -501,7 +501,7 @@ class PlotOptions:
         # marks are of them.
         selected_row = Frame(self.plot_options)
         selected_row.grid(column=1, row=4, columnspan=9, sticky='w', pady=1)
-        Label(selected_row, text="Selected Values:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
+        Label(selected_row, text="Selected Fractions:", width=18, anchor='e').pack(side=LEFT, padx=(5, 2))
         self.fraction_names_user = StringVar(value=DEFAULT_SELECTED_FRACTIONS)
         self.fraction_names_user.trace_add('write', self.write_selected_fractions)
         self.fraction_names_field = Entry(selected_row, state=DISABLED, textvariable=self.fraction_names_user,
@@ -510,14 +510,14 @@ class PlotOptions:
         self.window.balloon_on_focus_out({self.fraction_names_field: (self.fraction_names_user,
                                                                       DEFAULT_SELECTED_FRACTIONS)},
                                          lambda: selected_fractions_problem(self.fraction_names_field.get()))
-        # The values of the curves of text, for the window "Pick Values": None until the files are read.
+        # The values of the curves of text, for the window "Pick Fractions": None until the files are read.
         self.found_fractions = None
-        self.choose_fractions_button = Button(selected_row, text="Pick Values", state=DISABLED,
+        self.choose_fractions_button = Button(selected_row, text="Pick Fractions", state=DISABLED,
                                               command=self.open_choose_fractions)
         self.choose_fractions_button.pack(side=LEFT, padx=5)
 
     def write_selected_fractions(self, *_):
-        # "Selected Values" writes in the table of the folder, in all the files, when it is typed or a folder is chosen.
+        # "Selected Fractions" writes in the table of the folder, in all the files, when it is typed or a folder is chosen.
         fill_selected_fractions(self.window.folder['table'], self.fraction_names_user.get())
 
     def show_selected_fractions(self):
@@ -924,7 +924,7 @@ class CustomAxes:
         table = self.window.folder['table']
         old_table = table.copy()
         fill_axis_types(table, [{"type": y_axis['type'].get()} for y_axis in self.y_axes_columns] if custom else [])
-        # A curve that became text gets the selected values of the main window, and "Pick Values" has its values too.
+        # A curve that became text gets the selected values of the main window, and "Pick Fractions" has its values too.
         fill_new_fractions(old_table, table, self.window.options.fraction_names_user.get())
         self.window.options.found_fractions = None
 
@@ -1622,7 +1622,7 @@ class MainWindow:
                                                 self.custom_axes.axes_last_row,
                                                 on_change=self.custom_axes.update_custom_axes_block)
         self.blocks = [self.plot_options_block, self.axes_block,
-                       self.make_collapsible(self.options.fractions_title, "SELECTED VALUES",
+                       self.make_collapsible(self.options.fractions_title, "FRACTIONS",
                                              self.options.fractions_row, self.options.fractions_row),
                        self.make_collapsible(self.format.format_title, "FORMAT", self.format.format_first_row,
                                              self.format.format_last_row,
@@ -1687,7 +1687,7 @@ class MainWindow:
                  line_size_problem(self.format.line_size.get()) if self.format.set_line_sizes.get() else None),
                 ("Legend columns", legend_columns_problem(self.format.legcol_field.get())),
                 # The typed list is used only with "Selected".
-                ("Selected values", selected_fractions_problem(self.options.fraction_names_field.get())
+                ("Selected fractions", selected_fractions_problem(self.options.fraction_names_field.get())
                  if self.options.has_selected() else None)):
             if problem:
                 messagebox.showwarning(title, problem)

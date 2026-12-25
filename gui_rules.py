@@ -49,7 +49,7 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # no kind. A curve with no kind or "UV_extra" shows an empty cell.
 EDIT_COLUMNS = {f"user_full_name{CURVE}": "Name", "user_kind": "Signal", "user_data_type": "Type",
                 "user_wavelength": "nm", "user_unit": "Y Unit", "user_x_unit": "X Unit", "user_axis": "Y Axis",
-                "user_selected_fractions": "Selected Values"}
+                "user_selected_fractions": "Fractions"}
 # With the free x axis ("FREE CHOOSE ANY COLUMN AS X or Y") the window edits the columns: only their name and unit.
 FREE_EDIT_COLUMNS = {f"user_full_name{COLUMN}": "Name", "user_unit": "Unit"}
 AS_IN_FILES = "As in Files"
@@ -383,7 +383,7 @@ def fill_bar_sizes(table, text):
 
 
 def fill_selected_fractions(table, text):
-    """Write in the table of the folder the values typed in "Selected Values" (user_selected_fractions), only in the
+    """Write in the table of the folder the values typed in "Selected Fractions" (user_selected_fractions), only in the
     curves of text (the fractions and any other one), in all the files. AS_IN_FILES changes nothing: each curve has its
     own (see selected_fractions_text)."""
     if text != AS_IN_FILES:
@@ -401,7 +401,7 @@ def fill_new_fractions(old_table, table, text):
 
 
 def selected_fractions_text(table):
-    """What "Selected Values" shows after "Manual Edit": the selected values of the curves of text of the table, or
+    """What "Selected Fractions" shows after "Manual Edit": the selected values of the curves of text of the table, or
     AS_IN_FILES if they are not the same in all of them; None with no curve of text."""
     texts = table.loc[table["user_data_type"] == "categorical", "user_selected_fractions"].unique()
     if len(texts) == 0:
@@ -443,9 +443,9 @@ def folder_fractions(table, folder, options=ImportOptions()):
 
 
 def fractions_list_problem(names):
-    """Reason why "Pick Values" cannot show the names, or None."""
+    """Reason why "Pick Fractions" cannot show the names, or None."""
     if not names:
-        return "No text values found in the files of the Source folder"
+        return "No fractions found in the files of the Source folder"
     return None
 
 
@@ -967,7 +967,7 @@ def range_problem(fields):
 
 def without_field_name(message):
     """The message of a problem without the name of the field, e.g. "DPI must be a number" -> "must be a number":
-    the error balloon is under the field. A message with no "must be", e.g. "Selected values list is empty", stays."""
+    the error balloon is under the field. A message with no "must be", e.g. "Fractions list is empty", stays."""
     _, must_be, rest = message.partition(" must be ")
     return f"must be {rest}" if must_be else message
 
@@ -980,9 +980,9 @@ def y_axes_distance_problem(text):
 
 
 def selected_fractions_problem(text):
-    """Reason why the values typed in "Selected Values" are not accepted, or None: the list must have a name."""
+    """Reason why the values typed in "Selected Fractions" are not accepted, or None: the list must have a name."""
     if not parse_selected_fractions(text):
-        return "Selected values list is empty"
+        return "Fractions list is empty"
     return None
 
 

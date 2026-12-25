@@ -337,7 +337,7 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
 
     def steps(window):
         named(window, tkinter.Checkbutton, "Selected").invoke()
-        choose = named(window, tkinter.Button, "Pick Values")
+        choose = named(window, tkinter.Button, "Pick Fractions")
         field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
         choose.invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
@@ -381,9 +381,9 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
 
     def steps(window):
         named(window, tkinter.Radiobutton, mode).invoke()
-        title = next(button for button in widgets(window, tkinter.Button) if "SELECTED VALUES" in button["text"])
+        title = next(button for button in widgets(window, tkinter.Button) if "FRACTIONS" in button["text"])
         assert title.winfo_manager() == "grid"
-        main_field = next(widget for widget in named(window, tkinter.Button, "Pick Values").master.winfo_children()
+        main_field = next(widget for widget in named(window, tkinter.Button, "Pick Fractions").master.winfo_children()
                           if isinstance(widget, tkinter.Entry))
         named(window, tkinter.Button, "Manual Curve Edit").invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
@@ -393,7 +393,7 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
         next(button for button in widgets(manual, tkinter.Button)
              if button["text"] == "Pick Values" and button["state"] == "normal").invoke()
         picker = next(child for child in window.winfo_children()
-                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Values")
+                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Fractions")
         window.update()
         values, = widgets(picker, ttk.Treeview)
         x, y, _, _ = values.bbox(0)

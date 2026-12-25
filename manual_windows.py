@@ -554,23 +554,23 @@ class MarksFormat(SelectedFormat):
 
 
 def pick_fractions(names, text, window):
-    """Open "Pick Values" with the values of names, for the text (StringVar) of a field of the window, or tell why it
+    """Open "Pick Fractions" with the values of names, for the text (StringVar) of a field of the window, or tell why it
     cannot. The warning is of that window: else the main one would come to the front and hide it."""
     problem = fractions_list_problem(names)
     if problem:
-        messagebox.showwarning("Pick Values", problem, parent=window)
+        messagebox.showwarning("Pick Fractions", problem, parent=window)
     else:
         ChooseFractions(names, parse_selected_fractions(text.get()), text.set)
 
 
 class ChooseFractions:
-    """Window "Pick Values": a list of the values of names to mark, with the ones in chosen marked. OK gives the
-    marked ones to when_ok, as the text of the field "Selected Values"; Cancel closes with no change."""
+    """Window "Pick Fractions": a list of the values of names to mark, with the ones in chosen marked. OK gives the
+    marked ones to when_ok, as the text of the field "Selected Fractions"; Cancel closes with no change."""
 
     def __init__(self, names, chosen, when_ok):
         self.when_ok = when_ok
         self.window = Toplevel()
-        self.window.title("Pick Values")
+        self.window.title("Pick Fractions")
         # While it is open, the window that opened it waits; "Manual Edit" then goes on keeping the main window waiting.
         opener = self.window.grab_current()
         if opener:
@@ -630,7 +630,7 @@ class ChooseFractions:
         text = ",".join(self.names[index] for index in sorted(self.marked))
         problem = selected_fractions_problem(text)
         if problem:
-            messagebox.showwarning("Pick Values", problem, parent=self.window)
+            messagebox.showwarning("Pick Fractions", problem, parent=self.window)
             return
         self.when_ok(text)
         self.window.destroy()

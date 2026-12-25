@@ -77,7 +77,7 @@ The window has these groups of options:
 | --- | --- |
 | DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, PDF, PNG and DPI |
 | PLOT OPTIONS | Figure size, language, wavelengths and curves to plot |
-| SELECTED VALUES | Which fractions, or values of any other curve of text, have names and marks, the selected ones and their format |
+| FRACTIONS | Which fractions, or values of any other curve of text, have names and marks, the selected ones and their format |
 | GRAPHIC AXES | Limits of the axes, unit of the x axis and, in CUSTOM XY, the curves of each axis |
 | FORMAT | Fonts, sizes, labels of the axes and legend |
 | TEXT VALUES | Marks and names of the fractions and of the other curves of text values |
@@ -90,7 +90,7 @@ These buttons open other windows:
 | Manual Curve Edit | Name, type, wavelength and units of each curve, and the selected values of each curve of text |
 | Manual Curve Format | Name, color, size and style of each curve, drawn as a line, points or bars |
 | Names Format, Marks Format | How the names and the marks of the selected values are drawn |
-| Pick Values | Marks the selected values in a list with the ones of the files |
+| Pick Fractions | Marks the selected values in a list with the ones of the files |
 | Import Options | Header lines, separator (tab, comma, semicolon, space or other) and encoding of the files |
 | Axis Labels By File | The labels of the axes of each file |
 

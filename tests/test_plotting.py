@@ -2265,7 +2265,7 @@ def test_custom_categorical_axis_has_the_options_of_the_selected_values(tmp_path
     assert len(y2.patches) == 1
 
 
-def test_custom_categorical_axis_hides_the_names_with_no_value_names_marked(tmp_path, monkeypatch):
+def test_custom_categorical_axis_hides_the_names_with_no_fraction_names_marked(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
                         fraction_names_auto=False)

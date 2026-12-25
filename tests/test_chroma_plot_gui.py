@@ -912,7 +912,7 @@ def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
 
 
 @pytest.mark.parametrize("count, problem", [
-    (0, "No text values found in the files of the Source folder"),
+    (0, "No fractions found in the files of the Source folder"),
     (5000, None),
 ])
 def test_fractions_list_problem_tells_only_that_there_is_none(count, problem):
@@ -1251,7 +1251,7 @@ def test_selected_format_settings_give_a_size_in_percentage_as_a_part_of_the_int
     ("DPI must be a number", "must be a number"),
     ("Name Label Distance (% Mark Height) must be between -1000 and 1000", "must be between -1000 and 1000"),
     ("Legend Columns must be an integer between 1 and 7", "must be an integer between 1 and 7"),
-    ("Selected values list is empty", "Selected values list is empty"),
+    ("Fractions list is empty", "Fractions list is empty"),
     ("Figure size out of range: check Width, Height or DPI", "Figure size out of range: check Width, Height or DPI"),
 ])
 def test_without_field_name_keeps_only_what_the_field_must_be(message, expected):
@@ -1266,7 +1266,7 @@ def test_selected_fractions_problem_is_none_with_at_least_one_name(text):
 
 @pytest.mark.parametrize("text", ["", "   ", ",", " , ,"])
 def test_selected_fractions_problem_tells_the_list_is_empty(text):
-    assert gui_rules.selected_fractions_problem(text) == "Selected values list is empty"
+    assert gui_rules.selected_fractions_problem(text) == "Fractions list is empty"
 
 
 @pytest.mark.parametrize("text", ["1", "4", "7", "4.0"])
