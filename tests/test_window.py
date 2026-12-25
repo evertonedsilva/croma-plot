@@ -341,11 +341,25 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
         field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
         choose.invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        deselect, *boxes = widgets(opened, tkinter.Checkbutton)
-        assert [box["text"] for box in boxes] == ["1", "2", "3", "Waste"]
+        deselect, = widgets(opened, tkinter.Checkbutton)
+        values, = widgets(opened, ttk.Treeview)
+
+        def shown():
+            return [values.item(row, "text") for row in values.get_children()]
+
+        # Of the fractions 2, 3, 4 and 5 of the field, the file has two.
+        assert shown() == ["☐ 1", "☑ 2", "☑ 3", "☐ Waste"]
+        # A click on the first name, then on the second one.
+        for index in (0, 1):
+            window.update()
+            x, y, _, _ = values.bbox(index)
+            values.event_generate("<Button-1>", x=x + 2, y=y + 2)
+            values.event_generate("<ButtonRelease-1>", x=x + 2, y=y + 2)
+        window.update()
+        assert shown() == ["☑ 1", "☐ 2", "☑ 3", "☐ Waste"]
 
         def marked():
-            return [box.getvar(str(box["variable"])) for box in boxes]
+            return [text.startswith("☑") for text in shown()]
 
         # Marked at the start, Deselect Non-Fractions leaves the Waste out of Select All.
         named(opened, tkinter.Button, "Select All").invoke()
@@ -380,7 +394,10 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
              if button["text"] == "Pick Values" and button["state"] == "normal").invoke()
         picker = next(child for child in window.winfo_children()
                       if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Values")
-        named(picker, tkinter.Checkbutton, "1").invoke()
+        window.update()
+        values, = widgets(picker, ttk.Treeview)
+        x, y, _, _ = values.bbox(0)
+        values.event_generate("<Button-1>", x=x + 2, y=y + 2)
         named(picker, tkinter.Button, "OK").invoke()
         # "Manual Curve Edit" keeps the main window waiting.
         assert window.grab_current() == manual

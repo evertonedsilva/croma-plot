@@ -357,7 +357,7 @@ class ManualEdit(ManualWindow):
             fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
                 self.draft.loc[self.rows_of(curve, index)].assign(user_data_type="categorical"), self.folder,
                 self.import_options),
-                texts["user_selected_fractions"]))
+                texts["user_selected_fractions"], self.window))
             fields["pick"].grid(row=row, column=2 + len(self.columns), padx=2, pady=1)
         if self.custom:
             self.add_axes_box(row, self.axes_column, curve, index)
@@ -553,19 +553,19 @@ class MarksFormat(SelectedFormat):
             box.config(state='readonly' if chosen else DISABLED)
 
 
-def pick_fractions(names, text):
-    """Open "Pick Values" with the values of names, for the text (StringVar) of a field, or tell why it cannot."""
+def pick_fractions(names, text, window):
+    """Open "Pick Values" with the values of names, for the text (StringVar) of a field of the window, or tell why it
+    cannot. The warning is of that window: else the main one would come to the front and hide it."""
     problem = fractions_list_problem(names)
     if problem:
-        messagebox.showwarning("Pick Values", problem)
+        messagebox.showwarning("Pick Values", problem, parent=window)
     else:
         ChooseFractions(names, parse_selected_fractions(text.get()), text.set)
 
 
 class ChooseFractions:
-    """Window "Pick Values": a box to mark for each value of names, with the ones in chosen marked. OK gives the
+    """Window "Pick Values": a list of the values of names to mark, with the ones in chosen marked. OK gives the
     marked ones to when_ok, as the text of the field "Selected Values"; Cancel closes with no change."""
-    COLUMNS = 5
 
     def __init__(self, names, chosen, when_ok):
         self.when_ok = when_ok
@@ -576,33 +576,58 @@ class ChooseFractions:
         if opener:
             self.window.bind('<Destroy>', lambda event: opener.grab_set())
         self.window.grab_set()
-        self.marks = {name: BooleanVar(self.window, value=name in chosen) for name in names}
+        self.names = names
 
         top = Frame(self.window)
         top.pack(side=TOP, fill=X, pady=5)
         for text, on in (("Select All", True), ("Deselect All", False)):
-            Button(top, text=text, command=lambda on=on: self.mark(names, on)).pack(side=LEFT, expand=True, padx=5)
+            Button(top, text=text, command=lambda on=on: self.mark(range(len(names)), on)).pack(
+                side=LEFT, expand=True, padx=5)
         # While it is marked, Select All leaves out the names that are not of fractions; they can be marked by hand.
         self.only_fractions = BooleanVar(self.window, value=True)
-        Checkbutton(top, text="Deselect Non-Fractions", variable=self.only_fractions, command=lambda: self.mark(
-            [name for name in names if self.marks[name].get()], True)).pack(side=LEFT, expand=True, padx=5)
+        Checkbutton(top, text="Deselect Non-Fractions", variable=self.only_fractions,
+                    command=lambda: self.mark(sorted(self.marked), True)).pack(side=LEFT, expand=True, padx=5)
         buttons = Frame(self.window)
         buttons.pack(side=BOTTOM, pady=5)
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
         Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
 
-        _, boxes = scrolled_frame(self.window, 300)
-        boxes.columnconfigure(tuple(range(self.COLUMNS)), minsize=80)
-        for index, (name, mark) in enumerate(self.marks.items()):
-            Checkbutton(boxes, text=name, variable=mark).grid(row=index // self.COLUMNS, column=index % self.COLUMNS,
-                                                              sticky='w', padx=5)
+        # One table with the boxes in its texts, and not a Checkbutton for each name: a curve can have thousands of names.
+        # A Listbox would measure all of them again at each click. The id of each row is the index of its name.
+        scroll_bar = Scrollbar(self.window, orient=VERTICAL)
+        self.table = ttk.Treeview(self.window, show='tree', selectmode='none', height=15, yscrollcommand=scroll_bar.set)
+        self.table.column('#0', width=300)
+        self.table.bind('<Button-1>', self.click)
+        scroll_bar.config(command=self.table.yview)
+        scroll_bar.pack(side=RIGHT, fill=Y)
+        self.table.pack(side=LEFT, fill=BOTH, expand=True)
+        chosen = set(chosen)
+        self.marked = {index for index, name in enumerate(names) if name in chosen}
+        for index in range(len(names)):
+            self.table.insert('', END, iid=index, text=self.boxed_name(index))
 
-    def mark(self, names, on):
-        for name in names:
-            self.marks[name].set(on and not (self.only_fractions.get() and is_non_fraction(name)))
+    def boxed_name(self, index):
+        return f"{'☑' if index in self.marked else '☐'} {self.names[index]}"
+
+    def set_mark(self, index, on):
+        if on != (index in self.marked):
+            self.marked ^= {index}
+            self.table.item(index, text=self.boxed_name(index))
+
+    def click(self, event):
+        row = self.table.identify_row(event.y)
+        if row:  # "" under the last name
+            self.set_mark(int(row), int(row) not in self.marked)
+
+    def mark(self, indexes, on):
+        """Mark (on) or unmark the names of the indexes; with "Deselect Non-Fractions", the ones that are not of fractions
+        are always unmarked."""
+        only_fractions = self.only_fractions.get()
+        for index in indexes:
+            self.set_mark(index, on and not (only_fractions and is_non_fraction(self.names[index])))
 
     def ok(self):
-        text = ",".join(name for name, mark in self.marks.items() if mark.get())
+        text = ",".join(self.names[index] for index in sorted(self.marked))
         problem = selected_fractions_problem(text)
         if problem:
             messagebox.showwarning("Pick Values", problem, parent=self.window)

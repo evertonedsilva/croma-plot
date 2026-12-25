@@ -541,7 +541,7 @@ class PlotOptions:
             self.found_fractions = folder_fractions(self.window.folder['table'],
                                                     self.window.folders.source_dir_var.get(),
                                                     self.window.folders.import_options)
-        pick_fractions(self.found_fractions, self.fraction_names_user)
+        pick_fractions(self.found_fractions, self.fraction_names_user, self.window.main_window)
 
     def apply_plot_mode(self):
         """In the custom mode, take out the options that only the standard plot uses; put them back, as they

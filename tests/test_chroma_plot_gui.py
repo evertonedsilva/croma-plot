@@ -913,10 +913,9 @@ def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
 
 @pytest.mark.parametrize("count, problem", [
     (0, "No text values found in the files of the Source folder"),
-    (500, None),
-    (501, "Too many values to show (501): check the Type of the curves in Manual Curve Edit"),
+    (5000, None),
 ])
-def test_fractions_list_problem_tells_none_or_too_many(count, problem):
+def test_fractions_list_problem_tells_only_that_there_is_none(count, problem):
     assert gui_rules.fractions_list_problem([str(number) for number in range(count)]) == problem
 
 

@@ -42,8 +42,6 @@ MIN_FONT_SIZE = 1
 MAX_FONT_SIZE = 72
 MIN_FIGURE_PIXELS = 100 * 100
 MAX_FIGURE_PIXELS = 100_000_000
-# The most names that "Pick Values" shows: a curve of numbers marked as text can have thousands.
-MAX_LISTED_FRACTIONS = 500
 # Unit of each kind of curve (user_kind) with "Use File Units" off, whatever the unit of its file.
 FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 # "Manual Edit": the columns of the table that it edits, in the order of the window, and their titles; the
@@ -448,8 +446,6 @@ def fractions_list_problem(names):
     """Reason why "Pick Values" cannot show the names, or None."""
     if not names:
         return "No text values found in the files of the Source folder"
-    if len(names) > MAX_LISTED_FRACTIONS:
-        return f"Too many values to show ({len(names)}): check the Type of the curves in Manual Curve Edit"
     return None
 
 
