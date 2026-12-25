@@ -454,7 +454,7 @@ class ManualEdit(ManualWindow):
 
 
 class SelectedFormat:
-    """What "Names Format" and "Marks Format" have in common: a window with a part of the format of the selected
+    """What "Name Selected Format" and "Mark Selected Format" have in common: a window with a part of the format of the selected
     fractions. values are the ones of SELECTED_FORMAT_DEFAULTS; OK gives them to when_ok, with what was changed, and
     Cancel closes with no change. Each window has its title and makes its rows (make_fields)."""
     title = ""
@@ -515,8 +515,8 @@ class SelectedFormat:
 
 
 class NamesFormat(SelectedFormat):
-    """Window "Names Format": the size and the position of the names of the selected fractions."""
-    title = "Names Format"
+    """Window "Name Selected Format": the size and the position of the names of the selected fractions."""
+    title = "Name Selected Format"
 
     def make_fields(self):
         row = self.make_row()
@@ -528,8 +528,8 @@ class NamesFormat(SelectedFormat):
 
 
 class MarksFormat(SelectedFormat):
-    """Window "Marks Format": how the marks of the selected fractions are drawn."""
-    title = "Marks Format"
+    """Window "Mark Selected Format": how the marks of the selected fractions are drawn."""
+    title = "Mark Selected Format"
 
     def make_fields(self):
         row = self.make_row()
@@ -553,24 +553,31 @@ class MarksFormat(SelectedFormat):
             box.config(state='readonly' if chosen else DISABLED)
 
 
-def pick_fractions(names, text, window):
-    """Open "Pick Fractions" with the values of names, for the text (StringVar) of a field of the window, or tell why it
-    cannot. The warning is of that window: else the main one would come to the front and hide it."""
-    problem = fractions_list_problem(names)
+def pick_title(fractions):
+    return "Pick Fractions" if fractions else "Pick Values"
+
+
+def pick_fractions(names, text, window, fractions=True):
+    """Open "Pick Fractions" or, with fractions False, "Pick Values" with the values of names, for the text (StringVar) of
+    a field of the window, or tell why it cannot. The warning is of that window: else the main one would come to the front
+    and hide it."""
+    problem = fractions_list_problem(names, fractions)
     if problem:
-        messagebox.showwarning("Pick Fractions", problem, parent=window)
+        messagebox.showwarning(pick_title(fractions), problem, parent=window)
     else:
-        ChooseFractions(names, parse_selected_fractions(text.get()), text.set)
+        ChooseFractions(names, parse_selected_fractions(text.get()), text.set, fractions)
 
 
 class ChooseFractions:
-    """Window "Pick Fractions": a list of the values of names to mark, with the ones in chosen marked. OK gives the
-    marked ones to when_ok, as the text of the field "Selected Fractions"; Cancel closes with no change."""
+    """Window "Pick Fractions" or, with fractions False, "Pick Values" (with no "Deselect Non-Fractions"): a list of the
+    values of names to mark, with the ones in chosen marked. OK gives the marked ones to when_ok, as the text of the field
+    "Selected Fractions" or "Selected Values"; Cancel closes with no change."""
 
-    def __init__(self, names, chosen, when_ok):
+    def __init__(self, names, chosen, when_ok, fractions=True):
         self.when_ok = when_ok
+        self.fractions = fractions
         self.window = Toplevel()
-        self.window.title("Pick Fractions")
+        self.window.title(pick_title(fractions))
         # While it is open, the window that opened it waits; "Manual Edit" then goes on keeping the main window waiting.
         opener = self.window.grab_current()
         if opener:
@@ -584,9 +591,10 @@ class ChooseFractions:
             Button(top, text=text, command=lambda on=on: self.mark(range(len(names)), on)).pack(
                 side=LEFT, expand=True, padx=5)
         # While it is marked, Select All leaves out the names that are not of fractions; they can be marked by hand.
-        self.only_fractions = BooleanVar(self.window, value=True)
-        Checkbutton(top, text="Deselect Non-Fractions", variable=self.only_fractions,
-                    command=lambda: self.mark(sorted(self.marked), True)).pack(side=LEFT, expand=True, padx=5)
+        self.only_fractions = BooleanVar(self.window, value=fractions)
+        if fractions:
+            Checkbutton(top, text="Deselect Non-Fractions", variable=self.only_fractions,
+                        command=lambda: self.mark(sorted(self.marked), True)).pack(side=LEFT, expand=True, padx=5)
         buttons = Frame(self.window)
         buttons.pack(side=BOTTOM, pady=5)
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
@@ -628,9 +636,9 @@ class ChooseFractions:
 
     def ok(self):
         text = ",".join(self.names[index] for index in sorted(self.marked))
-        problem = selected_fractions_problem(text)
+        problem = selected_fractions_problem(text, self.fractions)
         if problem:
-            messagebox.showwarning("Pick Fractions", problem, parent=self.window)
+            messagebox.showwarning(pick_title(self.fractions), problem, parent=self.window)
             return
         self.when_ok(text)
         self.window.destroy()

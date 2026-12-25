@@ -308,19 +308,19 @@ def test_manual_curve_edit_chooses_the_x_unit_and_warns_of_the_curves_left_out(u
 
 
 def mark_selected(window, title):
-    """Mark the "Selected" of the row of the button title, e.g. "Marks Format"."""
-    named(named(window, tkinter.Button, title).master, tkinter.Checkbutton, "Selected").invoke()
+    """Mark the "Show Selected" of the row of the button title, e.g. "Mark Selected Format"."""
+    named(named(window, tkinter.Button, title).master, tkinter.Checkbutton, "Show Selected").invoke()
 
 
 def test_each_format_is_on_only_with_its_selected_and_keeps_what_was_chosen(use_window):
     def open_window(window):
-        named(window, tkinter.Button, "Marks Format").invoke()
+        named(window, tkinter.Button, "Mark Selected Format").invoke()
         return next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
 
     def steps(window):
-        buttons = [named(window, tkinter.Button, title) for title in ("Names Format", "Marks Format")]
+        buttons = [named(window, tkinter.Button, title) for title in ("Name Selected Format", "Mark Selected Format")]
         assert [button["state"] for button in buttons] == ["disabled", "disabled"]
-        mark_selected(window, "Marks Format")
+        mark_selected(window, "Mark Selected Format")
         assert [button["state"] for button in buttons] == ["disabled", "normal"]
         opened = open_window(window)
         named(opened, tkinter.Radiobutton, "Dots").invoke()
@@ -336,7 +336,7 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
         f"{i},0\t{i * 10},0\t{i},0\t{name}" for i, name in enumerate(("1", "2", "3", '"Waste"')))
 
     def steps(window):
-        named(window, tkinter.Checkbutton, "Selected").invoke()
+        named(window, tkinter.Checkbutton, "Show Selected").invoke()
         choose = named(window, tkinter.Button, "Pick Fractions")
         field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
         choose.invoke()
@@ -383,6 +383,10 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
         named(window, tkinter.Radiobutton, mode).invoke()
         title = next(button for button in widgets(window, tkinter.Button) if "FRACTIONS" in button["text"])
         assert title.winfo_manager() == "grid"
+        window.update()
+        blocks = [button for button in widgets(window, tkinter.Button) if button["text"][:1] in ("▶", "▼")]
+        assert [button["text"][2:] for button in sorted(blocks, key=lambda button: button.winfo_rooty())] == [
+            "PLOT OPTIONS", "GRAPHIC AXES", "FRACTIONS", "FORMAT", "TEXT VALUES", "DATA VISUALIZATION"]
         main_field = next(widget for widget in named(window, tkinter.Button, "Pick Fractions").master.winfo_children()
                           if isinstance(widget, tkinter.Entry))
         named(window, tkinter.Button, "Manual Curve Edit").invoke()
@@ -407,10 +411,45 @@ def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_win
     use_window(text, steps)
 
 
+def test_the_fractions_and_the_other_curves_of_text_have_their_own_selected_values(use_window, monkeypatch):
+    text = "UV 1_280\t\tFraction\t\tPhase\t\nml\tmAU\tml\tFraction\tml\tPhase\n" + "\n".join(
+        f"{i},0\t{i * 10},0\t{i},0\t{i + 1}\t{i},0\t{name}" for i, name in enumerate(("Wash", "Elution", "Strip")))
+    configs = []
+    monkeypatch.setattr(chroma_plot_gui, "check_and_process_files_to_plot",
+                        lambda cfg, source, destination, table: configs.append((cfg, table)) or ([], []))
+
+    def steps(window):
+        named(window, tkinter.Button, "Destination:").invoke()
+        named(window, tkinter.Button, "Manual Curve Format").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        # The type of the last curve, Phase.
+        phase = [box for box in widgets(manual, ttk.Combobox) if "Text" in box["values"]][-1]
+        phase.set("Text")
+        phase.event_generate("<<ComboboxSelected>>")
+        named(manual, tkinter.Button, "OK").invoke()
+
+        pick = named(window, tkinter.Button, "Pick Values")
+        # "Show Selected" of the names, in the same frame as the field.
+        next(box for box in widgets(pick.master.master, tkinter.Checkbutton) if box["text"] == "Show Selected").invoke()
+        pick.invoke()
+        picker = next(child for child in window.winfo_children()
+                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Values")
+        values, = widgets(picker, ttk.Treeview)
+        assert [values.item(row, "text") for row in values.get_children()] == ["☐ Wash", "☐ Elution", "☐ Strip"]
+        named(picker, tkinter.Button, "Select All").invoke()
+        named(picker, tkinter.Button, "OK").invoke()
+        named(window, tkinter.Button, "PLOT").invoke()
+        (cfg, table), = configs
+        assert (cfg.frac_names_selected, cfg.text_options["frac_names_selected"]) == (False, True)
+        assert list(table["user_selected_fractions"]) == ["", "2,3,4,5", "Wash,Elution,Strip"]
+
+    use_window(text, steps)
+
+
 def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_window):
     def steps(window):
-        mark_selected(window, "Marks Format")
-        named(window, tkinter.Button, "Marks Format").invoke()
+        mark_selected(window, "Mark Selected Format")
+        named(window, tkinter.Button, "Mark Selected Format").invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         # The bars, the line and the dots, in this order; an Entry that is not a Combobox (which is an Entry too).
         boxes = widgets(opened, ttk.Combobox)
@@ -427,8 +466,8 @@ def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_wi
 
 def test_marks_format_locks_the_sizes_that_are_not_of_the_drawing_chosen(use_window):
     def steps(window):
-        mark_selected(window, "Marks Format")
-        named(window, tkinter.Button, "Marks Format").invoke()
+        mark_selected(window, "Mark Selected Format")
+        named(window, tkinter.Button, "Mark Selected Format").invoke()
         opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         boxes = widgets(opened, ttk.Combobox)
         for drawing, states in (("Bar", ["readonly", "disabled", "disabled"]),

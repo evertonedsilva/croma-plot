@@ -855,13 +855,16 @@ def test_import_options_from_the_window(texts, options, problem):
     assert gui_rules.import_options(*texts) == (options, problem)
 
 
-def test_fill_selected_fractions_writes_only_in_the_curves_of_text():
+def test_fill_selected_fractions_writes_only_in_the_curves_of_text_of_its_block():
     table = screen_table()
     # The row 4 is of text and not a fraction.
     table.loc[5, "user_kind"] = "Fraction"
     table.loc[[4, 5], "user_data_type"] = "categorical"
     gui_rules.fill_selected_fractions(table, "2,3")
-    assert list(table["user_selected_fractions"]) == ["", "", "", "", "2,3", "2,3"]
+    assert list(table["user_selected_fractions"]) == ["", "", "", "", "", "2,3"]
+    gui_rules.fill_selected_fractions(table, "Wash", fractions=False)
+    assert list(table["user_selected_fractions"]) == ["", "", "", "", "Wash", "2,3"]
+    assert [gui_rules.selected_fractions_text(table, fractions) for fractions in (True, False)] == ["2,3", "Wash"]
 
 
 def test_the_selected_fractions_of_a_file_are_written_only_in_it_and_the_main_window_keeps_them():
@@ -884,23 +887,36 @@ def test_the_names_selected_of_a_curve_of_text_stay_until_it_is_of_numbers():
     table = edit_table()
     edit_and_apply(table, {COND_X: {"user_data_type": "Text", "user_selected_fractions": "7"}})
     assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "7"}
-    assert gui_rules.selected_fractions_text(table) == "7"
-    # The ones typed in the main window are of every curve of text.
+    # The selected fractions of the main window are not of this curve.
     gui_rules.fill_selected_fractions(table, "2,3")
-    assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "2,3"}
+    assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "7"}
     edit_and_apply(table, {COND_X: {"user_data_type": "Numeric"}})
     assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": ""}
 
 
-def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves_that_became_text():
+@pytest.mark.parametrize("fractions", [True, False])
+def test_fill_new_fractions_gives_the_ones_of_the_main_window_only_to_the_curves_that_became_text(fractions):
     old_table = edit_table()
+    old_table["user_kind"] = "Fraction" if fractions else "UV"
     old_table.loc[0, "user_data_type"] = "categorical"
     table = old_table.copy()
     # The row 0 was of text already: its selected values were erased on purpose. The row 3 is of numbers: it has none.
     table.loc[[1, 2], "user_data_type"] = "categorical"
     table.loc[[2, 3], "user_selected_fractions"] = "7"
-    gui_rules.fill_new_fractions(old_table, table, "2,3")
+    gui_rules.fill_new_fractions(old_table, table, "other", not fractions)
+    gui_rules.fill_new_fractions(old_table, table, "2,3", fractions)
     assert list(table["user_selected_fractions"]) == ["", "2,3", "7", "", ""]
+
+
+def test_a_fraction_that_becomes_another_curve_of_text_gets_the_selected_values_of_its_new_block():
+    old_table = edit_table()
+    edit_and_apply(old_table, {COND_X: {"user_kind": "Fraction"}})
+    gui_rules.fill_selected_fractions(old_table, "2,3")
+    table = old_table.copy()
+    edit_and_apply(table, {COND_X: {"user_kind": "Conductivity"}})
+    gui_rules.set_drawing(table, table["user_kind"] == "Cond", "user_data_type", "categorical")
+    gui_rules.fill_new_fractions(old_table, table, "Wash", fractions=False)
+    assert column_of(table, "Cond x (uS/cm)", "user_selected_fractions") == {"a.asc": "Wash"}
 
 
 def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):

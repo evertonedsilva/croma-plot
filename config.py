@@ -1,5 +1,5 @@
 """Plot settings. Defaults match the initial values shown in the GUI."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from reader import ImportOptions
 
@@ -67,7 +67,7 @@ class PlotConfig:
     frac_names_selected: bool = False  # names of the selected fractions, with their own format
     frac_marks_all: bool = True  # marks (bar, line or dots) of all the fractions
     frac_marks_selected: bool = False  # marks of the selected fractions, over the others
-    # The marks and the names of the selected fractions ("Marks Format" and "Names Format").
+    # The marks and the names of the selected fractions ("Mark Selected Format" and "Name Selected Format").
     selected_draw_as: str = "bar"  # "bar", "line" or "point"
     # Each size is in points, or, with its ..._percent True, a part of the x interval of a fraction (0.5 = half of it).
     selected_bar_width: float = 0.8
@@ -81,7 +81,11 @@ class PlotConfig:
     selected_label_size: float = 8
     selected_label_size_ratio: float = 1.0
     selected_label_distance: float = 0.2
-    selected_label_center: float = 0.375
+    selected_label_center: float = 0.4
+    # The curves of text that are not fractions have their own options (TEXT VALUES): the names and the values of the
+    # settings above that take the place of the ones of the fractions for them (see categorical_config of plotting.py).
+    text_options: dict = field(default_factory=lambda: dict(
+        fraction_names_auto=True, frac_names_selected=False, frac_marks_all=True, frac_marks_selected=False))
 
     # Categorical values: bars with names (the fractions, or a categorical custom axis)
     cat_label_size: float = 8  # largest size of the names
@@ -91,7 +95,7 @@ class PlotConfig:
     cat_label_size_ratio: float = 1.0
     cat_label_distance: float = 0.2
     cat_label_height_offset: float = 0.75
-    cat_label_center: float = 0.375  # from the start of the bar to the middle of the name, as a part of the x interval
+    cat_label_center: float = 0.4 # from the start of the bar to the middle of the name, as a part of the x interval
 
     # Title
     title_font: str = 'Arial'

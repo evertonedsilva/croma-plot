@@ -298,7 +298,8 @@ class CurveStyle:
     ("categorical"), drawn as a "line", a "point" for each value or a "bar"; its color ("" = the automatic one), the size
     (points) and the style (one of LINE_STYLES) of its line, the size of its bars (% of their space), and the shape of
     its points (one of MARKERS). The sizes of the fractions can have the other unit, "pt" or "%" (bar_unit, line_unit).
-    selected_names are the selected names of a categorical curve ("2,3"; "" = none), e.g. the selected fractions."""
+    selected_names are the selected names of a categorical curve ("2,3"; "" = none), e.g. the selected fractions, and
+    is_fraction tells whether it has the options of the fractions or the ones of the other curves of text."""
     data_type: str = "numeric"
     draw_as: str = "line"
     color: str = ""
@@ -309,6 +310,7 @@ class CurveStyle:
     bar_unit: str = "%"
     line_unit: str = "pt"
     selected_names: str = ""
+    is_fraction: bool = False
 
     @property
     def is_numeric(self):
@@ -323,7 +325,7 @@ def table_styles(table, file_name):
     rows = table[table["file"] == file_name]
     return {row.column_id: CurveStyle(row.user_data_type, row.user_draw_as, row.user_color, row.user_line_size,
                                       row.user_line_style, row.user_bar_size, row.user_marker, row.user_bar_unit,
-                                      row.user_line_unit, row.user_selected_fractions)
+                                      row.user_line_unit, row.user_selected_fractions, row.user_kind == "Fraction")
             for row in rows.itertuples()}
 
 
@@ -412,9 +414,10 @@ def automatic_axis(file, curve):
 
 
 def categorical_config(cfg, style):
-    """The settings to draw a categorical curve (the fractions or any other one): the size of its bars and its selected
-    names are the ones of its CurveStyle."""
-    return replace(cfg, cat_bar_width=style.bar_size / 100, selected_fractions=style.selected_names)
+    """The settings to draw a categorical curve: the size of its bars and its selected names are the ones of its
+    CurveStyle, and one that is not a fraction has the text_options in place of the options of the fractions."""
+    options = {} if style.is_fraction else cfg.text_options
+    return replace(cfg, cat_bar_width=style.bar_size / 100, selected_fractions=style.selected_names, **options)
 
 
 def plot_curve(cfg, data_raw, volume, column, style, x_axis, y_axis, axes, color, label):
@@ -509,7 +512,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     frac_names_selected, in place of the ones that all the fractions have (fraction_names_auto).
 
     With hide_non_fractions, the names that are not of fractions (see is_non_fraction, e.g. Waste) get no bar and no name,
-    unless they are selected fractions: "All" still leaves them out. warn, if given, is called with the message
+    unless they are selected fractions: "Show All" still leaves them out. warn, if given, is called with the message
     "Fractions not found: ..." when a selected fraction is not in the file.
     """
     color = style.color or color
@@ -519,11 +522,11 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
         return None
     fraction_data[names] = fraction_data[names].map(fraction_name)
 
-    # The selected fractions (e.g. the ones that went to a gel); none while "Selected" is off in the names and the marks.
+    # The selected fractions (e.g. the ones that went to a gel); none while "Show Selected" is off in the names and the marks.
     use_selected = cfg.frac_names_selected or cfg.frac_marks_selected
     selected_names = parse_selected_fractions(cfg.selected_fractions) if use_selected else []
     fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume])
-    # False for a selected Waste or Out 1: it is not in "All", nor in the means (it can be much wider than a fraction).
+    # False for a selected Waste or Out 1: it is not in "Show All", nor in the means (it can be much wider than a fraction).
     fraction_data['in_all'] = [not (hide_non_fractions and is_non_fraction(name)) for name in fraction_data[names]]
     fraction_data = fraction_data[fraction_data['in_all'] | fraction_data[names].isin(selected_names)]
     if warn:

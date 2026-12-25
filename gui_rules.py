@@ -288,7 +288,7 @@ def set_drawing(table, rows, column, value):
 
 
 def default_size(drawing, unit):
-    """The default size of a drawing (user_draw_as) in the unit, the same as in "Marks Format"."""
+    """The default size of a drawing (user_draw_as) in the unit, the same as in "Mark Selected Format"."""
     return SELECTED_SIZE_UNITS[SIZE_OF_DRAWING[drawing]][2][unit]
 
 
@@ -321,7 +321,7 @@ def size_unit(table, rows):
 
 def set_size_unit(table, rows, unit):
     """Write the unit chosen in "Manual Format" for the size of the rows (their index) of a curve, and the default size
-    of the unit, the same as in "Marks Format"."""
+    of the unit, the same as in "Mark Selected Format"."""
     column = size_column(table, rows)
     table.loc[rows, column.replace("_size", "_unit")] = unit
     set_drawing(table, rows, column, default_size(table.at[rows[0], "user_draw_as"], unit))
@@ -382,28 +382,35 @@ def fill_bar_sizes(table, text):
         table["user_bar_unit"] = table["user_bar_unit"].where(sized, "%")
 
 
-def fill_selected_fractions(table, text):
-    """Write in the table of the folder the values typed in "Selected Fractions" (user_selected_fractions), only in the
-    curves of text (the fractions and any other one), in all the files. AS_IN_FILES changes nothing: each curve has its
-    own (see selected_fractions_text)."""
+def text_rows(table, fractions):
+    """Which rows of the table (True or False, one for each) are the curves of text of a block: the fractions
+    (FRACTIONS), or with fractions False the other ones (TEXT VALUES)."""
+    return (table["user_data_type"] == "categorical") & ((table["user_kind"] == "Fraction") == fractions)
+
+
+def fill_selected_fractions(table, text, fractions=True):
+    """Write in the table of the folder the values typed in "Selected Fractions" or, with fractions False, in "Selected
+    Values" (user_selected_fractions), only in the curves of the block (see text_rows), in all the files. AS_IN_FILES
+    changes nothing: each curve has its own (see selected_fractions_text)."""
     if text != AS_IN_FILES:
-        table.loc[table["user_data_type"] == "categorical", "user_selected_fractions"] = text
+        table.loc[text_rows(table, fractions), "user_selected_fractions"] = text
 
 
-def fill_new_fractions(old_table, table, text):
-    """Give the selected values of the main window (text) to the curves that became text (old_table: the table before)
-    and have none. The other curves of text keep theirs, also with none (""); the ones of numbers have none."""
-    is_text = table["user_data_type"] == "categorical"
-    table.loc[~is_text, "user_selected_fractions"] = ""
-    became = is_text & (old_table["user_data_type"] != "categorical")
+def fill_new_fractions(old_table, table, text, fractions=True):
+    """Give the selected values of a block of the main window (text) to the curves that came to it (see text_rows;
+    old_table: the table before) and have none. The other ones keep theirs, also with none (""); the curves of numbers
+    have none."""
+    table.loc[table["user_data_type"] != "categorical", "user_selected_fractions"] = ""
+    became = text_rows(table, fractions) & ~text_rows(old_table, fractions)
     if text != AS_IN_FILES:
         table.loc[became & (table["user_selected_fractions"] == ""), "user_selected_fractions"] = text
 
 
-def selected_fractions_text(table):
-    """What "Selected Fractions" shows after "Manual Edit": the selected values of the curves of text of the table, or
-    AS_IN_FILES if they are not the same in all of them; None with no curve of text."""
-    texts = table.loc[table["user_data_type"] == "categorical", "user_selected_fractions"].unique()
+def selected_fractions_text(table, fractions=True):
+    """What "Selected Fractions" or, with fractions False, "Selected Values" shows after "Manual Edit": the selected
+    values of the curves of the block (see text_rows), or AS_IN_FILES if they are not the same in all of them; None with
+    no curve."""
+    texts = table.loc[text_rows(table, fractions), "user_selected_fractions"].unique()
     if len(texts) == 0:
         return None
     return texts[0] if len(texts) == 1 else AS_IN_FILES
@@ -442,10 +449,10 @@ def folder_fractions(table, folder, options=ImportOptions()):
     return list(dict.fromkeys(names))
 
 
-def fractions_list_problem(names):
-    """Reason why "Pick Fractions" cannot show the names, or None."""
+def fractions_list_problem(names, fractions=True):
+    """Reason why "Pick Fractions" or, with fractions False, "Pick Values" cannot show the names, or None."""
     if not names:
-        return "No fractions found in the files of the Source folder"
+        return f"No {'fractions' if fractions else 'values'} found in the files of the Source folder"
     return None
 
 
@@ -704,6 +711,8 @@ def write_cells(table, rows, initial, cells, use_file_units):
         switched = [in_curve and other for in_curve, other in zip(rows, other_drawing)]
         table.loc[switched, ["user_data_type", "user_draw_as"]] = drawing_of_kind(kind)
         table.loc[switched, "user_formatted"] = False
+        # Its selected values were of the other block: it gets the ones of its block (see fill_new_fractions).
+        table.loc[switched, "user_selected_fractions"] = ""
         give_default_sizes(table, switched)
         table.loc[rows, "user_kind"] = kind
         if kind != "UV":
@@ -866,7 +875,7 @@ def folder_message(unreadable, file_count):
     return f"{file_count} files were read successfully"
 
 
-# "Names Format" and "Marks Format": their number fields, by the setting of PlotConfig that each one gives: (name, value
+# "Name Selected Format" and "Mark Selected Format": their number fields, by the setting of PlotConfig that each one gives: (name, value
 # when the window opens, minimum, maximum, minimum_allowed, how many times the setting is in the typed value: 100 for a %).
 SELECTED_FORMAT_FIELDS = {
     "selected_bar_width": ("Width", 80, 0, MAX_BAR_PERCENT, False, 1),
@@ -877,8 +886,8 @@ SELECTED_FORMAT_FIELDS = {
     "selected_label_size": ("Size", 8, MIN_FONT_SIZE, MAX_FONT_SIZE, True, 1),
     "selected_label_size_ratio": ("Size (% X Interval)", 100, 0, MAX_BAR_PERCENT, False, 100),
     "selected_label_distance": ("Distance (% Mark Height)", 20, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100),
-    "selected_label_center": ("Horizontal Shift (% X Interval)", 37.5, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100)}
-# The sizes of "Marks Format" that the user types in points or in % of the x interval: (name of the unit in the values
+    "selected_label_center": ("Horizontal Shift (% X Interval)", 40, -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True, 100)}
+# The sizes of "Mark Selected Format" that the user types in points or in % of the x interval: (name of the unit in the values
 # of the window, setting of PlotConfig that is True with %, {unit: value that the field gets when it is chosen}).
 SELECTED_SIZE_UNITS = {
     "selected_bar_width": ("bar_unit", "selected_bar_percent", {"pt": 10, "%": 80}),
@@ -886,7 +895,7 @@ SELECTED_SIZE_UNITS = {
     "selected_dot_size": ("dot_unit", "selected_dot_percent", {"pt": 3, "%": 50})}
 # The size of each drawing (user_draw_as).
 SIZE_OF_DRAWING = {"bar": "selected_bar_width", "line": "selected_line_size", "point": "selected_dot_size"}
-# What "Names Format" and "Marks Format" have at the start: the texts of its fields, the drawing and the units of the sizes.
+# What "Name Selected Format" and "Mark Selected Format" have at the start: the texts of its fields, the drawing and the units of the sizes.
 SELECTED_FORMAT_DEFAULTS = {**{setting: str(field[1]) for setting, field in SELECTED_FORMAT_FIELDS.items()},
                             "selected_draw_as": "bar", "bar_unit": "%", "line_unit": "pt", "dot_unit": "pt"}
 
@@ -979,10 +988,11 @@ def y_axes_distance_problem(text):
     return range_problem([("Y2-Y3 Distance", text, 0, MAX_Y_AXES_DISTANCE)])
 
 
-def selected_fractions_problem(text):
-    """Reason why the values typed in "Selected Fractions" are not accepted, or None: the list must have a name."""
+def selected_fractions_problem(text, fractions=True):
+    """Reason why the values typed in "Selected Fractions" or, with fractions False, in "Selected Values" are not
+    accepted, or None: the list must have a name."""
     if not parse_selected_fractions(text):
-        return "Fractions list is empty"
+        return f"{'Fractions' if fractions else 'Values'} list is empty"
     return None
 
 

@@ -1598,7 +1598,7 @@ def test_plot_fractions_does_not_warn_when_all_the_selected_fractions_are_in_the
 
 
 def test_plot_fractions_does_not_warn_about_the_typed_list_when_all_the_names_are_shown():
-    # With "All" the typed list is not used.
+    # With "Show All" the typed list is not used.
     cfg = PlotConfig(fraction_names_auto=True, selected_fractions='7')
     assert plot_fractions_warnings(cfg) == []
 
@@ -1646,7 +1646,7 @@ def test_plot_fractions_draws_waste_only_when_it_is_selected():
     plot_fractions(cfg, data, "x", "names", "Fractions", Axis(0, 4, 1), Axis(0, 1, 0.2), axes)
     plt.close()
     assert [text.get_text() for text in axes.texts] == ["1", "Waste", "3"]
-    # The bars of "All" (1 and 3), then the one of the selected Waste.
+    # The bars of "Show All" (1 and 3), then the one of the selected Waste.
     assert [bar.get_x() for bar in axes.patches] == [1, 3, 2]
 
 
@@ -1878,9 +1878,10 @@ ONLY_SELECTED = dict(frac_marks_all=False, fraction_names_auto=False, frac_names
 
 
 @pytest.mark.parametrize("custom", [False, True])
-@pytest.mark.parametrize("options, names", [({}, [f"{i * 10}" for i in range(10)]), (ONLY_SELECTED, ["20", "50"])])
-def test_a_curve_of_text_that_is_not_a_fraction_has_the_options_of_the_selected_values(tmp_path, monkeypatch, options,
-                                                                                       names, custom):
+@pytest.mark.parametrize("options, names", [(ONLY_SELECTED, [f"{i * 10}" for i in range(10)]),
+                                            ({"text_options": ONLY_SELECTED}, ["20", "50"])])
+def test_a_curve_of_text_that_is_not_a_fraction_has_only_the_options_of_text_values(tmp_path, monkeypatch, options,
+                                                                                    names, custom):
     path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
     name = "Run:10_UV1_280nm ml (mAU)"
     cfg = custom_config(y1_columns=(name,), **options) if custom else PlotConfig(**UV_ONLY, **options)
@@ -1899,7 +1900,7 @@ def test_a_curve_of_text_with_no_marks_is_not_in_the_legend_and_keeps_the_colors
     path = write_asc(tmp_path, "three.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_254nm", "ml", "mAU"),
                                              ("UV3_214nm", "ml", "mAU")])
     text, first, second = (f"Run:10_UV{number}nm ml (mAU)" for number in ("1_280", "2_254", "3_214"))
-    cfg = custom_config(y1_columns=(text, first), y2_columns=(second,), frac_marks_all=False)
+    cfg = custom_config(y1_columns=(text, first), y2_columns=(second,), text_options={"frac_marks_all": False})
     table = mark_axes(cfg, drawn_table(cfg, path, text, "categorical", "bar"))
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
@@ -2252,7 +2253,7 @@ def test_custom_categorical_axis_draws_bars_with_names_like_the_fractions(tmp_pa
     assert y2.get_ylabel() == "Fraction (num)"
 
 
-def test_custom_categorical_axis_has_the_options_of_the_selected_values(tmp_path, monkeypatch):
+def test_custom_categorical_axis_of_the_fractions_has_the_options_of_the_fractions(tmp_path, monkeypatch):
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat",
                         selected_fractions='20', **ONLY_SELECTED)
@@ -2288,7 +2289,7 @@ def test_standard_fractions_hide_the_names_with_no_fraction_names_marked(tmp_pat
 
 
 def test_custom_categorical_axis_with_marks_is_in_the_legend(tmp_path, monkeypatch):
-    # Even with no "Selected" marked, which keeps the fractions of the standard plot out of the legend.
+    # Even with no "Show Selected" marked, which keeps the fractions of the standard plot out of the legend.
     path = write_asc(tmp_path, "uv_and_frac.asc", [("UV1_280nm", "ml", "mAU"), ("Fraction", "ml", "Fraction")])
     cfg = custom_config(y1_columns=(UV,), y2_columns=(FRACTION,), y2_type="cat")
 
