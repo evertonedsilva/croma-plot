@@ -559,16 +559,40 @@ def set_x_column(table, rows, number):
 
 def fill_own_x(table, rows, number):
     """The curves of the rows (True or False, one for each) were put in the y axis number (1, 2 or 3) with the free x axis:
-    in each of their files where the x axis of the same number has no column yet, it gets the one of the curve, the column
-    right before it. An x axis column put in the y axis has none to give."""
+    in each of their files where the x axis of the same number has no column yet, it gets the one of the first curve (of
+    numbers, if there is one), the column right before it. An x axis column put in the y axis has none to give."""
     column = f"user_x{number}"
+    own_x = own_x_columns(table)
     for file, curves in table[rows & table["curve"].astype(bool)].groupby("file"):
         in_file = table["file"] == file
         if table.loc[in_file, column].astype(bool).any():
             continue
-        letters = [column_letter(position) for position in range(in_file.sum())]  # every column of the file has a row
-        x_column = letters[letters.index(curves["column_id"].iloc[0]) - 1]
-        table.loc[in_file & (table["column_id"] == x_column), [column, "user_enabled"]] = True
+        numeric = curves[curves["user_data_type"] == "numeric"]
+        first = (curves if numeric.empty else numeric).index[0]
+        table.loc[in_file & (table["column_id"] == own_x[first]), [column, "user_enabled"]] = True
+
+
+def own_x_columns(table):
+    """The column_id of the x column of each row of the table, the column right before it in its file; "" for an x axis
+    column."""
+    # Every column of a file has a row in the table of the folder, so no file has more columns than rows in it.
+    letters = [column_letter(position) for position in range(len(table))]
+    before = dict(zip(letters[1:], letters))
+    return table["column_id"].map(before).where(table["curve"].astype(bool), "")
+
+
+def keep_own_x(table):
+    """When the free x axis is chosen or left, only the curves that are with their own x column stay in the y axes: the
+    other ones leave the axis (see own_x_columns), and are off if they were in no other. A curve whose x axis has no
+    column in its file stays."""
+    own_x = own_x_columns(table)
+    for number in (1, 2, 3):
+        x_rows = table[table[f"user_x{number}"].astype(bool)]
+        x_column = table["file"].map(dict(zip(x_rows["file"], x_rows["column_id"])))
+        others = (own_x == "") | (x_column.notna() & (x_column != own_x))
+        table.loc[others, f"user_y{number}"] = False
+    in_axis = table[Y_AXES].astype(bool).any(axis=1)
+    table.loc[table["curve"].astype(bool) & ~in_axis, "user_enabled"] = False
 
 
 def mark_x_column(table, rows, number, on):

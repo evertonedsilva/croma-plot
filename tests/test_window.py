@@ -141,11 +141,9 @@ def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
                   if button.nametowidget(button["menu"]).index("end") is not None
                   and button.nametowidget(button["menu"]).type(0) == "radiobutton")
         menu = x1.nametowidget(x1["menu"])
-        empty = x1["text"]
-        menu.invoke(1)
-        assert x1["text"] != empty
+        assert x1["text"].startswith("UV 1_280 (ml)")
         menu.invoke(0)
-        assert x1["text"] == empty
+        assert x1["text"].startswith("—")
 
     use_window(WITH_UNITS, steps)
 
@@ -161,6 +159,9 @@ def test_the_first_curve_of_a_free_y_axis_gives_its_x_column_which_can_be_change
         def click(menu, start):
             menu.invoke(next(i for i in range(1, menu.index("end") + 1) if menu.entrycget(i, "label").startswith(start)))
 
+        # Without the curve that Y1 already has, and its x column.
+        y_menu.invoke(0)
+        x_menu.invoke(0)
         # The values of the conductivity: their header has only the unit.
         click(y_menu, "Col D (mS/cm)")
         assert x1["text"].startswith("Cond (ml)")
@@ -170,15 +171,26 @@ def test_the_first_curve_of_a_free_y_axis_gives_its_x_column_which_can_be_change
         click(x_menu, "UV 1_280 (ml)")
         assert x1["text"].startswith("UV 1_280 (ml)")
 
+        def change_mode_and_come_back():
+            for text in ("XY | XY Pair Curves", "Any Columns as X or Y"):
+                named(window, tkinter.Radiobutton, text).invoke()
+
+        # Only the curve with its own x column stays in Y1 when the mode changes; with none, X1 is empty.
+        assert "Selected +1" in y1["text"]
+        change_mode_and_come_back()
+        assert y1["text"].startswith("Col B (mAU)") and "Selected +1" not in y1["text"]
+        assert x1["text"].startswith("UV 1_280 (ml)")
+        y_menu.invoke(0)
+        change_mode_and_come_back()
+        assert x1["text"].startswith("—")
+
     use_window(WITH_UNITS, steps)
 
 
 def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a_y_axis(use_window):
     def steps(window):
         named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-        y_menu = axis_buttons(window)[0].nametowidget(axis_buttons(window)[0]["menu"])
-        # After "—" (none): the x column of the UV and its values. The x column goes to X1 by itself.
-        y_menu.invoke(2)
+        # Y1 has the values of the UV, and X1 their x column.
         named(window, tkinter.Button, "Manual Curve Edit").invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
 
@@ -319,7 +331,7 @@ def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_th
     use_window(WITH_UNITS, steps)
 
 
-def test_the_curves_of_the_y_axes_and_the_options_come_back_after_the_free_x_axis(use_window):
+def test_the_free_x_axis_has_the_same_curves_in_the_y_axes(use_window):
     def steps(window):
         option = named(window, tkinter.Checkbutton, "Plot Conductivity").master
         before = axis_lists(window)
@@ -328,12 +340,18 @@ def test_the_curves_of_the_y_axes_and_the_options_come_back_after_the_free_x_axi
         # A second click on the same button changes nothing.
         for _ in range(2):
             free.invoke()
-            assert {text.split("   ")[0] for text in axis_lists(window)} == {"—"}
+            assert [text.split("   ")[0] for text in axis_lists(window)] == ["Col B (mAU)", "Col D (mS/cm)", "—"]
             assert option.winfo_manager() == ""
         for _ in range(2):
             pairs.invoke()
             assert axis_lists(window) == before
             assert option.winfo_manager() == "pack"
+        # What is changed with the free x axis stays: Y2 with no curve.
+        free.invoke()
+        y2 = axis_buttons(window)[1]
+        y2.nametowidget(y2["menu"]).invoke(0)
+        pairs.invoke()
+        assert [text.split("   ")[0] for text in axis_lists(window)] == ["UV 1_280 (mAU)", "—", "—"]
 
     use_window(WITH_UNITS, steps)
 

@@ -17,7 +17,7 @@ from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, copy_full_
                        fill_typed_units, fill_x_units,
                        folder_fractions, folder_message, folders_missing, font_sizes_problem,
                        forget_drawings_of_axis,
-                       installed_fonts, kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
+                       installed_fonts, keep_own_x, kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem,
                        line_size_problem, mark_axis, named_rows, NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem,
                        options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
                        SELECTED_FORMAT_DEFAULTS, selected_format_settings,
@@ -370,6 +370,8 @@ class PlotOptions:
         chosen = self.chosen_rows(table)
         if rows is None:
             table["user_enabled"] = chosen
+            if self.window.custom_axes.free_x.get():
+                self.window.custom_axes.fill_x_axes()
         else:
             table.loc[rows, "user_enabled"] = chosen[rows]
         self.window.custom_axes.show_axes()
@@ -711,8 +713,6 @@ class CustomAxes:
 
     def __init__(self, window):
         self.window = window
-        # The curves that were on and their y axes before the free x axis, which starts with none (see apply_free_x).
-        self.before_free = None
         self.make_custom_axes()
 
     def make_custom_axes(self):
@@ -928,7 +928,7 @@ class CustomAxes:
         self.show_changed_axes()
 
     def show_changed_axes(self):
-        # The free x axis turns columns on and off only for itself: the options stay as they are (see before_free).
+        # The options are not there with the free x axis: they follow the curves when it is left (see apply_free_x).
         if not self.free_x.get():
             self.window.options.show_enabled()
         self.show_axes()
@@ -1007,10 +1007,9 @@ class CustomAxes:
         return [(text if shown.count(text) == 1 else f"{curve[0]} ({curve[1]})", curve) for text, curve in items]
 
     def fill_axes_lists(self):
-        """Fill the lists of the axes with what the Source folder has, with nothing marked (see show_axes): the lists of
+        """Fill the lists of the axes with what the Source folder has (show_axes marks the ones in each y axis): the lists of
         X1, X2 and X3 with its columns, and the lists of the y axes with its curves, or with its columns with
         "Any Columns as X or Y"."""
-        self.window.folder['table'][Y_AXES + X_AXES] = False
         column_items = self.list_items('columns')
         curve_items = self.list_items('curves')
         for x_axis, y_axis in zip(self.x_axes_boxes, self.y_axes_columns):
@@ -1023,16 +1022,20 @@ class CustomAxes:
 
     def apply_free_x(self):
         """With "Any Columns as X or Y", show X1, X2 and X3, each one above the y axis of the same number, and the
-        lists of the y axes have the columns, with none marked; the options that choose the curves go away. Without it,
-        hide the x axes, and the options and the lists of the curves are again as they were before. A click on the button
-        that is already pressed changes nothing."""
+        lists of the y axes have the columns; the options that choose the curves go away. Without it, hide the x axes, and
+        show the options and the lists of the curves. Both have the same curves in the y axes (user_y1...): the ones with
+        their own x column stay (see keep_own_x). A click on the button that is already pressed changes nothing."""
         if self.free_x.get() == self.free_x_shown:
             return
         self.free_x_shown = self.free_x.get()
         self.show_free_x_button()
-        columns = ["user_enabled", *Y_AXES]
         if self.free_x.get():
-            self.before_free = self.window.folder['table'][columns].copy()
+            self.fill_x_axes()
+        else:
+            table = self.window.folder['table']
+            keep_own_x(table)
+            # What was on only as an x axis is not a curve to plot.
+            table.loc[~table[Y_AXES].astype(bool).any(axis=1), "user_enabled"] = False
         self.window.options.show_rows(not self.free_x.get())
         for x_axis, y_axis in zip(self.x_axes_boxes, self.y_axes_columns):
             if self.free_x.get():
@@ -1040,14 +1043,20 @@ class CustomAxes:
             else:
                 x_axis['frame'].pack_forget()
         self.fill_axes_lists()
-        if not self.free_x.get():
-            if self.before_free is None:
-                # The folder was chosen with the free x axis on: the curves of the options.
-                self.window.options.sync_enabled()
-                return
-            self.window.folder['table'][columns] = self.before_free
-            self.window.options.show_enabled()
-        self.show_axes()
+        self.show_changed_axes()
+
+    def fill_x_axes(self):
+        """The free x axis starts with the curves in the y axes that they have in the plot (see fill_default_axes), and each
+        x axis with the x column of a curve of the y axis of the same number (see fill_own_x). The curves of the axis with
+        another x column leave it (see keep_own_x)."""
+        table = self.window.folder['table']
+        fill_default_axes(table)
+        table[X_AXES] = False
+        for x_axis in self.x_axes_boxes:
+            number = x_axis['number']
+            fill_own_x(table, table[f"user_y{number}"].astype(bool) & table["user_enabled"].astype(bool), number)
+            self.show_x_axis(x_axis)
+        keep_own_x(table)
 
 
 class AxisLabels:
@@ -1588,7 +1597,6 @@ class MainWindow:
         self.edit_state['edit_window_opened'] = False
         # The x units of the curves fill the Plot Only With X in box (or lock the fields if there is none).
         self.x_unit.apply_x_unit_state(table_x_units(table))
-        self.custom_axes.before_free = None
         self.custom_axes.fill_axes_lists()
         # Only the curves that the options choose are on, and the lists of the y axes show them (sync_enabled).
         self.options.sync_enabled()
