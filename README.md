@@ -1,26 +1,28 @@
 # chroma-plot
 
-Desktop tool that turns liquid chromatography runs exported from ÄKTA systems
-(UNICORN software) into publication-ready plots.
+Desktop tool that turns liquid chromatography runs, exported as text files, into
+publication-ready plots. One possible use is the runs exported from ÄKTA systems (UNICORN software).
 
 ![Example plot](tests/reference/HTP%20Superose.png)
 
 ## Features
 
-- Plots every run in a folder in one go
-- Absorbance at one or two chosen wavelengths, or at all the wavelengths of each file
+- Plots every run in a folder in one go, one plot for each file or all the files in the same plot
+- Two modes: **STANDARD** finds the curves by itself; in **CUSTOM XY** you choose the curves of up to three
+  y axes, or any column of the files as x or y
+- Absorbance at the chosen wavelengths, or at all the wavelengths of each file
 - Optional curves:
   - conductivity
   - gradient (% B)
-  - fraction bars and fraction names, with the option to show only the selected fractions
-    and highlight them
+  - marks (bars, line or dots) and names of the fractions; the selected fractions can have their own format
 - Files without absorbance (only fractions, conductivity or gradient) are plotted too
 - Unit of the x axis (elution):
   - read from the files (ml, min, CV...) and listed in the window
   - or typed by hand, replacing the one of the files
   - or converted to another unit with a flow factor (e.g. ml to min)
   - a file with no unit is shown as `NaN`
-- Axis limits, fonts, sizes, line width, legend and fraction bars set from the interface
+- Axis limits and labels, fonts, sizes, legend and the look of each curve set from the interface
+- Names, types and units of the curves can be edited, in all the files or only in one
 - English or Portuguese labels
 - Saves PNG and/or PDF, with the DPI you choose (300 by default)
 - Reports on screen: how many files were read when the Source folder is chosen, and which
@@ -28,7 +30,7 @@ Desktop tool that turns liquid chromatography runs exported from ÄKTA systems
 
 ## Input
 
-Tab-separated text files exported from UNICORN:
+Tab-separated text files, with two columns (x and value) for each curve, e.g. the ones exported from UNICORN:
 
 - `.txt` files (UTF-16)
 - older `.asc` exports (plain text, decimal comma or point)
@@ -63,7 +65,7 @@ python chroma_plot_gui.py
 1. Choose the **Source** folder (the exported `.txt` or `.asc` files). A message says how
    many files were read, and the wavelength and unit boxes are filled from them.
 2. Choose the **Destination** folder (where the plots are saved).
-3. Choose the **Wavelength** in the boxes, or tick **All**.
+3. Keep **Plot All Unique UV**, or choose the wavelengths in **Pick Found Ones**.
 4. Adjust the options (see below) and click **PLOT**.
 5. If a file was not plotted or has warnings, a report window opens.
 
@@ -71,13 +73,29 @@ The window has these groups of options:
 
 | Group | What it sets |
 | --- | --- |
-| Output format | PDF, PNG and DPI |
-| PLOT OPTIONS | Figure size, wavelengths, curves to plot, fraction names, language, x axis unit |
-| FORMAT | Fonts and sizes of the title and of the graphic, line width |
-| LEGEND | Font size and number of columns |
-| GRAPHIC AXES | Automatic or typed limits of the x and y axes |
-| FRAC BARS | Size, height and opacity of the fraction bars (all and selected) |
-| FRAC LABELS | Size and position of the fraction names |
+| DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, PDF, PNG and DPI |
+| PLOT OPTIONS | Figure size, language, wavelengths and curves to plot |
+| FRACTIONS | Which fractions have names and marks, the selected fractions and their format (only in STANDARD) |
+| GRAPHIC AXES | Limits of the axes, unit of the x axis and, in CUSTOM XY, the curves of each axis |
+| FORMAT | Fonts, sizes, labels of the axes and legend |
+| TEXT VALUES | Marks and names of the fractions and of the other curves of text values |
+| DATA VISUALIZATION | The first 40 rows of a file, only to see them |
+
+These buttons open other windows:
+
+| Button | What it does |
+| --- | --- |
+| Manual Curve Edit | Name, type, wavelength and units of each curve, and the selected fractions of each file |
+| Manual Curve Format | Name, color, size and style of each curve, drawn as a line, points or bars |
+| Names Format, Marks Format | How the names and the marks of the selected fractions are drawn |
+| Pick Fractions | Marks the selected fractions in a list with the ones of the files |
+| Axis Labels By File | The labels of the axes of each file |
+
+In Manual Curve Edit and Manual Curve Format, **By Curve** changes a curve in all the files and **By File** only in
+one, and **Enable** turns it on or off. Choosing a folder, or **Refresh**, discards what was edited.
+
+Names that are not of fractions, such as `Waste`, `Out 1` or `Injection` (more than 3 characters that are not
+digits), are plotted in STANDARD only when they are selected.
 
 ### X axis unit
 
@@ -86,9 +104,9 @@ The window has these groups of options:
    are plotted. The last option, **—**, plots only the curves with no unit.
 2. **Correct All X Units To**: type a unit; it replaces the one of the files (or sets one when the files
    have none).
-3. **Convert X Unit**: the files in the unit above are plotted in the unit of **Convert To**.
+3. **Convert X Unit To**: the files in the unit above are plotted in the unit typed here.
    The x axis is divided by the **Conversion Factor** (a flow, e.g. 0.5 ml/min: 10 ml become 20 min).
-   A file already in the unit of **Convert To** is kept as it is, and a file in any other unit is
+   A file already in this unit is kept as it is, and a file in any other unit is
    skipped and reported.
 
 ## Tests
@@ -111,7 +129,7 @@ python tests/update_reference_images.py
 | File | Purpose |
 | --- | --- |
 | `chroma_plot_gui.py` | Main window (Tkinter): each block is a class |
-| `manual_windows.py` | The windows Manual Curve Edit and Manual Curve Format |
+| `manual_windows.py` | The windows that the buttons open |
 | `gui_rules.py` | What the windows calculate and check |
 | `plotting.py` | Plotting |
 | `reader.py` | Reads exported files and finds the curve columns |
