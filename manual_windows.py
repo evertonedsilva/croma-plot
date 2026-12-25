@@ -11,7 +11,7 @@ from gui_rules import (folder_fractions, fractions_list_problem, selected_format
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_KINDS, edit_rows, file_column, file_rows, format_file_rows,
-                       format_rows, has_size_units, mark_x_column, NO_CHOICE, set_drawing, set_size_unit, size_column,
+                       format_rows, has_size_units, mark_x_column, NO_CHOICE, reset_edits, set_drawing, set_size_unit, size_column,
                        shown_rows, size_unit, style_column, style_sample, STYLE_SAMPLE_SIZE, suggest_table_names)
 
 # "Manual Format": the columns of the table that it edits, with their titles and their choices (the values of the table,
@@ -88,7 +88,7 @@ class ManualWindow:
         Button(buttons, text="OK", width=10, command=self.ok).pack(side=LEFT, padx=5)
         Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side=LEFT, padx=5)
         self.mode = StringVar(value='curve')
-        mode_row = Frame(self.window)
+        self.mode_row = mode_row = Frame(self.window)
         mode_row.pack(side=TOP, pady=5)
         Label(mode_row, text="Show Data:").pack(side=LEFT, padx=5)
         for text, value in (("By Curve", 'curve'), ("By File", 'file')):
@@ -180,6 +180,12 @@ class ManualEdit(ManualWindow):
         # shown, to show them all again.
         self.free_columns = suffix == COLUMN
         self.x_boxes = []
+        Button(self.mode_row, text="Reset Values", command=self.reset).pack(side=LEFT, padx=5)
+        self.show_rows()
+
+    def reset(self):
+        # What was typed and not written yet goes away too. The custom mode has the units of the files.
+        reset_edits(self.draft, self.suffix, self.use_file_units or self.custom)
         self.show_rows()
 
     def rows_of(self, curve, index):

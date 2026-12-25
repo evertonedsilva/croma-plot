@@ -573,6 +573,25 @@ def copy_full_names(table):
     write_names(table, table[f"full_name{CURVE}"], CURVE)
 
 
+def reset_edits(table, suffix, use_file_units):
+    """"Reset Values" of "Manual Edit": the names and the units of the curves (suffix CURVE) or of the columns
+    (COLUMN) are again the ones of the files, and so are the kinds, the wavelengths and the x units of the curves."""
+    table[f"user_named{suffix}"] = False
+    if suffix == COLUMN:
+        write_names(table, table[f"name{COLUMN}"], COLUMN)
+    else:
+        copy_full_names(table)
+        switched = (table["user_kind"] == "Fraction") != (table["kind"] == "Fraction")
+        for column in ("data_type", "draw_as"):
+            table.loc[switched, f"user_{column}"] = table[column]
+        table.loc[switched, "user_formatted"] = False
+        give_default_sizes(table, switched)
+        table.loc[table["kind"] != "Fraction", "user_selected_fractions"] = ""
+        for column in ("kind", "wavelength", "x_unit"):
+            table[f"user_{column}"] = table[column]
+    fill_typed_units(table, [], use_file_units)
+
+
 def with_kind_texts(table):
     """The table with each user_kind as its text in EDIT_KINDS, as "Manual Edit" shows it: a curve with no
     kind or "UV_extra" has an empty text."""

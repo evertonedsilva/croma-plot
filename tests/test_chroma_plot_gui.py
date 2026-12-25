@@ -584,6 +584,18 @@ def test_apply_file_edits_with_a_kind_that_is_not_uv_erases_the_wavelength_only_
     assert column_of(table, "UV x (mAU)", "user_unit") == {"a.asc": "mAU", "b.asc": "mS/cm"}
 
 
+def test_reset_edits_gives_back_the_values_of_the_files():
+    table = edit_table()
+    gui_rules.copy_full_names(table)
+    gui_rules.fill_typed_units(table, [], use_file_units=False)
+    original = table.to_dict()
+    edit_and_apply(table, {UV_X: {"user_full_name_curve": "My UV", "user_kind": "Fraction", "user_x_unit": "CV"},
+                           COND_X: {"user_unit": "S/m"}, EXTRA_X: {"user_kind": "UV", "user_wavelength": "254"}}, copy=False)
+    assert table.to_dict() != original
+    gui_rules.reset_edits(table, reader.CURVE, use_file_units=False)
+    assert table.to_dict() == original
+
+
 def test_set_curve_axis_puts_the_curve_in_the_axis_in_all_its_files():
     table = edit_table()
     gui_rules.set_curve_axis(table, ("UV x", "mAU"), 2, True, reader.CURVE)
