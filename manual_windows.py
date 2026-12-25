@@ -216,31 +216,30 @@ class ManualEdit(ManualWindow):
     with a row for each of its curves (see file_rows). Changing the mode writes in the copy of the table what was changed
     (see apply_edits and apply_file_edits) and shows its rows in the other mode. "Suggest Names" names the curves from
     their x units (see fill_full_names). The y axes of each curve are chosen too: by curve in all its files, by file only in
-    one. In the custom mode (custom) there is no Signal column; with "FREE CHOOSE ANY COLUMN AS X or Y" the rows are
+    one. With "FREE CHOOSE ANY COLUMN AS X or Y" the rows are
     the columns, with only their name and unit (FREE_EDIT_COLUMNS), named from their units by "Suggest Names" (see
     fill_column_full_names), and the x axes of each column are chosen too (see mark_x_column). The first column,
     "Enable", turns each curve on or off for the plot (user_enabled, see add_on_off_box). use_file_units: "Use File
     Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, custom, use_file_units, folder, import_options, chosen_rows, x_unit):
+    def __init__(self, table, suffix, when_ok, use_file_units, folder, import_options, chosen_rows, x_unit):
         # The x unit of the plot, as in the main window: when_ok gets it with the table.
         super().__init__(table, suffix, lambda draft: when_ok(draft, self.x_unit.get()))
         self.x_unit = StringVar(self.window, value=x_unit)
         self.folder = folder
         self.import_options = import_options
         self.chosen_rows = chosen_rows
-        self.custom = custom
         self.use_file_units = use_file_units
         # The first grid column has the names of the files: the same width in both modes (see show_rows).
         self.rows_frame.grid_columnconfigure(0, minsize=200)
         # The mode of the rows shown, what they showed when made ((file, column_id) of the curve or index of the row ->
         # cells) and their fields.
         self.shown = {'mode': None, 'initial': {}, 'cells': {}}
-        # The custom mode does not use the kinds: no column for them. A last column chooses the y axes of each curve, in the
-        # copy of the table (user_y1...): by curve in all its files, by file only in that file.
+        # The columns of fields. A last column chooses the y axes of each curve, in the copy of the table (user_y1...): by
+        # curve in all its files, by file only in that file.
         self.titles_of = edit_columns(suffix)
-        self.columns = [column for column in self.titles_of if not (custom and column == "user_kind")]
+        self.columns = list(self.titles_of)
         # The grid column after the fields; the button "Pick Values" is in the one before it.
         self.axes_column = 2 + len(self.columns) + ("user_selected_fractions" in self.columns)
         # With the free x axis, a column after "Y Axes" chooses the x axes of each column (user_x1...). A click there
@@ -265,8 +264,8 @@ class ManualEdit(ManualWindow):
         return table_x_units(self.draft) or [NO_X_UNIT]
 
     def reset(self):
-        # What was typed and not written yet goes away too. The custom mode has the units of the files.
-        reset_edits(self.draft, self.suffix, self.use_file_units or self.custom)
+        # What was typed and not written yet goes away too. The free x axis has the units of the files.
+        reset_edits(self.draft, self.suffix, self.use_file_units or self.free_columns)
         # On are again the curves that the options of the main window choose, as when the folder was chosen.
         self.draft["user_enabled"] = self.chosen_rows(self.draft)
         self.show_rows()

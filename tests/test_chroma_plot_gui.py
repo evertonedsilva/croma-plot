@@ -95,9 +95,10 @@ def y_axis(**changes):
     return axis
 
 
-def test_custom_axes_settings_of_the_standard_mode_send_only_the_limits():
+def test_custom_axes_settings_without_the_free_x_axis_need_no_curve_chosen():
     parameters, problem = gui_rules.custom_axes_settings(False, [y_axis(limits={"min": (False, 2.0), "max": (True, 9.0)})])
-    assert parameters == {"custom_y_axes": False, "y1_min_auto": False, "y1_min": 2.0, "y1_max_auto": True, "y1_max": 9.0}
+    assert parameters == {"custom_y_axes": False, "free_x": False, "y1_min_auto": False, "y1_min": 2.0,
+                          "y1_max_auto": True, "y1_max": 9.0}
     assert problem is None
 
 
@@ -109,16 +110,15 @@ def test_custom_axes_settings_send_the_limits_of_each_axis():
         y_axis(chosen=["UV 1_280 (mAU)"], correct_all_checked=True, unit="  AU ",
                limits={"min": (True, 0.0), "max": (False, 305.0)}),
     ]
-    parameters, problem = gui_rules.custom_axes_settings(True, y_axes)
+    parameters, problem = gui_rules.custom_axes_settings(True, y_axes, [True, True, True])
     assert problem is None
     assert parameters == {
         "custom_y_axes": True,
         "y1_min_auto": True, "y1_min": 0.0, "y1_max_auto": True, "y1_max": 100.0,
         "y2_min_auto": False, "y2_min": 2.0, "y2_max_auto": True, "y2_max": 100.0,
         "y3_min_auto": True, "y3_min": 0.0, "y3_max_auto": False, "y3_max": 305.0,
-        # Without "FREE CHOOSE ANY COLUMN AS X or Y", the free x axis is off. The x columns are not sent: they are in
-        # the table of the folder (user_x1...).
-        "free_x": False,
+        # The x columns are not sent: they are in the table of the folder (user_x1...).
+        "free_x": True,
     }
     # The PlotConfig takes all of them.
     assert chroma_plot_gui.PlotConfig(**parameters).y2_min == 2.0
@@ -127,22 +127,22 @@ def test_custom_axes_settings_send_the_limits_of_each_axis():
 def test_custom_axes_settings_with_free_x_and_a_y_axis_with_no_x_column_say_what_is_missing():
     # x_chosen: each x axis has a column in at least one file (user_x1...).
     y_axes = [y_axis(chosen=["UV (mAU)"]), y_axis(chosen=["Cond (mS/cm)"]), y_axis()]
-    _, problem = gui_rules.custom_axes_settings(True, y_axes, free_x=True, x_chosen=[True, False, False])
+    _, problem = gui_rules.custom_axes_settings(True, y_axes, x_chosen=[True, False, False])
     assert problem == "choose a column for X2"
     # An x axis whose y axis has no column is not needed.
     _, problem = gui_rules.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                free_x=True, x_chosen=[True, False, False])
+                                                x_chosen=[True, False, False])
     assert problem is None
 
 
 def test_custom_axes_settings_without_free_x_do_not_need_the_x_axes():
-    _, problem = gui_rules.custom_axes_settings(True, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
-                                                free_x=False, x_chosen=[False, False, False])
+    _, problem = gui_rules.custom_axes_settings(False, [y_axis(chosen=["UV (mAU)"]), y_axis(), y_axis()],
+                                                x_chosen=[False, False, False])
     assert problem is None
 
 
 def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
-    _, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()], free_x=True,
+    _, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()],
                                                 x_chosen=[True, False, False])
     assert problem == "choose a column for Y1, Y2 or Y3"
 
@@ -692,11 +692,6 @@ def test_x_choice_button_text_shows_the_column_or_the_first_one_and_how_many_mor
     # Another column in some files: the first one and how many more.
     assert gui_rules.x_choice_button_text(["Time", "Volume"]) == gui_rules.choice_button_text(
         ["Time", "Volume"])
-
-
-def test_custom_axes_settings_without_any_curve_say_what_is_missing():
-    parameters, problem = gui_rules.custom_axes_settings(True, [y_axis(), y_axis(), y_axis()])
-    assert problem == "choose a curve for Y1, Y2 or Y3"
 
 
 @pytest.mark.parametrize("column_id", ["B", "F", "H", "J"])

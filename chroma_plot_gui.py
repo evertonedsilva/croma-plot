@@ -252,7 +252,7 @@ class Folders:
 
 
 class PlotOptions:
-    """The block PLOT OPTIONS: the mode of the plot, the figure, the curves and the fractions."""
+    """The block PLOT OPTIONS: the figure and the curves; and the block FRACTIONS."""
 
     def __init__(self, window):
         self.window = window
@@ -261,7 +261,7 @@ class PlotOptions:
         self.make_curve_options()
 
     def make_plot_options(self):
-        """The start of the block PLOT OPTIONS: the mode of the plot, the size of the figure and the language."""
+        """The start of the block PLOT OPTIONS: the size of the figure and the language."""
         # Its title is the button that opens and closes it (make_collapsible, after the last widget); it starts open.
         self.plot_first_row = self.window.row_interface
         self.plot_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
@@ -270,29 +270,7 @@ class PlotOptions:
         # The first three rows of the block (figure size, wavelengths and curves) are in their own frame,
         # so their spacing does not depend on the columns of the rows below.
         self.first_rows = Frame(self.window.content_frame)
-        self.first_rows.grid(column=1, row=self.window.row_interface+1, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
-
-        # Plot mode, in the first row: the standard chromatography plot, or the y axes chosen by the user. In
-        # the custom mode the options that only the standard plot uses disappear (apply_plot_mode, below).
-        # They are beside the title of the block, and stay there when it is closed.
-        self.mode_row = mode_row = Frame(self.window.content_frame)
-        # A fixed distance from the left (about the middle of the rows below), so the buttons do not move when
-        # the rows of the standard plot disappear; and a blank line after them.
-        mode_row.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', padx=(261, 0), pady=(0, 4))
-        self.plot_mode = StringVar(value='standard')
-        # Without the circle (indicatoron), they look like buttons: the one of the chosen mode stays pressed, with the
-        # color of the window (selectcolor; it would be white) and its text in bold (see apply_plot_mode).
-        self.bold_font = ('Segoe UI', 9, 'bold')
-        self.standard_button = Radiobutton(mode_row, text="STANDARD", variable=self.plot_mode, value='standard',
-                                           indicatoron=False,
-                                           width=12, selectcolor=mode_row.cget('background'), font=self.bold_font,
-                                           command=self.apply_plot_mode)
-        self.standard_button.pack(side=LEFT)
-        self.custom_button = Radiobutton(mode_row, text="CUSTOM XY", variable=self.plot_mode, value='custom',
-                                         indicatoron=False,
-                                         width=12, selectcolor=mode_row.cget('background'),
-                                         command=self.apply_plot_mode)
-        self.custom_button.pack(side=LEFT, padx=(10, 0))
+        self.first_rows.grid(column=1, row=self.window.row_interface, padx=(41, 0), pady=1, sticky='nw', columnspan=20)
 
         # Figure size.
         self.size_row = Frame(self.first_rows)
@@ -323,7 +301,7 @@ class PlotOptions:
                                                                      self.fig_width_cm_field.get(),
                                                                      self.fig_height_cm_field.get()))
 
-        self.window.row_interface +=3
+        self.window.row_interface +=2
         self.plot_last_row = self.window.row_interface - 1
 
     def make_wavelengths(self):
@@ -353,7 +331,7 @@ class PlotOptions:
         self.wavelength_button.config(menu=self.wavelength_menu)
         self.wavelength_button.pack(side=LEFT, padx=(2, 5))
         # Names of the curves from the table (user_full_name_curve), with no translation; only the names, the units come
-        # from "Use File Units". It is in this row, which is only in the standard mode: the custom mode already uses them.
+        # from "Use File Units". The free x axis does not have this row: it already uses them (see show_rows).
         self.raw_col_names = BooleanVar(value=False)
         Checkbutton(self.wavelength_row, text="Use File Y Names", variable=self.raw_col_names).pack(side=LEFT,
                                                                                                      padx=(60, 0))
@@ -372,16 +350,15 @@ class PlotOptions:
         button.config(text=choice_button_text(chosen))
 
     def chosen_rows(self, table):
-        """Which rows of the table the options of the standard mode choose (see screen_choice_rows)."""
+        """Which rows of the table the options choose (see screen_choice_rows)."""
         return screen_choice_rows(table, plotted_wavelengths(self.pick_wavelengths.get(), self.chosen_wavelengths),
                                   self.all_wavelengths.get(), self.plot_grad.get(), self.plot_cond.get(),
                                   self.plot_frac.get())
 
     def sync_enabled(self, rows=None):
-        """The options of the standard mode turn on (user_enabled) the curves they choose and off the others (see
-        screen_choice_rows), in all their files: only in the rows given (the ones of the option clicked), else in
-        every row (a new folder). Manual Edit can then turn each one on or off. The two modes have the same
-        curves on, as they have the same names and units: changing the mode does not change them."""
+        """The options turn on (user_enabled) the curves they choose and off the others (see screen_choice_rows), in all
+        their files: only in the rows given (the ones of the option clicked), else in every row (a new folder). Manual
+        Edit and the lists of the y axes can then turn each one on or off."""
         table = self.window.folder['table']
         chosen = self.chosen_rows(table)
         if rows is None:
@@ -462,10 +439,10 @@ class PlotOptions:
         # Button of the window to edit the curves by hand (the columns with the free x and y columns: see
         # open_edit_curves): alone in its row, in the center, as "Manual Format".
         Button(self.window.content_frame, text="Manual Curve Edit", command=self.window.open_edit_curves).grid(
-            column=0, row=self.plot_first_row + 2, pady=(2, 0), columnspan=21)
+            column=0, row=self.plot_first_row + 1, pady=(2, 0), columnspan=21)
 
     def make_fraction_options(self):
-        """The block FRACTIONS, in both modes. It is under GRAPHIC AXES, so the main window calls this after making it."""
+        """The block FRACTIONS. It is under GRAPHIC AXES, so the main window calls this after making it."""
         self.fractions_row = self.window.row_interface
         self.window.row_interface +=1
         self.fractions_title = Button(self.window.content_frame, relief=FLAT, anchor='w')
@@ -477,30 +454,14 @@ class PlotOptions:
             self.plot_options.columnconfigure(column, minsize=width)
         self.selected = SelectedValues(self.window, self.plot_options, True)
 
-    def apply_plot_mode(self):
-        """In the custom mode, take out the options that only the standard plot uses; put them back, as they
-        were, in the standard mode. The rows under them go up together, as one block. The custom mode opens
-        GRAPHIC AXES, where its y axes are; the standard mode leaves it as it is."""
-        if self.plot_mode.get() == 'standard':
-            self.standard_button.config(font=self.bold_font)
-            self.custom_button.config(font='TkDefaultFont')
+    def show_rows(self, shown):
+        """Show the rows of the options that choose the curves, or take them out: the free x axis does not use them."""
+        if shown:
             self.wavelength_row.pack(anchor='w', after=self.size_row)
             self.curves_row.pack(anchor='w', after=self.wavelength_row)
         else:
-            self.standard_button.config(font='TkDefaultFont')
-            self.custom_button.config(font=self.bold_font)
             self.wavelength_row.pack_forget()
             self.curves_row.pack_forget()
-            self.window.axes_block(True)
-        axes = self.window.custom_axes
-        if self.plot_mode.get() == 'standard' and axes.free_x.get():
-            # Only the custom mode has the free x and y columns: the lists have the curves again.
-            axes.free_x.set(False)
-            axes.apply_free_x()
-        else:
-            axes.show_by_mode()
-            # The units follow the mode, unless "Manual Edit" was opened: its units stay (see write_typed_units).
-            axes.show_axes()
 
 
 class SelectedValues:
@@ -739,7 +700,7 @@ class AxisLimits:
 
 
 class CustomAxes:
-    """The part of GRAPHIC AXES with Y1 to Y3 and, only in the custom mode, the free x axis with X1 to X3."""
+    """The part of GRAPHIC AXES with Y1 to Y3 and the free x axis, with X1 to X3."""
 
     def __init__(self, window):
         self.window = window
@@ -750,22 +711,21 @@ class CustomAxes:
     def make_custom_axes(self):
         """The part of GRAPHIC AXES with the axes X1 to X3 and Y1 to Y3."""
         # Block of the axes, under the unit of the x axis: the button of the free x and y columns, then one column for
-        # each pair of axes (X1 above Y1...). The button and the x axes are only in the custom mode (show_by_mode).
+        # each pair of axes (X1 above Y1...). The x axes are there only while the button is marked (apply_free_x).
         self.custom_axes_block = Frame(self.window.content_frame)
         self.custom_axes_block.grid(column=1, row=self.window.row_interface, columnspan=20, sticky='w', pady=(8, 1))
         self.free_x = BooleanVar(value=False)
-        self.free_x_button = Checkbutton(self.custom_axes_block, text="FREE CHOOSE ANY COLUMN AS X or Y",
-                                         variable=self.free_x, command=self.apply_free_x)
-        self.axes_row = Frame(self.custom_axes_block)
-        self.axes_row.pack(side=TOP, anchor='w')
+        Checkbutton(self.custom_axes_block, text="FREE CHOOSE ANY COLUMN AS X or Y", variable=self.free_x,
+                    command=self.apply_free_x).pack(side=TOP)
+        axes_row = Frame(self.custom_axes_block)
+        axes_row.pack(side=TOP, anchor='w')
         self.x_axes_boxes = []
         self.y_axes_columns = []
         for x_name, y_name in (("X1", "Y1"), ("X2", "Y2"), ("X3", "Y3")):
-            axes_column = Frame(self.axes_row)
+            axes_column = Frame(axes_row)
             axes_column.pack(side=LEFT, anchor='n', padx=(5, 15))
             self.x_axes_boxes.append(self.make_x_axis_box(axes_column, x_name))
             self.y_axes_columns.append(self.make_y_axis_column(axes_column, y_name))
-        self.show_by_mode()
         self.window.row_interface +=1
 
         # Distance of the third y axis from the second one (both on the right): under the y limits, or the column of Y3.
@@ -784,7 +744,7 @@ class CustomAxes:
         self.window.row_interface +=1
 
     def make_y_axis_column(self, parent, axis):
-        """Make the column of one custom y axis ("Y1", "Y2" or "Y3") and return its variables: its number, the
+        """Make the column of one y axis ("Y1", "Y2" or "Y3") and return its variables: its number, the
         button and menu of the list of its curves, the unit options, the type and the limits."""
         column = Frame(parent)
         column.pack(side=TOP, anchor='w')
@@ -917,12 +877,11 @@ class CustomAxes:
         self.write_typed_units()
 
     def write_axes(self, always=False):
-        """Write in the table the y axes that the lists show, for what looks for them there: the custom mode, and the unit
-        and the type of an axis. Else they are only shown, so the standard plot goes on choosing them by itself, until
-        the user changes one (always)."""
-        needed = self.window.options.plot_mode.get() == 'custom' or any(
-            y_axis['type'].get() == 'cat' or (y_axis['correct_all_unit'].get() and y_axis['unit'].get().strip())
-            for y_axis in self.y_axes_columns)
+        """Write in the table the y axes that the lists show, for what looks for them there: the unit and the type of an
+        axis. Else they are only shown, so the plot goes on choosing them by itself, until the user changes one
+        (always)."""
+        needed = any(y_axis['type'].get() == 'cat' or (y_axis['correct_all_unit'].get() and y_axis['unit'].get().strip())
+                     for y_axis in self.y_axes_columns)
         if (always or needed) and not self.free_x.get():
             fill_default_axes(self.window.folder['table'])
 
@@ -957,13 +916,13 @@ class CustomAxes:
     def write_typed_units(self, *_, start_again=False):
         # "Correct All Yn Units To" writes in the table of the folder as soon as it is marked, its unit typed or a
         # curve of its axis marked, not at PLOT; "Use File Units" too, when it is marked or unmarked. Only what
-        # fill_typed_units reads, so a field being typed in (e.g. a limit) does not matter. The custom mode does not
+        # fill_typed_units reads, so a field being typed in (e.g. a limit) does not matter. The free x axis does not
         # use the kinds: it always takes the units of the files, as with "Use File Units" marked. After "Manual
         # Edit" was opened the units stay (see fill_typed_units), unless start_again ("Use File Units" clicked).
         self.write_axes()
         y_axes = [{"correct_all_checked": y_axis['correct_all_unit'].get(), "unit": y_axis['unit'].get()}
                   for y_axis in self.y_axes_columns]
-        take_file_units = self.window.options.use_file_units.get() or self.window.options.plot_mode.get() == 'custom'
+        take_file_units = self.window.options.use_file_units.get() or self.free_x.get()
         fill_typed_units(self.window.folder['table'], y_axes, take_file_units,
                          start_again or not self.window.edit_state['edit_window_opened'])
         # The names of the columns (free x axis) follow their units, until "Manual Edit" is opened.
@@ -980,8 +939,7 @@ class CustomAxes:
         self.write_axis_types()
 
     def write_axis_types(self):
-        # The Type of the y axes writes in the table of the folder as soon as it is clicked, a curve of an axis is marked or
-        # the mode changes.
+        # The Type of the y axes writes in the table of the folder as soon as it is clicked or a curve of an axis is marked.
         table = self.window.folder['table']
         old_table = table.copy()
         fill_axis_types(table, [{"type": y_axis['type'].get()} for y_axis in self.y_axes_columns])
@@ -1041,12 +999,17 @@ class CustomAxes:
 
     def apply_free_x(self):
         """With "FREE CHOOSE ANY COLUMN AS X or Y", show X1, X2 and X3, each one above the y axis of the same number, and the
-        lists of the y axes have the columns, with none marked; without it, hide them, and the lists have the curves
-        again, as they were before."""
+        lists of the y axes have the columns, with none marked; the options that choose the curves go away. Without it,
+        hide the x axes, and the options and the lists of the curves are again as they were before."""
         columns = ["user_enabled", *Y_AXES]
         if self.free_x.get():
             self.before_free = self.window.folder['table'][columns].copy()
-        self.show_by_mode()
+        self.window.options.show_rows(not self.free_x.get())
+        for x_axis, y_axis in zip(self.x_axes_boxes, self.y_axes_columns):
+            if self.free_x.get():
+                x_axis['frame'].pack(side=TOP, anchor='w', before=y_axis['frame'])
+            else:
+                x_axis['frame'].pack_forget()
         self.fill_axes_lists()
         if not self.free_x.get():
             if self.before_free is None:
@@ -1056,19 +1019,6 @@ class CustomAxes:
             self.window.folder['table'][columns] = self.before_free
             self.window.options.show_enabled()
         self.show_axes()
-
-    def show_by_mode(self):
-        """Only the custom mode has the button of the free x and y columns, with X1, X2 and X3 while it is marked."""
-        custom = self.window.options.plot_mode.get() == 'custom'
-        if custom:
-            self.free_x_button.pack(side=TOP, before=self.axes_row)
-        else:
-            self.free_x_button.pack_forget()
-        for x_axis, y_axis in zip(self.x_axes_boxes, self.y_axes_columns):
-            if custom and self.free_x.get():
-                x_axis['frame'].pack(side=TOP, anchor='w', before=y_axis['frame'])
-            else:
-                x_axis['frame'].pack_forget()
 
 
 class AxisLabels:
@@ -1102,9 +1052,9 @@ class AxisLabels:
 
     def config(self):
         """The settings that the labels and the curves of each axis depend on."""
-        options, x_unit = self.window.options, self.window.x_unit
+        options, x_unit, free_x = self.window.options, self.window.x_unit, self.window.custom_axes.free_x.get()
         return PlotConfig(lang=options.lang.get(), raw_col_names=options.raw_col_names.get(),
-                          custom_y_axes=options.plot_mode.get() == 'custom', free_x=self.window.custom_axes.free_x.get(),
+                          custom_y_axes=free_x, free_x=free_x,
                           **x_unit_settings(x_unit.detected_x_units_box.get(), x_unit.correct_all_x_units.get(),
                                             x_unit.correct_all_x_units_text.get(), x_unit.conversion_on.get(),
                                             x_unit.convert_to_text.get(), x_unit.conversion_factor_text.get())[0])
@@ -1489,7 +1439,7 @@ class MainWindow:
     the next fields go."""
 
     def __init__(self):
-        # What the Source folder has for the lists of the custom axes and for the plot: its table (scan_folder).
+        # What the Source folder has for the lists of the axes and for the plot: its table (scan_folder).
         self.folder = {'table': empty_table()}
         # After the first click on "Manual Edit", the names are the ones of that window (copy_full_names):
         # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
@@ -1602,7 +1552,7 @@ class MainWindow:
         # button shows "—". Only the default one is marked.
         wavelengths = table_wavelengths(curves_of(table))
         self.options.fill_wavelength_list(wavelengths, default_wavelengths(wavelengths))
-        # The curves and the columns of the files fill the lists of the custom axes, in both modes. The table comes
+        # The curves and the columns of the files fill the lists of the axes. The table comes
         # before the x unit fields: "Correct All X" writes in it (write_x_units).
         self.folder['table'] = table
         # A new folder: the names follow "Correct All X" again.
@@ -1624,8 +1574,8 @@ class MainWindow:
 
     def manual_suffix(self, title):
         """What the window "Manual Edit" or "Manual Format" (title) shows: the columns (COLUMN) with "FREE CHOOSE ANY
-        COLUMN AS X or Y" in the custom mode, else the curves (CURVE); None, with a warning, with nothing to show."""
-        suffix = COLUMN if self.options.plot_mode.get() == 'custom' and self.custom_axes.free_x.get() else CURVE
+        COLUMN AS X or Y", else the curves (CURVE); None, with a warning, with nothing to show."""
+        suffix = COLUMN if self.custom_axes.free_x.get() else CURVE
         if shown_rows(self.folder['table'], suffix).empty:
             messagebox.showwarning(title, "Choose a Source folder with curves first")
             return None
@@ -1638,7 +1588,7 @@ class MainWindow:
         if not self.edit_state['edit_window_opened']:
             copy_full_names(self.folder['table'])
             self.edit_state['edit_window_opened'] = True
-        ManualEdit(self.folder['table'], suffix, self.use_edited_curves, self.options.plot_mode.get() == 'custom',
+        ManualEdit(self.folder['table'], suffix, self.use_edited_curves,
                    self.options.use_file_units.get(), self.folders.source_dir_var.get(), self.folders.import_options,
                    self.options.chosen_rows, self.x_unit.detected_x_units_box.get())
 
@@ -1682,8 +1632,7 @@ class MainWindow:
     def make_blocks(self):
         """Make the blocks open and close with their titles."""
         self.plot_options_block = self.make_collapsible(self.options.plot_title, "PLOT OPTIONS",
-                                                        self.options.plot_first_row, self.options.plot_last_row,
-                                                        keep=(self.options.mode_row,))
+                                                        self.options.plot_first_row, self.options.plot_last_row)
         self.axes_block = self.make_collapsible(self.limits.axes_title, "GRAPHIC AXES", self.limits.axes_first_row,
                                                 self.custom_axes.axes_last_row)
         self.blocks = [self.plot_options_block, self.axes_block,
@@ -1771,12 +1720,11 @@ class MainWindow:
         parameters['fig_width_cm']=float(self.options.fig_width_cm_field.get())
         parameters['fig_height_cm']=float(self.options.fig_height_cm_field.get())
 
-        # The custom mode plots only the curves chosen for Y1, Y2 and Y3; the options of the standard plot are not used.
-        custom = self.options.plot_mode.get() == 'custom'
+        # The free x axis plots only the columns chosen for Y1, Y2 and Y3; the options of the curves are not used.
+        free_x = self.custom_axes.free_x.get()
         # The columns of X1, X2 and X3 are in the table, for each file (user_x1...): only if each one has any.
         x_chosen = [bool(self.folder['table'][f"user_x{number}"].astype(bool).any()) for number in (1, 2, 3)]
-        custom_parameters, custom_problem = custom_axes_settings(
-            custom, self.custom_axes.y_axes_values(), free_x=self.custom_axes.free_x.get(), x_chosen=x_chosen)
+        custom_parameters, custom_problem = custom_axes_settings(free_x, self.custom_axes.y_axes_values(), x_chosen)
         if custom_problem:
             messagebox.showwarning("Nothing to plot", custom_problem[0].upper() + custom_problem[1:])
             return
@@ -1785,7 +1733,7 @@ class MainWindow:
         parameters['wavelengths'] = plotted_wavelengths(self.options.pick_wavelengths.get(),
                                                         self.options.chosen_wavelengths)
         parameters['all_wavelengths']=self.options.all_wavelengths.get()
-        if not custom and nothing_to_plot(self.folder['table']):
+        if not free_x and nothing_to_plot(self.folder['table']):
             messagebox.showwarning("Nothing to plot", "Choose a wavelength, Plot All Unique UV or another curve")
             return
 
@@ -1868,7 +1816,7 @@ class MainWindow:
         # The plot needs the rows of the mode: every column with the free x axis, only the curves with the others. The
         # PLOT changes nothing in the table: the units and the names were written when the boxes were changed
         # (write_x_units, write_typed_units).
-        table = self.folder['table'] if custom and self.custom_axes.free_x.get() else curves_of(self.folder['table'])
+        table = self.folder['table'] if free_x else curves_of(self.folder['table'])
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
                                                              table)
         # The notes about the x unit come first in the warnings of the report.

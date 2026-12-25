@@ -135,7 +135,6 @@ def test_axis_labels_show_the_defaults_and_can_be_edited_for_all_or_by_file(use_
 
 def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
     def steps(window):
-        named(window, tkinter.Radiobutton, "CUSTOM XY").invoke()
         named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y").invoke()
         # The lists of X1, X2 and X3 are the only ones with one choice (radiobutton).
         x1 = next(button for button in widgets(window, tkinter.Menubutton)
@@ -151,11 +150,12 @@ def test_the_dash_takes_the_column_out_of_a_free_x_axis(use_window):
     use_window(WITH_UNITS, steps)
 
 
-@pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
+@pytest.mark.parametrize("free_x", [False, True])
 @pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
-def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, mode):
+def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):
     def steps(window):
-        named(window, tkinter.Radiobutton, mode).invoke()
+        if free_x:
+            named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y").invoke()
         named(window, tkinter.Button, title).invoke()
         manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
         assert manual.title() == title
@@ -231,11 +231,8 @@ def axis_lists(window):
     return [button["text"] for button in axis_buttons(window)]
 
 
-@pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
-def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_them(use_window, mode):
+def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_them(use_window):
     def steps(window):
-        named(window, tkinter.Radiobutton, mode).invoke()
-
         def shown():
             return [text.split("   ")[0] for text in axis_lists(window)]
 
@@ -259,19 +256,17 @@ def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_th
     use_window(WITH_UNITS, steps)
 
 
-def test_the_curves_of_the_y_axes_come_back_after_the_free_x_axis(use_window):
+def test_the_curves_of_the_y_axes_and_the_options_come_back_after_the_free_x_axis(use_window):
     def steps(window):
-        named(window, tkinter.Radiobutton, "CUSTOM XY").invoke()
+        option = named(window, tkinter.Checkbutton, "Plot Conductivity").master
         before = axis_lists(window)
         free = named(window, tkinter.Checkbutton, "FREE CHOOSE ANY COLUMN AS X or Y")
         free.invoke()
         assert {text.split("   ")[0] for text in axis_lists(window)} == {"—"}
+        assert option.winfo_manager() == ""
         free.invoke()
         assert axis_lists(window) == before
-        # The standard mode does not have it: it goes away with the mode.
-        free.invoke()
-        named(window, tkinter.Radiobutton, "STANDARD").invoke()
-        assert axis_lists(window) == before
+        assert option.winfo_manager() == "pack"
 
     use_window(WITH_UNITS, steps)
 
@@ -430,13 +425,11 @@ def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
     use_window(text, steps)
 
 
-@pytest.mark.parametrize("mode", ["STANDARD", "CUSTOM XY"])
-def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_window, mode):
+def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_window):
     text = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
         f"{i},0\t{i * 10},0\t{i},0\t{i + 1}" for i in range(5))
 
     def steps(window):
-        named(window, tkinter.Radiobutton, mode).invoke()
         title = next(button for button in widgets(window, tkinter.Button) if "FRACTIONS" in button["text"])
         assert title.winfo_manager() == "grid"
         window.update()

@@ -200,32 +200,30 @@ def x_choice_button_text(labels):
     return single_choice_button_text(labels[0] if labels else '')
 
 
-def custom_axes_settings(custom, y_axes, free_x=False, x_chosen=(False, False, False)):
-    """Parameters of the custom axes for the PlotConfig, from what the window shows: (parameters, problem).
+def custom_axes_settings(free_x, y_axes, x_chosen=(False, False, False)):
+    """Parameters of the y axes and of the free x axis for the PlotConfig, from what the window shows: (parameters,
+    problem).
 
-    custom: the CUSTOM mode is on; if not, it turns the custom axes off, and sends only the limits. y_axes are Y1, Y2 and Y3, each
-    a dict with chosen (the curves) and limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed
-    unit and the type are not sent: they are in the table of the folder (user_y1..., fill_typed_units, fill_axis_types).
-    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on; x_chosen then says, for X1, X2 and X3, if the axis has a column
-    in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the reason why
-    the plot cannot go on, or None.
+    free_x: "FREE CHOOSE ANY COLUMN AS X or Y" is on. y_axes are Y1, Y2 and Y3, each a dict with chosen (the curves) and
+    limits ({"min": (auto, value), "max": (auto, value)}). The curves, the typed unit and the type are not sent: they are
+    in the table of the folder (user_y1..., fill_typed_units, fill_axis_types). x_chosen says, for X1, X2 and X3, if the
+    axis has a column in at least one file (the columns are not sent: they are in the table, user_x1...). problem is the
+    reason why the plot cannot go on, or None.
     """
-    parameters = {"custom_y_axes": custom}
+    parameters = {"custom_y_axes": free_x, "free_x": free_x}
     for number, axis in enumerate(y_axes, start=1):
         for limit in ("min", "max"):
             auto, value = axis["limits"][limit]
             parameters[f"y{number}_{limit}_auto"] = auto
             parameters[f"y{number}_{limit}"] = value
-    if not custom:
+    if not free_x:
         return parameters, None
-    parameters["free_x"] = free_x
     if not any(axis["chosen"] for axis in y_axes):
-        return parameters, f"choose a {'column' if free_x else 'curve'} for Y1, Y2 or Y3"
-    if free_x:
-        # Each y axis with columns is plotted against the x axis of the same number.
-        for number, (axis, has_x_column) in enumerate(zip(y_axes, x_chosen), start=1):
-            if axis["chosen"] and not has_x_column:
-                return parameters, f"choose a column for X{number}"
+        return parameters, "choose a column for Y1, Y2 or Y3"
+    # Each y axis with columns is plotted against the x axis of the same number.
+    for number, (axis, has_x_column) in enumerate(zip(y_axes, x_chosen), start=1):
+        if axis["chosen"] and not has_x_column:
+            return parameters, f"choose a column for X{number}"
     return parameters, None
 
 
@@ -254,7 +252,7 @@ def fill_axis_types(table, y_axes):
     The rows chosen in "Manual Format" (user_formatted) stay as they are. In the others, what was written before does
     not count: every row is drawn as its kind (user_kind, see drawing_of_kind). Then the rows in each y axis (user_y1,
     user_y2, user_y3) of type "cat" ("Text Values") are categorical, drawn as bars. y_axes are Y1, Y2 and Y3, with
-    their type ("num" or "cat"); none in the standard mode, which has no such type."""
+    their type ("num" or "cat")."""
     free = ~table["user_formatted"].astype(bool)
     drawings = [drawing_of_kind(kind) for kind in table["user_kind"]]
     data_types = pd.Series([data_type for data_type, _ in drawings], index=table.index, dtype=object)
@@ -752,13 +750,13 @@ def write_cells(table, rows, initial, cells, use_file_units):
 
 def standard_rows(table, kind, wavelength=None):
     """Which rows of the table of the folder (True or False, one for each) are the curves of the kind (user_kind, e.g.
-    "UV"), and of the wavelength if given (user_wavelength): what an option of the standard mode chooses."""
+    "UV"), and of the wavelength if given (user_wavelength): what an option of the main window chooses."""
     rows = table["user_kind"] == kind
     return rows if wavelength is None else rows & (table["user_wavelength"] == wavelength)
 
 
 def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
-    """Which rows of the table of the folder (True or False, one for each) the options of the standard mode choose: the
+    """Which rows of the table of the folder (True or False, one for each) the options of the main window choose: the
     UV curves of the wavelengths (as plotted_wavelengths gives them), every UV curve with "Plot All Unique UV"
     (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the fractions with their options. The unit
     of the x axis is not looked at."""
@@ -770,7 +768,7 @@ def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond
 
 
 def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
-    """The options of the standard mode after OK in "Manual Edit": an option whose curves are all off
+    """The options of the main window after OK in "Manual Edit": an option whose curves are all off
     (user_enabled) is unmarked, so the main window does not show a choice that will not be plotted. Returns them as a
     dict: wavelengths (the ones that keep a UV curve on, in their order), all_wavelengths, plot_grad, plot_cond and
     plot_frac."""
@@ -798,7 +796,7 @@ def plotted_wavelengths(pick_on, chosen):
 
 
 def nothing_to_plot(table):
-    """True when the table of the folder has curves but none that the standard mode plots: on (user_enabled). A plot with
+    """True when the table of the folder has curves but none that is plotted: on (user_enabled). A plot with
     no absorbance is fine (e.g. only the fractions)."""
     curves = curves_of(table)
     return not curves.empty and not curves["user_enabled"].astype(bool).any()
