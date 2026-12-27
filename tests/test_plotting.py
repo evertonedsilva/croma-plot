@@ -49,6 +49,8 @@ def test_parse_selected_fractions_splits_by_comma():
 def test_fraction_bar_widths():
     # Each bar goes until the next fraction starts; the last fraction gets no bar.
     assert list(fraction_bar_widths(pd.Series([1.0, 3.0, 6.0, 10.0]))) == [2.0, 3.0, 4.0, 0.0]
+    # Not rounded: in CV or in hours the fractions are narrow (0.003 would have no bar).
+    assert list(fraction_bar_widths(pd.Series([0.0, 0.003, 0.0186]))) == pytest.approx([0.003, 0.0156, 0.0])
 
 
 @pytest.mark.parametrize("name, non_fraction", [("12", False), ("A1", False), ("1.A.12", False), ("Waste", True),

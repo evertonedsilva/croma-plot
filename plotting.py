@@ -60,7 +60,7 @@ def is_non_fraction(name):
 
 def fraction_bar_widths(volumes):
     """Width (ml) of each fraction bar: from its start to the start of the next fraction; 0 for the last one."""
-    widths = volumes.diff().shift(-1).round(2)
+    widths = volumes.diff().shift(-1)
     widths.iloc[-1] = 0
     return widths
 
