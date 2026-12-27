@@ -330,6 +330,33 @@ def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a
     use_window(WITH_UNITS, steps)
 
 
+def test_cancel_of_manual_curve_edit_changes_nothing(use_window):
+    def steps(window):
+        frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
+        y1_label = widgets(frame, tkinter.Entry)[1]
+        named(window, tkinter.Checkbutton, "Use File Y Names").invoke()
+        assert y1_label.get() == "UV 1_280 (mAU)"
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+        # The window itself starts with the full names.
+        assert "UV 1_280 ml" in [field.get() for field in widgets(manual, tkinter.Entry)]
+        named(manual, tkinter.Button, "Cancel").invoke()
+        # The labels made again have the same name.
+        for _ in range(2):
+            named(window, tkinter.Checkbutton, "Use File Y Names").invoke()
+        assert y1_label.get() == "UV 1_280 (mAU)"
+        # "Correct All X Units To" still gives back the unit of the file when it is unmarked.
+        correct_all = named(window, tkinter.Checkbutton, "Correct All X Units To")
+        x_units, field = widgets(correct_all.master, tkinter.Entry)
+        correct_all.invoke()
+        field.insert(0, "min")
+        assert x_units["values"] == ("min", "—")
+        correct_all.invoke()
+        assert x_units["values"] == ("ml", "—")
+
+    use_window(WITH_UNITS, steps)
+
+
 def test_the_nm_field_of_manual_curve_edit_accepts_only_digits(use_window):
     def steps(window):
         named(window, tkinter.Button, "Manual Curve Edit").invoke()

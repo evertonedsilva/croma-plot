@@ -12,7 +12,7 @@ from reader import COLUMN, CURVE
 from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, import_options, SEPARATORS,
                        selected_format_problem, SELECTED_FORMAT_FIELDS,
                        selected_fractions_problem, SELECTED_SIZE_UNITS, SIZE_OF_DRAWING)
-from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, curve_rows, curve_size_problem,
+from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, copy_full_names, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_DATA_TYPES, EDIT_KINDS, edit_rows, file_column, file_rows,
                        fill_default_axes, format_file_rows, format_rows, has_size_units, in_y_axis,
                        join_group, leave_group, mark_axis, NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing, set_size_unit,
@@ -257,9 +257,12 @@ class ManualEdit(ManualWindow):
     add_on_off_box). use_file_units: "Use File Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit):
+    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit, full_names):
         # The x unit of the plot, as in the main window: when_ok gets it with the table.
         super().__init__(table, suffix, lambda draft: when_ok(draft, self.x_unit.get()))
+        # Until the first OK, the window starts with the full names: only in the copy of the table, so Cancel changes nothing.
+        if full_names:
+            copy_full_names(self.draft)
         self.x_unit = StringVar(self.window, value=x_unit)
         # The values of the files, for "Pick Values" (see scan_folder).
         self.data = data

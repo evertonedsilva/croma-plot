@@ -9,7 +9,7 @@ from config import PlotConfig
 from plotting import check_and_process_files_to_plot, default_labels, edited_labels, plotted_rows
 from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, ImportOptions, NO_UNIT,
                     scan_folder, table_wavelengths)
-from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, CHOICE_NAME_MAX, copy_full_names, curve_label,
+from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, CHOICE_NAME_MAX, curve_label,
                        custom_axes_settings,
                        default_font, default_wavelengths, figure_size_problem, fill_axis_types, fill_bar_sizes,
                        fill_column_full_names, fill_default_axes, fill_full_names, fill_line_sizes, fill_new_fractions,
@@ -1532,7 +1532,7 @@ class MainWindow:
         # What the Source folder has for the lists of the axes and for the plot: its table (scan_folder).
         # And the values of its files, read only once: name of the file -> DataFrame.
         self.folder = {'table': empty_table(), 'data': {}}
-        # After the first click on "Manual Edit", the names are the ones of that window (copy_full_names):
+        # After the first OK in "Manual Edit", the names are the ones of that window (copy_full_names):
         # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
         self.edit_state = {'edit_window_opened': False}
         self.make_scroll_area()
@@ -1676,16 +1676,14 @@ class MainWindow:
         suffix = self.manual_suffix("Manual Curve Edit")
         if suffix is None:
             return
-        if not self.edit_state['edit_window_opened']:
-            copy_full_names(self.folder['table'])
-            self.edit_state['edit_window_opened'] = True
         ManualEdit(self.folder['table'], suffix, self.use_edited_curves,
                    self.options.use_file_units.get(), self.folder['data'], self.options.chosen_rows,
-                   self.x_unit.detected_x_units_box.get())
+                   self.x_unit.detected_x_units_box.get(), not self.edit_state['edit_window_opened'])
 
     def use_edited_curves(self, table, x_unit):
         """OK in "Manual Edit": its table and its "Plot Only With X in" are the ones of the main window. A warning tells the
         curves that the x unit typed there leaves out of the plot (none with the free x axis, which does not use it)."""
+        self.edit_state['edit_window_opened'] = True
         changed = table["user_x_unit"] != self.folder['table']["user_x_unit"]
         self.x_unit.detected_x_units_box.set(x_unit)
         self.use_edited_table(table)

@@ -679,8 +679,8 @@ def suggest_table_names(table, suffix):
 
 
 def copy_full_names(table):
-    """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: done at the
-    first click on "Manual Edit" after the folder is read, so the window shows and edits the full names."""
+    """Give every curve of the table of the curves of the folder its full name, in user_full_name_curve: "Manual
+    Edit" does it in its copy of the table until its first OK after the folder is read, so it shows and edits the full names."""
     write_names(table, table[f"full_name{CURVE}"], CURVE)
 
 
