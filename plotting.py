@@ -614,6 +614,10 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     if not named.empty:
         measured = named[named['in_all']] if named['in_all'].any() else named
         bar_width_mean = mean_fraction_width(measured['bar_width'])
+        if bar_width_mean == 0:
+            # Only the last fraction of the file, which has no width: the mean is the one of the others, if there are any.
+            others = fraction_data.loc[fraction_data['in_all'] & (fraction_data['bar_width'] > 0), 'bar_width']
+            bar_width_mean = 0 if others.empty else mean_fraction_width(others)
         # Labels alternate between two heights so neighbours don't overlap.
         for i, (index, row) in enumerate(named.iterrows()):
             if is_selected[index] and cfg.frac_names_selected:
@@ -625,7 +629,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
             on_selected_mark = is_selected[index] and cfg.frac_marks_selected
             height = cfg.selected_bar_height if on_selected_mark else cfg.cat_bar_height
             # The label size follows the bar width.
-            fontsize = min(ratio * bar_width_mean * 500 / delta_x, largest)
+            fontsize = min(ratio * bar_width_mean * 500 / delta_x, largest) if bar_width_mean else largest
             updown = fontsize * cfg.cat_label_height_offset * delta_y * 0.005
             # The bars start at the bottom of the axis, which is not always zero. The distance between their top and the
             # names is a percentage of their height.

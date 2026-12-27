@@ -1928,6 +1928,25 @@ def test_fractions_as_points_or_a_line_are_at_the_height_of_their_bars_with_thei
     assert not axes.patches
 
 
+@pytest.mark.parametrize("options, x_min", [
+    (dict(fraction_names_auto=False, frac_names_selected=True, selected_fractions="A3"), 0), ({}, 2)])
+def test_the_name_of_the_last_fraction_alone_has_the_size_of_the_other_ones(options, x_min):
+    # The last fraction has no width: alone, by the selected names or by the x range, its name had size 0.
+    data = pd.DataFrame({"x": [0.0, 0.01, 0.02], "names": ["A1", "A2", "A3"]})
+    x_axis = Axis(x_min / 100, x_min / 100 + 1, 1)
+
+    def name_size(data):
+        axes = plt.figure().gca()
+        plot_fractions(PlotConfig(**options), data, "x", "names", "Fractions", x_axis, Axis(0, 10, 1), axes)
+        plt.close()
+        text, = axes.texts
+        return text.get_fontsize()
+
+    assert name_size(data) == pytest.approx(0.01 * 500)
+    # The only fraction of a file: the largest size, as there is no interval.
+    assert name_size(data[2:]) == 8
+
+
 def test_a_line_with_no_name_has_no_bar_and_ends_the_fraction_before_it():
     data = pd.DataFrame({"x": [0.0, 1.0, 3.0, 4.0], "names": ["A1", None, "A2", None]})
     axes = plt.figure().gca()
