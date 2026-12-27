@@ -533,9 +533,11 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     color = style.color or color
     # data_raw is needed because fraction volumes are not on the same rows as the absorbance.
     fraction_data = data_raw[data_raw[volume].notna()][[volume, names]].copy()
-    if fraction_data.empty:
+    # A line with no name gets no bar and no name, but the fraction before it still ends there.
+    has_name = fraction_data[names].notna()
+    if not has_name.any():
         return None
-    fraction_data[names] = fraction_data[names].map(fraction_name)
+    fraction_data[names] =fraction_data[names].map(fraction_name)
 
     # The selected fractions (e.g. the ones that went to a gel); none while "Show Selected" is off in the names and the marks.
     use_selected = cfg.frac_names_selected or cfg.frac_marks_selected
@@ -543,7 +545,7 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     fraction_data['bar_width'] = fraction_bar_widths(fraction_data[volume])
     # False for a selected Waste or Out 1: it is not in "Show All", nor in the means (it can be much wider than a fraction).
     fraction_data['in_all'] = [not (hide_non_fractions and is_non_fraction(name)) for name in fraction_data[names]]
-    fraction_data = fraction_data[fraction_data['in_all'] | fraction_data[names].isin(selected_names)]
+    fraction_data = fraction_data[has_name & (fraction_data['in_all'] | fraction_data[names].isin(selected_names))]
     if warn:
         names_in_file = set(fraction_data[names].astype(str))
         not_found = [name for name in selected_names if name not in names_in_file]

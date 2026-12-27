@@ -1928,6 +1928,18 @@ def test_fractions_as_points_or_a_line_are_at_the_height_of_their_bars_with_thei
     assert not axes.patches
 
 
+def test_a_line_with_no_name_has_no_bar_and_ends_the_fraction_before_it():
+    data = pd.DataFrame({"x": [0.0, 1.0, 3.0, 4.0], "names": ["A1", None, "A2", None]})
+    axes = plt.figure().gca()
+    limits = Axis(0, 5, 1), Axis(0, 10, 1)
+    plot_fractions(PlotConfig(cat_bar_width=1), data, "x", "names", "Fractions", *limits, axes)
+    assert [text.get_text() for text in axes.texts] == ["A1", "A2"]
+    assert [(bar.get_x(), bar.get_width()) for bar in axes.patches] == [(0, 1), (3, 1)]
+    # With no name at all, there is nothing to draw.
+    assert plot_fractions(PlotConfig(), data.assign(names=None), "x", "names", "Fractions", *limits, axes) is None
+    plt.close()
+
+
 def test_the_sizes_of_all_the_fractions_are_in_points_or_in_percentage_of_the_interval():
     data = pd.DataFrame({"x": [0.0, 1.0, 2.0], "names": ["1", "2", "3"]})
 
