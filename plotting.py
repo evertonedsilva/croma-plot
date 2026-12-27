@@ -235,9 +235,11 @@ def curve_axes(rows):
 
 
 def absorbance_axis(abs_min, abs_max):
-    """Automatic y axis of the absorbance, and of curves_axis: 10 % of the range above the highest value (a flat
-    curve takes 1 as its range), 1 % of the axis below. Negative values stay inside too."""
-    ymax = abs_max + ((abs_max - abs_min) or 1) * 0.1
+    """Automatic y axis of the absorbance, and of curves_axis: 10 % of the range above the highest value, 1 % of
+    the axis below. Negative values stay inside too. A flat curve has 1 above and 0.1 below it."""
+    if abs_min == abs_max:
+        return Axis(abs_min - 0.1, abs_max + 1, axis_step(abs_min - 0.1, abs_max + 1, 7))
+    ymax = abs_max + (abs_max - abs_min) * 0.1
     ymin = abs_min - (ymax - abs_min) * 0.01
     return Axis(ymin, ymax, axis_step(ymin, ymax, 7))
 
@@ -288,7 +290,7 @@ def conductivity_axis(data_raw, curves, x_axis):
     if math.isnan(cond_max):
         return Axis(0, 1, axis_step(0, 1, 7))
 
-    # A flat curve takes 1 as its range, like the absorbance.
+    # A flat curve takes 1 as its range.
     delta = (cond_max - cond_min) or 1
     cond_max = cond_max + delta * 0.4
     cond_min = round_axis_min(round(cond_min - delta * 0.02, 1))
@@ -683,7 +685,7 @@ def curves_axis(data_raw, curves, x_axis):
     """Automatic y axis of the curves chosen for one axis, each one (name, x column, y column).
 
     It covers all their values inside the x range, with 10 % of the range above (room for the legend)
-    and 1 % of the axis below; a flat curve takes 1 as its range.
+    and 1 % of the axis below; a flat curve has 1 above and 0.1 below it.
     """
     return absorbance_axis(*values_range(data_raw, curves, x_axis.min, x_axis.max))
 

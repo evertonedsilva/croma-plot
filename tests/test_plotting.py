@@ -709,10 +709,10 @@ def test_absorbance_axis_keeps_negative_values_inside():
     assert axis.min == pytest.approx(-10.055)
 
 
-def test_absorbance_axis_of_a_flat_curve_takes_1_as_its_range():
-    axis = absorbance_axis(0, 0)
-    assert axis.max == pytest.approx(0.1)
-    assert axis.min == pytest.approx(-0.001)
+@pytest.mark.parametrize("value", [0, 50])
+def test_absorbance_axis_of_a_flat_curve_has_1_above_and_a_little_below_it(value):
+    axis = absorbance_axis(value, value)
+    assert (axis.min, axis.max) == (value - 0.1, value + 1)
 
 
 def test_the_typed_limits_of_each_y_axis_apply_to_it_in_the_standard_mode(tmp_path, monkeypatch):
