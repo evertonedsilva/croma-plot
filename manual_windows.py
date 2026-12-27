@@ -257,12 +257,12 @@ class ManualEdit(ManualWindow):
     add_on_off_box). use_file_units: "Use File Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, use_file_units, folder, import_options, chosen_rows, x_unit):
+    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit):
         # The x unit of the plot, as in the main window: when_ok gets it with the table.
         super().__init__(table, suffix, lambda draft: when_ok(draft, self.x_unit.get()))
         self.x_unit = StringVar(self.window, value=x_unit)
-        self.folder = folder
-        self.import_options = import_options
+        # The values of the files, for "Pick Values" (see scan_folder).
+        self.data = data
         self.chosen_rows = chosen_rows
         self.use_file_units = use_file_units
         # Called by tkinter with the text that a nm field would have after a key: only digits, or empty, are accepted.
@@ -533,8 +533,7 @@ class ManualEdit(ManualWindow):
             fields[column].grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=1)
         # The values in the files of the row: the type chosen here may not be in the copy of the table yet.
         fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
-            self.draft.loc[self.rows_of(curve, index)].assign(user_data_type="categorical"), self.folder,
-            self.import_options),
+            self.draft.loc[self.rows_of(curve, index)].assign(user_data_type="categorical"), self.data),
             texts["user_selected_fractions"], self.window))
         fields["pick"].grid(row=row, column=GRID_COLUMNS["pick"], padx=2, pady=1)
         self.add_axes_box(row, GRID_COLUMNS["y_axes"], curve, index)

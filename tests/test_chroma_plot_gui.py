@@ -965,8 +965,8 @@ def test_folder_fractions_gives_the_fractions_of_all_the_files_once(tmp_path):
     for file, names in (("a.asc", ("1", "2", '"Waste"')), ("b.asc", ("2", "3"))):
         rows = "\n".join(f"{i},0\t{name}" for i, name in enumerate(names))
         (tmp_path / file).write_text(f"Fraction\t\nml\tFraction\n{rows}", encoding="latin-1")
-    table = reader.scan_folder(tmp_path)[3]
-    assert gui_rules.folder_fractions(table, tmp_path) == ["1", "2", "Waste", "3"]
+    *_, table, data = reader.scan_folder(tmp_path)
+    assert gui_rules.folder_fractions(table, data) == ["1", "2", "Waste", "3"]
 
 
 @pytest.mark.parametrize("count, problem", [
@@ -1059,6 +1059,9 @@ def test_screen_choice_rows_follow_the_options_of_the_window():
     # "Plot All Unique UV": every UV, the one with no wavelength too.
     assert screen(table, wavelengths=(), all_wavelengths=True) == ["B", "D", "F"]
     assert screen(table, wavelengths=(), plot_cond=True, plot_grad=True) == ["H", "J"]
+    # A gradient that never leaves 0 % is not chosen; the other curves do not need to leave 0.
+    table["flat"] = True
+    assert screen(table, wavelengths=(), plot_cond=True, plot_grad=True) == ["H"]
 
 
 def test_options_still_on_unmark_an_option_with_all_its_curves_off():

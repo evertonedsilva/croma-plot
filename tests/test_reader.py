@@ -703,7 +703,7 @@ def test_scan_folder_gives_the_files_that_could_not_be_read(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    unreadable, _, _, _ = scan_folder(tmp_path)
+    unreadable = scan_folder(tmp_path)[0]
     assert [name for name, _ in unreadable] == ["c.txt"]
     assert unreadable[0][1]  # the error message is not empty
 
@@ -896,8 +896,8 @@ def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
 # The end of a row of the table: data_type and draw_as, then the user_ ones, which start as them, and user_formatted;
 # then color (automatic), line_size and line_style, and the user_ ones, which start as them; then bar_size, the user_
 # one and user_bar_sized; then marker and the user_ one; then user_named_curve and user_named_column; then
-# user_selected_fractions; then user_bar_unit and user_line_unit; then the labels of the axes.
-LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 4
+# user_selected_fractions; then user_bar_unit and user_line_unit; then the labels of the axes; then flat.
+LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 4 + [False]
 NUMERIC_LINE = ["numeric", "line"] * 2 + LOOK
 CATEGORICAL_BAR = ["categorical", "bar"] * 2 + LOOK
 
@@ -957,22 +957,23 @@ def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
 
 def test_scan_folder_reads_the_files_with_the_extension_in_upper_case(tmp_path):
     write_uv_file(tmp_path / "A.ASC", ["UV1_280nm"])
-    _, file_count, _, table = scan_folder(tmp_path)
+    _, file_count, _, table, _ = scan_folder(tmp_path)
     assert file_count == 1
     assert reader.curves_of(table)["file"].tolist() == ["A.ASC"]
 
 
 def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    unreadable, file_count, units, table = scan_folder(tmp_path)
-    assert (unreadable, file_count, units) == ([], 0, [])
+    unreadable, file_count, units, table, data = scan_folder(tmp_path)
+    assert (unreadable, file_count, units, data) == ([], 0, [], {})
     assert table.empty
     assert list(table.columns) == reader.TABLE_COLUMNS
 
 
 def test_scan_folder_gives_a_text_file_as_unreadable():
     # The folder with the example of a file that is not a chromatography export.
-    unreadable, file_count, units, table = scan_folder("fail examples")
+    unreadable, file_count, units, table, data = scan_folder("fail examples")
+    assert data == {}
     assert table.empty
     assert [name for name, _ in unreadable] == ["Invalid file.txt"]
     assert "invalid char" in unreadable[0][1]
@@ -1088,7 +1089,7 @@ def test_scan_folder_does_not_count_a_file_without_unit_in_the_units(tmp_path):
     rows = [["1,0", "10,0"], ["2,0", "20,0"]]
     write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], rows)
     write_x_unit_file(tmp_path / "in_min.asc", "min")
-    _, file_count, units, curves = scan_folder(tmp_path)
+    _, file_count, units, curves, _ = scan_folder(tmp_path)
     assert units == ["min"]
     assert reader.table_wavelengths(curves) == ["280"]  # its wavelength is still found
     assert file_count == 2
@@ -1105,18 +1106,21 @@ def test_scan_folder_does_not_take_units_from_unreadable_files(tmp_path):
     assert scan_folder(tmp_path)[2] == ["min"]
 
 
-def test_scan_folder_reads_only_the_header_and_once_for_each_file(tmp_path, monkeypatch):
-    # Reading whole files could freeze the window when the Source folder is chosen. The four sets of names
-    # (curves and free x and y columns, each one also with the full names) come from one reading of the header.
+def test_scan_folder_gives_the_values_of_each_file_that_was_read(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
-    write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
-    header_reads = []
-    original = reader.read_columns_and_text
-    monkeypatch.setattr(reader, "read_columns_and_text",
-                        lambda path, options: header_reads.append(path) or original(path, options))
-    monkeypatch.setattr(reader, "read_export_file", lambda *args, **kwargs: pytest.fail("whole file reading"))
-    scan_folder(tmp_path)
-    assert len(header_reads) == 2
+    (tmp_path / "c.txt").write_text("not a chromatography file")
+    data = scan_folder(tmp_path)[4]
+    assert list(data) == ["a.asc"]
+    assert data["a.asc"].equals(read_export_file(tmp_path / "a.asc", column_ids=True))
+
+
+def test_scan_folder_marks_as_flat_the_columns_of_numbers_with_none_above_zero(tmp_path):
+    header = [["Conc", "", "Conc", "", "Log", ""], ["ml", "%", "ml", "%", "ml", ""]]
+    # The second gradient goes up only after the first lines, the ones that the header is found by.
+    rows = [[f"{i},0", "0,0", f"{i},0", "50,0" if i == 99 else "0,0", f"{i},0", "Start"] for i in range(1, 100)]
+    write_header_file(tmp_path / "a.asc", header, rows)
+    table = scan_folder(tmp_path)[3]
+    assert table.loc[table["flat"], "column_id"].tolist() == ["B"]
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
@@ -1169,8 +1173,8 @@ def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # curves instead of an error.
-    unreadable, file_count, units, table = scan_folder(tmp_path / "missing")
-    assert (unreadable, file_count, units) == ([], 0, [])
+    unreadable, file_count, units, table, data = scan_folder(tmp_path / "missing")
+    assert (unreadable, file_count, units, data) == ([], 0, [], {})
     assert table.empty
     assert list(table.columns) == reader.TABLE_COLUMNS
 

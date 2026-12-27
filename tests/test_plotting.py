@@ -15,7 +15,7 @@ from plotting import (LABEL_TRANSLATIONS, ABS_COLORS, Axis, chroma_plotting, plo
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
                       absorbance_axis_label, values_range, elution_axis_label,
-                      gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
+                      absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
                       axis_order, settings_problem, curves_axis, plot_curves, plot_fractions, no_curve_message,
                       fraction_name)
 from config import PlotConfig
@@ -28,13 +28,6 @@ def test_labels_have_the_same_texts_in_every_language():
 
 def test_axis_ticks_are_multiples_of_the_step():
     assert list(Axis(-1.2, 35, 10).ticks()) == [0, 10, 20, 30]
-
-
-def test_gradient_leaves_zero_only_when_it_goes_above_zero():
-    # A gradient that stays at 0 % is not plotted.
-    data = pd.DataFrame({"flat (%)": [0.0, 0.0, 0.0], "rising (%)": [0.0, 50.0, 100.0]})
-    assert not gradient_leaves_zero(data, "flat (%)")
-    assert gradient_leaves_zero(data, "rising (%)")
 
 
 def test_axis_cannot_be_changed():
@@ -1654,8 +1647,8 @@ def test_plot_conductivity_draws_on_the_given_axes():
     assert given.get_ylabel() == "Conductivity (mS/cm)"
 
 
-def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, monkeypatch):
-    # The flat gradient is skipped before its axis is made: no empty axis on the right.
+def test_gradient_that_never_leaves_zero_is_plotted_only_when_the_user_turns_it_on(tmp_path, monkeypatch):
+    # The options leave it off: it has no axis and no warning, and the window does not show its label.
     lines = [
         "10\t\t10\t",
         "Run:10_UV1_280nm\t\tRun:10_Conc\t",
@@ -1669,7 +1662,13 @@ def test_gradient_that_never_leaves_zero_gets_no_axis_and_a_warning(tmp_path, mo
     plt.close(figure)
 
     assert len(figure.axes) == 1
-    assert plot_file(cfg, path, tmp_path) == ["gradient never leaves 0 %"]
+    assert plot_file(cfg, path, tmp_path) == []
+    table = window_table(cfg, tmp_path)
+    assert plotting.default_labels(cfg, table, path.name)[2] == ""
+    table["user_enabled"] = True
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+    assert [axes.get_ylabel() for axes in figure.axes] == ["Absorbance 280nm (mAU)", "Gradient (%)"]
 
 
 def test_raw_col_names_label_the_curves_with_the_header_of_their_columns(tmp_path, monkeypatch):
@@ -1761,16 +1760,6 @@ def test_two_uv_curves_with_the_same_wavelength_are_both_plotted_with_their_name
 
     assert [line.get_label() for line in figure.axes[0].get_lines()] == ["254 nm", "Run:10_UV1_280nm", "Run:10_UV2_280nm"]
     assert figure.axes[0].get_ylabel() == "Abs. 254/280nm (mAU)"
-
-
-def test_one_of_two_gradients_that_never_leaves_zero_is_warned_by_its_name(tmp_path):
-    path = two_of_a_kind_file(tmp_path, "%", [0] * 10)
-    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_frac=False, plot_cond=False, wavelengths=('280',),
-                     all_wavelengths=False)
-    table = table_with_kind(cfg, path, "Run:10_Cond ml (mS/cm)", "Conc")
-    table.loc[named(table, "Run:10_Other ml (%)"), ["user_enabled", "user_kind"]] = [True, "Conc"]
-
-    assert plot_file(cfg, path, tmp_path, table) == ["Run:10_Other never leaves 0 %"]
 
 
 def drawn_table(cfg, path, name, data_type, draw_as):

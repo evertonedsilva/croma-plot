@@ -1,5 +1,4 @@
 """The main window: choose the folders and plot settings, then plot every file."""
-import os
 from tkinter import *
 from tkinter import filedialog
 from tkinter import messagebox
@@ -8,7 +7,7 @@ from tkinter import ttk
 
 from config import PlotConfig
 from plotting import check_and_process_files_to_plot, default_labels, edited_labels, plotted_rows
-from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, ImportOptions, NO_UNIT, read_export_file,
+from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_key, CURVE, curves_of, empty_table, ImportOptions, NO_UNIT,
                     scan_folder, table_wavelengths)
 from gui_rules import (AS_IN_FILES, bars_problem, choice_button_text, CHOICE_NAME_MAX, copy_full_names, curve_label,
                        custom_axes_settings,
@@ -507,8 +506,6 @@ class SelectedValues:
         self.field = Entry(selected_row, state=DISABLED, textvariable=self.text, width=SELECTED_FRACTIONS_FIELD_WIDTH)
         self.field.pack(side=LEFT, padx=(2, 5))
         self.window.balloon_on_focus_out({self.field: (self.text, self.default)}, self.problem)
-        # The values of the files, for the window of the button: None until they are read.
-        self.found = None
         self.pick_button = Button(selected_row, text=pick_text, state=DISABLED, command=self.open_pick)
         self.pick_button.pack(side=LEFT, padx=5)
 
@@ -531,8 +528,7 @@ class SelectedValues:
         fill_selected_fractions(self.window.folder['table'], self.text.get(), self.fractions)
 
     def start_folder(self):
-        """A new folder: the field writes in its table, and the values of its files are not read yet."""
-        self.found = None
+        """A new folder: the field writes in its table."""
         if self.text.get() == AS_IN_FILES:
             # The selected values of each curve were of the other folder.
             self.text.set(self.default)
@@ -540,7 +536,6 @@ class SelectedValues:
 
     def fill_new(self, old_table, table):
         """The curves that came to the block (old_table: the table before) get the values of the field."""
-        self.found = None
         fill_new_fractions(old_table, table, self.text.get(), self.fractions)
 
     def show(self):
@@ -562,12 +557,9 @@ class SelectedValues:
         set_enabled(self.has_selected(), [self.field, self.pick_button])
 
     def open_pick(self):
-        # The files are read only at the first click, and again after a new folder or "Manual Edit" (found).
-        if self.found is None:
-            table = self.window.folder['table']
-            self.found = folder_fractions(table[text_rows(table, self.fractions)],
-                                          self.window.folders.source_dir_var.get(), self.window.folders.import_options)
-        pick_fractions(self.found, self.text, self.window.main_window, self.fractions)
+        table = self.window.folder['table']
+        names = folder_fractions(table[text_rows(table, self.fractions)], self.window.folder['data'])
+        pick_fractions(names, self.text, self.window.main_window, self.fractions)
 
     def parameters(self):
         """The settings of PlotConfig that the rows give."""
@@ -1481,7 +1473,7 @@ class TextValues:
 
 class DataBlock:
     """The block DATA VISUALIZATION, under PLOT: the first rows of a file of the Source folder, only to see them. The title
-    of each column has its letter and its header, as they are in the file. The file is read only while the block is open."""
+    of each column has its letter and its header, as they are in the file."""
     ROWS = 40
 
     def __init__(self, window):
@@ -1520,12 +1512,7 @@ class DataBlock:
         if not (self.opened and files):
             return
         file = self.file_box.get()
-        try:
-            data = read_export_file(os.path.join(self.window.folders.source_dir_var.get(), file), True, self.ROWS,
-                                    self.window.folders.import_options)
-        except Exception as error:
-            messagebox.showwarning("Data visualization", f"{file}: {error}")
-            return
+        data = self.window.folder['data'][file].head(self.ROWS)
         rows = table[table["file"] == file]
         headers = dict(zip(rows["column_id"], rows["full_name"]))
         self.cells.config(columns=list(data.columns))
@@ -1543,7 +1530,8 @@ class MainWindow:
 
     def __init__(self):
         # What the Source folder has for the lists of the axes and for the plot: its table (scan_folder).
-        self.folder = {'table': empty_table()}
+        # And the values of its files, read only once: name of the file -> DataFrame.
+        self.folder = {'table': empty_table(), 'data': {}}
         # After the first click on "Manual Edit", the names are the ones of that window (copy_full_names):
         # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
         self.edit_state = {'edit_window_opened': False}
@@ -1642,7 +1630,8 @@ class MainWindow:
 
     def update_wavelength_list(self):
         """Fill the wavelength list and the x unit fields from the files in the Source folder."""
-        unreadable, file_count, _, table = scan_folder(self.folders.source_dir_var.get(), self.folders.import_options)
+        unreadable, file_count, _, table, data = scan_folder(self.folders.source_dir_var.get(),
+                                                             self.folders.import_options)
         message = folder_message(unreadable, file_count)
         # A long list of files goes in a window with a scroll bar; the short messages go in a small pop-up.
         if unreadable:
@@ -1657,7 +1646,7 @@ class MainWindow:
         self.options.fill_wavelength_list(wavelengths, default_wavelengths(wavelengths))
         # The curves and the columns of the files fill the lists of the axes. The table comes
         # before the x unit fields: "Correct All X" writes in it (write_x_units).
-        self.folder['table'] = table
+        self.folder.update(table=table, data=data)
         # A new folder: the names follow "Correct All X" again.
         self.edit_state['edit_window_opened'] = False
         # The x units of the curves fill the Plot Only With X in box (or lock the fields if there is none).
@@ -1691,8 +1680,8 @@ class MainWindow:
             copy_full_names(self.folder['table'])
             self.edit_state['edit_window_opened'] = True
         ManualEdit(self.folder['table'], suffix, self.use_edited_curves,
-                   self.options.use_file_units.get(), self.folders.source_dir_var.get(), self.folders.import_options,
-                   self.options.chosen_rows, self.x_unit.detected_x_units_box.get())
+                   self.options.use_file_units.get(), self.folder['data'], self.options.chosen_rows,
+                   self.x_unit.detected_x_units_box.get())
 
     def use_edited_curves(self, table, x_unit):
         """OK in "Manual Edit": its table and its "Plot Only With X in" are the ones of the main window. A warning tells the
@@ -1920,7 +1909,7 @@ class MainWindow:
         # (write_x_units, write_typed_units).
         table = self.folder['table'] if free_x else curves_of(self.folder['table'])
         failures, warnings = check_and_process_files_to_plot(PlotConfig(**parameters),source_dir, destination_dir,
-                                                             table)
+                                                             table, self.folder['data'])
         # The notes about the x unit come first in the warnings of the report.
         warnings = [("X unit", note) for note in x_unit_notes] + warnings
         text = report_text(failures, warnings)

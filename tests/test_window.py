@@ -7,6 +7,7 @@ import pytest
 
 import chroma_plot_gui
 import manual_windows
+import plotting
 
 WITH_UNITS = "UV 1_280\t\tCond\t\nml\tmAU\tml\tmS/cm\n" + "\n".join(f"{i},0\t{i * 10},0\t{i},0\t{i},5" for i in range(10))
 WITHOUT_UNITS = "Run:10_UV1_280nm\t\n" + "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
@@ -64,13 +65,20 @@ def use_window(tmp_path, monkeypatch):
     return use
 
 
-def test_plot_saves_the_plot_of_the_file(use_window, tmp_path):
+@pytest.mark.parametrize("join", [False, True])
+def test_plot_saves_the_plot_with_the_values_read_with_the_folder(use_window, tmp_path, monkeypatch, join):
     def steps(window):
+        # The files are read only when the folder is chosen, even with more than one plot.
+        monkeypatch.setattr(plotting, "read_export_file", lambda *args, **kwargs: pytest.fail("the file was read again"))
+        if join:
+            named(window, tkinter.Checkbutton, "Join All Files").invoke()
         named(window, tkinter.Button, "Destination:").invoke()
+        named(window, tkinter.Button, "PLOT").invoke()
         named(window, tkinter.Button, "PLOT").invoke()
 
     use_window(WITH_UNITS, steps)
-    assert (tmp_path / "run.png").exists() and (tmp_path / "run.pdf").exists()
+    name = tmp_path.name if join else "run"
+    assert (tmp_path / f"{name}.png").exists() and (tmp_path / f"{name}.pdf").exists()
 
 
 def test_data_shows_the_first_rows_of_the_file_with_the_letters_and_the_headers(use_window):
@@ -658,7 +666,7 @@ def test_the_fractions_and_the_other_curves_of_text_have_their_own_selected_valu
         f"{i},0\t{i * 10},0\t{i},0\t{i + 1}\t{i},0\t{name}" for i, name in enumerate(("Wash", "Elution", "Strip")))
     configs = []
     monkeypatch.setattr(chroma_plot_gui, "check_and_process_files_to_plot",
-                        lambda cfg, source, destination, table: configs.append((cfg, table)) or ([], []))
+                        lambda cfg, source, destination, table, data: configs.append((cfg, table)) or ([], []))
 
     def steps(window):
         named(window, tkinter.Button, "Destination:").invoke()

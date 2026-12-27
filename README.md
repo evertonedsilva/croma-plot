@@ -13,7 +13,7 @@ publication-ready plots. One possible use is the runs exported from ÄKTA system
 - Absorbance at the chosen wavelengths, or at all the wavelengths of each file
 - Optional curves:
   - conductivity
-  - gradient (% B)
+  - gradient (% B); one that never leaves 0 % starts off, and can be turned on in **Manual Curve Edit**
   - marks (bars, line or dots) and names of the fractions; the selected fractions can have their own format
 - Files without absorbance (only fractions, conductivity or gradient) are plotted too
 - Unit of the x axis (elution):

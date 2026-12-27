@@ -2,7 +2,6 @@
 the folder."""
 import io
 import math
-import os
 from typing import NamedTuple
 
 import pandas as pd
@@ -12,7 +11,7 @@ from matplotlib.figure import Figure
 from config import PlotConfig
 from plotting import curve_axes, fraction_name, LINE_STYLES, parse_selected_fractions, settings_problem
 from reader import (COLUMN, column_key, CURVE, curves_of, drawing_of_kind, ImportOptions, NO_UNIT, own_x_columns,
-                    read_export_file, sort_units, table_full_name)
+                    sort_units, table_full_name)
 
 # What the button of a list (the wavelengths, the curves of a y axis) shows when nothing is marked.
 NO_CHOICE = '—'
@@ -410,19 +409,12 @@ def import_options(header, separator, encoding):
     return ImportOptions(int(float(header)) if header else None, separator, ENCODINGS[encoding]), None
 
 
-def folder_fractions(table, folder, options=ImportOptions()):
+def folder_fractions(table, data):
     """The values of every curve of text (user_data_type) of the table of the folder, e.g. the names of the fractions,
-    each one once, in the order of the files. The files are read whole, so it can take a while; one that cannot be read
-    is left out (PLOT tells why)."""
-    names = []
-    for file, curves in table[table["user_data_type"] == "categorical"].groupby("file", sort=False):
-        try:
-            data = read_export_file(os.path.join(folder, file), True, options=options)
-        except Exception:
-            continue
-        for column in curves["column_id"]:
-            if column in data:
-                names += [fraction_name(value) for value in data[column].dropna()]
+    each one once, in the order of the files. data has the values of the files (see scan_folder)."""
+    curves = table[table["user_data_type"] == "categorical"]
+    names = [fraction_name(value) for file, column in zip(curves["file"], curves["column_id"])
+             for value in data[file][column].dropna()]
     return list(dict.fromkeys(names))
 
 
@@ -831,13 +823,13 @@ def standard_rows(table, kind, wavelength=None):
 def screen_choice_rows(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):
     """Which rows of the table of the folder (True or False, one for each) the options of the main window choose: the
     UV curves of the wavelengths (as plotted_wavelengths gives them), every UV curve with "Plot All Unique UV"
-    (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the fractions with their options. The unit
-    of the x axis is not looked at."""
+    (all_wavelengths), and the gradient (Conc), the conductivity (Cond) and the fractions with their options. A gradient
+    that never leaves 0 % (flat) is not chosen: only the user turns it on. The unit of the x axis is not looked at."""
     uv = standard_rows(table, "UV")
     chosen = uv & (all_wavelengths | table["user_wavelength"].isin(wavelengths))
     for kind, plotted in (("Conc", plot_grad), ("Cond", plot_cond), ("Fraction", plot_frac)):
         chosen |= standard_rows(table, kind) & plotted
-    return chosen
+    return chosen & ~(standard_rows(table, "Conc") & table["flat"].astype(bool))
 
 
 def options_still_on(table, wavelengths, all_wavelengths, plot_grad, plot_cond, plot_frac):

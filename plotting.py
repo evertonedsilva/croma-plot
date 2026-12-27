@@ -637,14 +637,6 @@ def plot_fractions(cfg, data_raw, volume, names, legend_label, x_axis, y_axis, a
     return legend_bars
 
 
-def gradient_leaves_zero(data_raw, gradient):
-    """True if the gradient (% B) goes above 0 % in the run; a flat gradient is not plotted.
-
-    Checked on the whole run, not only inside the x range.
-    """
-    return data_raw[gradient].max() > 0
-
-
 def plot_kind_curves(cfg, data_raw, curves, labels, kind, colors, x_axis, y_axis, axes, names, styles=None):
     """Draw the curves of one kind ('cond' or 'grad') on axes, each one (x column, y column) with its color in colors and
     as its CurveStyle in styles says (y column -> CurveStyle; a line if not in it). Returns what was drawn of each curve,
@@ -852,7 +844,7 @@ def standard_axes(rows):
 
 def default_labels(cfg, table, table_file):
     """The labels that the plot gives to the axes of a file, [X, Y1, Y2, Y3], "" for an axis with no curve. They come only
-    from the table: a curve that the data leaves out (e.g. a gradient that never leaves 0 %) still has its label."""
+    from the table: a curve that the data leaves out (e.g. a numeric one with only names) still has its label."""
     if cfg.custom_y_axes and cfg.free_x:
         axes = [[(free_name_and_unit(cfg, table, table_file, x), free_name_and_unit(cfg, table, table_file, y))
                  for x, y in free_x_pairs(table, table_file, number) if x] for number in (1, 2, 3)]
@@ -1075,10 +1067,10 @@ def free_x_curves(cfg, data, table, file):
     return pd.DataFrame(columns), pd.concat(rows)
 
 
-def join_files(cfg, source_dir, table, name, failures):
+def join_files(cfg, source_dir, table, name, failures, folder_data):
     """(cfg, data, table) of all the files of the table side by side, as if they were the file name, for chroma_plotting:
-    the name of each curve has its file, and each axis has the labels of the files, each one once. A file that cannot be
-    read goes to failures."""
+    the name of each curve has its file, and each axis has the labels of the files, each one once. folder_data has
+    the values of the files (see scan_folder); a file that is not in it is read, and goes to failures if it cannot be."""
     def y_axes(cfg, table, file):
         # In the standard mode, what each axis has: the gradient of a file can be in the axis of the conductivity of another.
         return (1, 2, 3) if cfg.custom_y_axes else map(tuple, standard_axes(plotted_rows(cfg, table, file)[0]).values())
@@ -1086,7 +1078,8 @@ def join_files(cfg, source_dir, table, name, failures):
     all_data, all_rows, labels = [], [], {}
     for file, rows in table.groupby("file", sort=False):
         try:
-            data = read_export_file(os.path.join(source_dir, file), column_ids=True, options=cfg.import_options)
+            data = folder_data[file].copy() if file in folder_data else read_export_file(
+                os.path.join(source_dir, file), column_ids=True, options=cfg.import_options)
         except Exception as error:
             failures.append((file, str(error)))
             continue
@@ -1120,7 +1113,7 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     user_wavelength, with the unit of each x axis (user_x_unit).
     The title is the name of the file without its extension. The saved files have that name too, or, with
     keep_extension, the name with the extension ("a.txt.png"), so "a.txt" and "a.asc" do not save over each other.
-    data: the data of the file, if it was read already (see join_files).
+    data: the values of the file, read with the folder (see scan_folder and join_files); with none, the file is read.
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -1128,17 +1121,18 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     file_warnings = []
     warn = partial(add_warning, file_warnings, file_name)
 
+    # The columns are named by their letters, as the column_id of the table. In a copy: the plot changes the values (e.g.
+    # the conversion of the x unit), and the ones of the folder are used again in the next plot.
+    df_data_raw = read_export_file(file_path, column_ids=True, options=cfg.import_options) if data is None else data.copy()
+
     if cfg.custom_y_axes and cfg.free_x:
         # Free x axis: the columns chosen are found by the column_id of the table, and a column with no unit takes
         # the unit chosen in the config only in the labels. "Correct All X Units To" and the conversion are not
         # used: with no pairs, they would change columns that may be y.
-        data = read_export_file(file_path, column_ids=True, options=cfg.import_options)
-        legend_items = draw_free_x_axes(cfg, data, warn, file_name, table, os.path.basename(file_path))
+        legend_items = draw_free_x_axes(cfg, df_data_raw, warn, file_name, table, os.path.basename(file_path))
         save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
-    # Every file is read the same way: the columns named by their letters, as the column_id of the table.
-    df_data_raw = read_export_file(file_path, column_ids=True, options=cfg.import_options) if data is None else data
     converting = bool(cfg.x_unit and cfg.convert_x_unit)
 
     # x axis unit of the plot: the one chosen in the config (the one converted to, with the conversion),
@@ -1163,8 +1157,6 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     # The curves of the file that are on, read once from the table: kind -> [(row, x column, unit of the x axis)]. With
     # the conversion, the x axis of the ones in x_unit is divided by the factor. "" has the ones with no type.
     names = table_names(table, os.path.basename(file_path))
-    if converting:
-        df_data_raw = df_data_raw.copy()
     found = {"UV": [], "Fraction": [], "Cond": [], "Conc": [], "": []}
     for row, (volume, _, unit) in file_curves(table, os.path.basename(file_path), df_data_raw.columns,
                                               cfg.x_unit or NO_UNIT):
@@ -1221,9 +1213,6 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         if not is_empty(name, column):
             others.setdefault(("other", names[column][1]), []).append((volume, column))
 
-    def curve_name(label, curves_of_kind, column):
-        return label if len(curves_of_kind) == 1 else names[column][0]
-
     styles = table_styles(table, os.path.basename(file_path))
     drawable = partial(drawable_curves, df_data_raw, styles=styles, name_of=lambda column: names[column][0], warn=warn)
     curves = drawable(curves)
@@ -1231,16 +1220,11 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     others = {axis: drawn for axis, found in others.items() if (drawn := drawable(found))}
     frac_curves = kind_curves['frac']
     cond_curves = kind_curves['cond']
-    for _, column in cond_curves:
-        # In the file but without any value: still plotted (empty, from 0 to 1), so the user sees it is there.
-        if df_data_raw[column].isna().all():
-            warn(f"{curve_name('conductivity', cond_curves, column)} empty")
-    # A flat gradient is not plotted (a categorical one has names, not a percentage).
-    flat = [(volume, column) for volume, column in kind_curves['grad']
-            if styles[column].is_numeric and not gradient_leaves_zero(df_data_raw, column)]
-    grad_curves = [grad for grad in kind_curves['grad'] if grad not in flat]
-    for _, column in flat:
-        warn(f"{curve_name('gradient', kind_curves['grad'], column)} never leaves 0 %")
+    grad_curves = kind_curves['grad']
+    for label, found_curves in (('conductivity', cond_curves), ('gradient', grad_curves)):
+        for _, column in found_curves:
+            # In the file but without any value: still plotted (empty), so the user sees it is there.
+            is_empty(label if len(found_curves) == 1 else names[column][0], column)
     plot_frac = bool(frac_curves)
     plot_cond = bool(cond_curves)
     plot_grad = bool(grad_curves)
@@ -1368,10 +1352,12 @@ def settings_problem(cfg):
     return None
 
 
-def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None):
+def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None, data=None):
     """Plot every file (EXTENSIONS) of source_dir, saving the plots in destination_dir.
 
     table: the table of source_dir for the mode of the plot (see scan_folder), given to chroma_plotting.
+    data: the values of its files, read with the folder (see scan_folder). A file that is not in it (e.g. one that could
+    not be read) is read again, and the error goes to the failures.
 
     1. It checks the settings first (settings_problem): with a problem, no file is plotted.
     2. It lists the files of the folder and calls chroma_plotting for each one: the file is read and plotted there.
@@ -1383,12 +1369,13 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
     problem = settings_problem(cfg)
     if problem:
         return [("Settings", problem)], []
+    data = data or {}
     if cfg.join_files:
         folder = os.path.basename(os.path.normpath(source_dir))
         failures = []
         try:
-            cfg, data, joined = join_files(cfg, source_dir, table, f"{folder}.joined", failures)
-            warnings = chroma_plotting(cfg, f"{folder}.joined", destination_dir, joined, data=data)
+            cfg, values, joined = join_files(cfg, source_dir, table, f"{folder}.joined", failures, data)
+            warnings = chroma_plotting(cfg, f"{folder}.joined", destination_dir, joined, data=values)
         except Exception as error:
             return failures + [(folder, str(error))], []
         finally:
@@ -1411,7 +1398,8 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
             # One bad file must not stop the others.
             try:
                 warnings += [(file_name, warning)
-                             for warning in chroma_plotting(cfg, file_path, destination_dir, table, mixed)]
+                             for warning in chroma_plotting(cfg, file_path, destination_dir, table, mixed,
+                                                        data.get(file_name))]
             except Exception as error:
                 failures.append((file_name, str(error)))
             finally:

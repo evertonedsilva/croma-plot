@@ -443,11 +443,11 @@ def read_columns_and_text(file_path, options=ImportOptions()):
     return columns[:kept], text_columns
 
 
-def read_export_file(file_path, column_ids=False, rows=None, options=ImportOptions()):
+def read_export_file(file_path, column_ids=False, options=ImportOptions()):
     """Read an exported file and return a DataFrame with single-level columns.
 
     column_ids: the columns are named by their letters ("A", "B"...: see column_letter), as the column_id of the
-    tables of scan_folder; else by new_column_names. rows: only the first ones are read; None for all.
+    tables of scan_folder; else by new_column_names.
 
     The header goes from the first line to the line before the first one with a number
     (see find_header_size), without the first lines that only repeat a word (see
@@ -468,8 +468,7 @@ def read_export_file(file_path, column_ids=False, rows=None, options=ImportOptio
     # name gets no ".1". The names come from the header cells read above.
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
     df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
-                       skipinitialspace=True, nrows=rows,
-                       sep=r'\s+' if separator == " " else separator)
+                       skipinitialspace=True, sep=r'\s+' if separator == " " else separator)
     df, columns = drop_empty_columns(df, columns)
     if column_ids:
         df.columns = [column_letter(position) for position in range(len(columns))]
@@ -562,8 +561,9 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # selected values of a curve of text, as typed in the main window, e.g. "2,3,4,5" ("" at the start and in the curves of
 # numbers). And user_bar_unit and user_line_unit: the units of user_bar_size and of user_line_size, "%" (of the x interval
 # of the fractions) and "pt" at the start; only a fraction curve can have the other one. Last, AXIS_LABEL_COLUMNS: the
-# labels that the user gave to the axes of the file, the same in all its rows ("" = the one of the plot). The columns with
-# no user_ keep what came from the files and are never edited.
+# labels that the user gave to the axes of the file, the same in all its rows ("" = the one of the plot). And flat: a
+# column of numbers with none above 0, e.g. a gradient that never leaves 0 %. The columns with no user_ keep what came
+# from the files and are never edited.
 AXIS_LABEL_COLUMNS = ["user_x_label", "user_y1_label", "user_y2_label", "user_y3_label"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x_column",
@@ -571,7 +571,7 @@ TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wa
                                "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
                                "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
                                "marker", "user_marker", f"user_named{CURVE}", f"user_named{COLUMN}",
-                               "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS
+                               "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS + ["flat"]
 
 
 def drawing_of_kind(kind, has_text=False):
@@ -710,14 +710,15 @@ def sort_key(values):
     return values.str.lower()
 
 
-def make_table(rows, sort_by, text_columns=()):
+def make_table(rows, sort_by, text_columns=(), flat_columns=()):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in the order of the columns of sort_by,
     e.g. ["name_curve", "unit"] (see sort_key). The user_unit and the user_x_unit of every row are
     the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
     the user_full_name_curve and the user_full_name_column are the name_curve and the name_column (the x unit is not
     corrected yet), the user_y1, user_y2 and user_y3 are False, the user_x_column is the one of the file, and the
     user_enabled is True. The data_type and the draw_as come from the kind and from text_columns, the (file, column_id)
-    of the columns with text (drawing_of_kind), and so do the user_ ones."""
+    of the columns with text (drawing_of_kind), and so do the user_ ones. flat is True for the ones of flat_columns, also
+    (file, column_id)."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
@@ -733,7 +734,8 @@ def make_table(rows, sort_by, text_columns=()):
                          user_line_style=table["line_style"], bar_size=80.0, user_bar_size=80.0, user_bar_sized=False,
                          marker="o", user_marker="o", **{f"user_named{CURVE}": False, f"user_named{COLUMN}": False},
                          user_selected_fractions="", user_bar_unit="%", user_line_unit="pt",
-                         **dict.fromkeys(AXIS_LABEL_COLUMNS, ""))
+                         **dict.fromkeys(AXIS_LABEL_COLUMNS, ""),
+                         flat=[column in flat_columns for column in zip(table["file"], table["column_id"])])
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 
@@ -756,8 +758,13 @@ def table_wavelengths(table):
     return sorted(set(table.loc[uv_with_wavelength, "user_wavelength"]), key=int)
 
 
+def is_flat(values):
+    """True for a column of numbers with none above 0, e.g. a gradient (% B) that never leaves 0 %."""
+    return pd.api.types.is_numeric_dtype(values) and not values.max() > 0
+
+
 def scan_folder(folder, options=ImportOptions()):
-    """Return (unreadable, file_count, units, table) of the files in folder (EXTENSIONS), read with the options.
+    """Return (unreadable, file_count, units, table, data) of the files in folder (EXTENSIONS), read with the options.
 
     unreadable are the files that could not be read, as (file name, error message); they do not stop the others.
     file_count is how many of these files the folder has, readable or not. units are the units of
@@ -771,24 +778,27 @@ def scan_folder(folder, options=ImportOptions()):
     of the files and full_name_curve comes from the reading with all the words of the header (full_names). An x axis
     column has no name_curve, no full_name_curve, no kind, no wavelength and no x_unit (""), and the unit of the
     reading with all_x (NO_UNIT if it has none).
-    A missing folder gives ([], 0, [], an empty table).
+    data has the values of each file that was read: name of the file -> DataFrame (see read_export_file, with column_ids).
+    A missing folder gives ([], 0, [], an empty table, {}).
     """
     if not os.path.isdir(folder):
-        return [], 0, [], empty_table()
+        return [], 0, [], empty_table(), {}
     units = set()
     column_rows = []
     text_columns = set()
+    flat_columns = set()
+    data = {}
     unreadable = []
     file_count = 0
     for name in os.listdir(folder):
         if name.lower().endswith(EXTENSIONS):
             file_count += 1
             try:
-                # Only the header: reading whole files could freeze the window.
                 # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets
                 # the unit that the user chose.
                 # The header is read once; the sets of names below come from it.
                 header, text_positions = read_columns_and_text(os.path.join(folder, name), options)
+                values = read_export_file(os.path.join(folder, name), column_ids=True, options=options)
                 columns = new_column_names(header)
                 # The same columns, in the same order, named with all the words of the header (full_names).
                 full_columns = new_column_names(header, full_names=True)
@@ -826,6 +836,9 @@ def scan_folder(folder, options=ImportOptions()):
                                             split_column_name(column)[1], texts[position], full_curve_names[position],
                                             column_letter(position), "", "", "", False))
                 text_columns.update((name, column_letter(position)) for position in text_positions)
+                flat_columns.update((name, column) for column in values if is_flat(values[column]))
+                data[name] = values
             except Exception as error:
                 unreadable.append((name, str(error)))
-    return unreadable, file_count, sort_units(units), make_table(column_rows, ["file", "column_id"], text_columns)
+    table = make_table(column_rows, ["file", "column_id"], text_columns, flat_columns)
+    return unreadable, file_count, sort_units(units), table, data
