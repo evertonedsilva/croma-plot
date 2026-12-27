@@ -573,6 +573,8 @@ class XUnit:
 
     def __init__(self, window):
         self.window = window
+        # What the Plot Only With X in box had before "Correct All X Units To" was marked; None while it is not marked.
+        self.unit_before = None
         self.make_x_unit_rows()
 
     def make_x_unit_rows(self):
@@ -626,12 +628,19 @@ class XUnit:
     def write_x_units(self, *_):
         # "Correct All X Units To" writes in the table of the folder as soon as it is marked or its unit typed, not at
         # PLOT: the unit of the x axis of each curve, and then its name, so the table shows what will be plotted.
+        # Unmarked, the Plot Only With X in box has again the unit that it had before.
+        correcting = self.correct_all_x_units.get()
+        if correcting and self.unit_before is None:
+            self.unit_before = self.detected_x_units_box.get()
         x_unit = x_unit_settings(self.detected_x_units_box.get(), self.correct_all_x_units.get(),
                                  self.correct_all_x_units_text.get(), False, '', '')[0]['x_unit']
         fill_x_units(self.window.folder['table'], x_unit, self.correct_all_x_units.get(),
                      not self.window.edit_state['edit_window_opened'])
         if not self.window.edit_state['edit_window_opened']:
             fill_full_names(self.window.folder['table'])
+        if not correcting and self.unit_before is not None:
+            self.detected_x_units_box.set(self.unit_before)
+            self.unit_before = None
         self.refresh_x_units_box()
 
     def refresh_x_units_box(self):
@@ -653,6 +662,7 @@ class XUnit:
         """The fields of the x unit for the units of a new folder (see table_x_units): with units, the first one is
         chosen and "Correct All X Units To" is free; without any, it is marked and locked, with NO_UNIT in its field.
         The list of the box is made by write_x_units, called when the variables below change."""
+        self.unit_before = None
         self.detected_x_units_box.set(units[0] if units else NO_X_UNIT)
         self.correct_all_x_units.set(not units)
         self.correct_all_x_units_button.config(state=NORMAL if units else DISABLED)

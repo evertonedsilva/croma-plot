@@ -330,6 +330,21 @@ def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a
     use_window(WITH_UNITS, steps)
 
 
+def test_plot_only_with_x_in_has_its_unit_again_when_correct_all_is_unmarked(use_window):
+    def steps(window):
+        correct_all = named(window, tkinter.Checkbutton, "Correct All X Units To")
+        x_units, field = widgets(correct_all.master, tkinter.Entry)
+        assert x_units["values"] == ("ml", "min", "—")
+        x_units.set("min")
+        correct_all.invoke()
+        field.insert(0, "CV")
+        assert x_units["values"] == ("CV", "—")
+        correct_all.invoke()
+        assert x_units.get() == "min"
+
+    use_window(WITH_UNITS.replace("ml\tmS/cm", "min\tmS/cm"), steps)
+
+
 def test_cancel_of_manual_curve_edit_changes_nothing(use_window):
     def steps(window):
         frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
