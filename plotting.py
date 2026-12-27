@@ -120,12 +120,6 @@ def set_axes(cfg, axes, y_label, x_axis, y_axis):
     axes.set_ylim([y_axis.min, y_axis.max])
 
 
-def wavelengths_to_plot(curves):
-    """Wavelengths to plot, e.g. ['260', '280']: every wavelength of the UV curves of the file (as table_curves gives
-    them: only the curves on, user_enabled, which the options of the window turn on), sorted by number."""
-    return sorted({wavelength for kind, wavelength in curves if kind == "UV" and wavelength}, key=int)
-
-
 def missing_wavelengths(cfg, present):
     """The wavelengths chosen in the window (digits only, "280 nm" -> "280", each one once) that are not in present,
     the wavelengths of the UV curves of the file, on or off: for the warnings. None with "Plot All Unique UV"."""
@@ -151,8 +145,9 @@ def absorbance_axis_label(labels, wavelengths, units, requested=()):
 
     units are the units of the curves (user_unit), each one shown once, as in y_axis_label. With no curve plotted,
     tells which requested wavelengths were not found: "No 280/260nm found". With a curve with no wavelength (""),
-    there is no number to show: "Absorbance (mAU)".
+    there is no number to show: "Absorbance (mAU)". A wavelength of more than one curve is shown once.
     """
+    wavelengths = list(dict.fromkeys(wavelengths))
     if not wavelengths:
         return labels['not_found'].format('/'.join(requested))
     if not all(wavelengths):
@@ -492,9 +487,12 @@ def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, request
         legends = [name for name, _ in names_and_units]
         y_label = y_axis_label(names_and_units)
     else:
-        # One curve keeps "Elution"; more curves show their wavelength, or their name when they have none.
+        # One curve keeps "Elution"; more curves show their wavelength, or their name when they have none or when
+        # another curve has the same one.
+        wavelengths = [wavelength for wavelength, _, _ in curves]
         legends = [labels['elu']] if len(curves) == 1 else [
-            f"{wavelength} nm" if wavelength else names[absorbance][0] for wavelength, _, absorbance in curves]
+            f"{wavelength} nm" if wavelength and wavelengths.count(wavelength) == 1 else names[absorbance][0]
+            for wavelength, _, absorbance in curves]
         y_label = absorbance_axis_label(labels, [wavelength for wavelength, _, _ in curves],
                                         [unit for _, unit in names_and_units], requested)
     lines = []
@@ -1050,21 +1048,6 @@ def file_curves(table, file_name, columns, source_unit):
             yield row, (columns[columns.index(row.column_id) - 1], row.column_id, unit)
 
 
-def table_curves(table, file_name, columns, source_unit):
-    """(user_kind, user_wavelength) -> (x column, y column, unit of the x axis) of the curves of a file with a kind (see
-    file_curves)."""
-    return {(row.user_kind, row.user_wavelength): curve
-            for row, curve in file_curves(table, file_name, columns, source_unit) if row.user_kind}
-
-
-def table_uv_without_wavelength(table, file_name, columns, source_unit):
-    """y column -> (x column, y column, unit of the x axis) of the UV curves of a file with no wavelength (found by
-    the word "UV" or by the unit "mAU" only, or whose wavelength the user erased), by user_kind and user_wavelength,
-    in the order of the table (see file_curves). table_curves cannot keep them: they would all be ("UV", "")."""
-    return {row.column_id: curve for row, curve in file_curves(table, file_name, columns, source_unit)
-            if row.user_kind == "UV" and not row.user_wavelength}
-
-
 def table_kind_curves(table, file_name, columns, source_unit, *kinds):
     """y column -> (x column, y column, unit of the x axis) of every curve of a file whose user_kind is one of kinds (e.g.
     "Cond"), in the order of the table (see file_curves): a file can have more than one curve of a kind."""
@@ -1083,7 +1066,7 @@ def table_names(table, file_name):
 def convert_curves(data, curves, source_unit, target_unit, factor):
     """(data, curves) with the curves whose x axis is in source_unit converted to target_unit.
 
-    curves are as table_curves gives them. The values of the x column of each of these curves are divided by the
+    curves are as table_kind_curves gives them. The values of the x column of each of these curves are divided by the
     factor (a flow, e.g. 0.5 ml/min: 10 ml are 20 min), in a copy of data, and its unit becomes target_unit; the
     other curves stay as
     they are.
@@ -1099,7 +1082,7 @@ def convert_curves(data, curves, source_unit, target_unit, factor):
 
 
 def find_table_curve(curves, curve, label, missing_message, elution_unit, warn):
-    """(x column, y column) of a curve, e.g. ("UV", "280"), from the curves of table_curves, or (None, None).
+    """(x column, y column) of a curve, by its y column, from the curves of table_kind_curves, or (None, None).
 
     A curve that is not in the curves is warned as missing_message; one whose x axis is in another unit than
     elution_unit, e.g. "conductivity is in min, not ml". warn is None when the curve was not chosen: it is looked
@@ -1211,53 +1194,36 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         save_plot(cfg, legend_items, file_name, destination_dir, output_name)
         return file_warnings
 
-    # The curves of the file come from the table, with the unit of each x axis (user_x_unit). With the conversion,
-    # the ones in x_unit are converted to convert_to_unit. Here only the UV curves with a wavelength: the others are
-    # looked for below, and each x column has to be converted only once.
-    table_found = {curve: found for curve, found in table_curves(table, os.path.basename(file_path),
-                                                                 df_data_raw.columns, cfg.x_unit or NO_UNIT).items()
-                   if curve[0] == "UV" and curve[1]}
-    if converting:
-        df_data_raw, table_found = convert_curves(df_data_raw, table_found, cfg.x_unit, cfg.convert_to_unit,
-                                                  cfg.conversion_factor)
-    find = partial(find_table_curve, table_found, elution_unit=elution_unit)
-
     # The curves plotted are the ones on (user_enabled): the options of the window turn them on, and Manual
     # Edit can turn each one on or off. The warnings of what is missing are only for the options: a curve turned
     # off in this file is not missing (file_rows has them all, on or off).
     file_rows = table[table["file"] == os.path.basename(file_path)]
     for wavelength in missing_wavelengths(cfg, set(file_rows.loc[file_rows["user_kind"] == "UV", "user_wavelength"])):
         warn(f"{wavelength} nm missing")
-    requested = wavelengths_to_plot(table_found)
 
-    # One (wavelength, volume, absorbance) per wavelength on in the file.
-    curves = []
-    empty_wavelengths = []
-    for wavelength in requested:
-        volume, absorbance = find(("UV", wavelength), f"{wavelength} nm", f"{wavelength} nm missing", warn=warn)
-        if volume is not None:
-            curves.append((wavelength, volume, absorbance))
-            # In the file but without any value: still plotted (empty), so the user sees it is there.
-            if df_data_raw[absorbance].isna().all():
-                warn(f"{wavelength} nm empty")
-                empty_wavelengths.append(wavelength)
-
-    # The UV curves with no wavelength that are on ("Plot All Unique UV" turns them on), after the others, each one
-    # with its name.
-    uv_curves = table_uv_without_wavelength(table, os.path.basename(file_path), df_data_raw.columns,
-                                            cfg.x_unit or NO_UNIT)
+    # The curves of the file come from the table, by their columns, with the unit of each x axis (user_x_unit). With the
+    # conversion, the ones in x_unit are converted to convert_to_unit. First the UV curves, as (wavelength, volume,
+    # absorbance), sorted by wavelength; the ones with none are after the others, each one with its name.
+    uv_curves = table_kind_curves(table, os.path.basename(file_path), df_data_raw.columns, cfg.x_unit or NO_UNIT, "UV")
     if converting:
         df_data_raw, uv_curves = convert_curves(df_data_raw, uv_curves, cfg.x_unit, cfg.convert_to_unit,
                                                 cfg.conversion_factor)
     names = table_names(table, os.path.basename(file_path))
-    for column in uv_curves:
-        name = names[column][0]
+    wavelength_of = dict(zip(file_rows["column_id"], file_rows["user_wavelength"]))
+    uv_wavelengths = [wavelength_of[column] for column in uv_curves]
+    curves = []
+    empty_wavelengths = []
+    for column in sorted(uv_curves, key=lambda column: (not wavelength_of[column], int(wavelength_of[column] or 0))):
+        wavelength = wavelength_of[column]
+        # In the warnings, a curve with the wavelength of another one has its name too, so they can be told apart.
+        name = f"{wavelength} nm" if wavelength and uv_wavelengths.count(wavelength) == 1 else names[column][0]
         volume, absorbance = find_table_curve(uv_curves, column, name, "", elution_unit, warn)
         if volume is not None:
-            curves.append(("", volume, absorbance))
+            curves.append((wavelength, volume, absorbance))
+            # In the file but without any value: still plotted (empty), so the user sees it is there.
             if df_data_raw[absorbance].isna().all():
                 warn(f"{name} empty")
-                empty_wavelengths.append("")
+                empty_wavelengths.append(wavelength)
 
     # Every curve of the fractions, the conductivity and the gradient that is on, as (x column, y column): a file can
     # have more than one of a kind. "no ... data" is only for a kind chosen in the window that the file does not have.

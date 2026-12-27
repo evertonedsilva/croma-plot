@@ -14,7 +14,7 @@ import reader
 from plotting import (LABEL_TRANSLATIONS, ABS_COLORS, Axis, chroma_plotting, plot_absorbance, plot_gradient, plot_conductivity,
                       axis_step, fraction_bar_widths,
                       mean_fraction_width, parse_selected_fractions, check_and_process_files_to_plot, round_axis_min,
-                      wavelengths_to_plot, absorbance_axis_label, values_range, elution_axis_label,
+                      absorbance_axis_label, values_range, elution_axis_label,
                       gradient_leaves_zero, absorbance_axis, FileData, automatic_axis, GRADIENT_AXIS, draw,
                       axis_order, settings_problem, curves_axis, plot_curves, plot_fractions, no_curve_message,
                       fraction_name)
@@ -170,19 +170,6 @@ def test_check_and_process_files_to_plot_closes_the_figure_of_a_file_that_fails(
 
     assert failures == [("fails.txt", "failed after the figure")]
     assert plt.get_fignums() == []
-
-
-# Example column names; the detector number (UV 1, UV 2...) can be any number.
-# The curves of a file, as table_curves gives them: a UV with no wavelength and the conductivity are not wavelengths.
-UV_CURVES = {("UV", "280"): ("UV 1_280 (ml)", "UV 1_280 (mAU)", "ml"),
-             ("UV", "260"): ("UV 2_260 (ml)", "UV 2_260 (mAU)", "ml"),
-             ("UV", ""): ("UV (ml)", "UV (mAU)", "ml"),
-             ("Cond", ""): ("Cond (ml)", "Cond (mS/cm)", "ml")}
-
-
-def test_wavelengths_to_plot_are_every_wavelength_of_the_curves_sorted_by_number():
-    # The curves are the ones on (user_enabled, see file_curves): the options of the window turned them on.
-    assert wavelengths_to_plot(UV_CURVES) == ['260', '280']
 
 
 def test_missing_wavelengths_are_the_chosen_ones_that_the_file_does_not_have():
@@ -1102,7 +1089,7 @@ def test_a_row_turned_off_is_not_used_in_any_axis():
     table["user_enabled"] = False
     assert plotting.axis_columns(table, "a.asc", 1) == []
     # The standard mode: the curves by kind.
-    assert plotting.table_curves(table, "a.asc", ["A", "B"], "min") == {}
+    assert plotting.table_kind_curves(table, "a.asc", ["A", "B"], "min", "UV") == {}
 
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
@@ -1140,10 +1127,11 @@ def edited_curves_table():
 EDITED_COLUMNS = ["A", "B", "C", "D", "E", "F", "G", "H"]
 
 
-def test_table_curves_finds_the_curves_by_the_user_kind_and_the_user_wavelength():
-    # The kind and the wavelength of the files do not count: a curve with no user_kind is left out.
-    curves = plotting.table_curves(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
-    assert curves == {("Fraction", ""): ("C", "D", "ml"), ("Cond", ""): ("A", "B", "ml"), ("UV", ""): ("G", "H", "ml")}
+@pytest.mark.parametrize("kind, curves", [("Fraction", {"D": ("C", "D", "ml")}), ("Cond", {"B": ("A", "B", "ml")}),
+                                          ("UV", {"H": ("G", "H", "ml")})])
+def test_table_kind_curves_finds_the_curves_by_the_user_kind(kind, curves):
+    # The kind of the files does not count.
+    assert plotting.table_kind_curves(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml", kind) == curves
 
 
 def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of_the_file():
@@ -1151,11 +1139,6 @@ def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of
                                ("b.asc", "UV", "UV", "mAU", "mAU", "UV x", "B", "UV", "", "ml", True)], ["file"])
     table.loc[table["file"] == "a.asc", ["user_full_name_curve", "user_unit"]] = ["My UV", "AU"]
     assert plotting.table_names(table, "a.asc") == {"B": ("My UV", "AU")}
-
-
-def test_table_uv_without_wavelength_reads_the_user_kind_and_the_user_wavelength():
-    curves = plotting.table_uv_without_wavelength(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
-    assert curves == {"H": ("G", "H", "ml")}
 
 
 def test_free_x_with_none_of_the_chosen_columns_in_the_file_is_an_error(tmp_path):
@@ -1775,6 +1758,20 @@ def test_two_conductivities_share_the_axis_with_their_names_and_the_next_color(t
     assert conductivity.get_ylabel() == "Conductivity (mS/cm)"
     # The scale covers both: Other goes up to 180.
     assert conductivity.get_ylim()[1] > 180
+
+
+def test_two_uv_curves_with_the_same_wavelength_are_both_plotted_with_their_names(tmp_path, monkeypatch):
+    path = write_asc(tmp_path, "two_280.asc", [("UV1_280nm", "ml", "mAU"), ("UV2_280nm", "ml", "mAU"),
+                                               ("UV3_254nm", "ml", "mAU")])
+    cfg = PlotConfig(**UV_ONLY)
+    table = table_with_kind(cfg, path, "Run:10_UV2_280nm ml (mAU)", "UV")
+    table.loc[named(table, "Run:10_UV2_280nm ml (mAU)"), "user_wavelength"] = "280"
+
+    figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
+    plt.close(figure)
+
+    assert [line.get_label() for line in figure.axes[0].get_lines()] == ["254 nm", "Run:10_UV1_280nm", "Run:10_UV2_280nm"]
+    assert figure.axes[0].get_ylabel() == "Abs. 254/280nm (mAU)"
 
 
 def test_one_of_two_gradients_that_never_leaves_zero_is_warned_by_its_name(tmp_path):
