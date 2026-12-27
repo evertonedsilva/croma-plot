@@ -1089,7 +1089,7 @@ def test_a_row_turned_off_is_not_used_in_any_axis():
     table["user_enabled"] = False
     assert plotting.axis_columns(table, "a.asc", 1) == []
     # The standard mode: the curves by kind.
-    assert plotting.table_kind_curves(table, "a.asc", ["A", "B"], "min", "UV") == {}
+    assert list(plotting.file_curves(table, "a.asc", ["A", "B"], "min")) == []
 
 
 def test_free_name_and_unit_reads_the_user_unit_of_the_row():
@@ -1127,11 +1127,11 @@ def edited_curves_table():
 EDITED_COLUMNS = ["A", "B", "C", "D", "E", "F", "G", "H"]
 
 
-@pytest.mark.parametrize("kind, curves", [("Fraction", {"D": ("C", "D", "ml")}), ("Cond", {"B": ("A", "B", "ml")}),
-                                          ("UV", {"H": ("G", "H", "ml")})])
-def test_table_kind_curves_finds_the_curves_by_the_user_kind(kind, curves):
+def test_file_curves_gives_every_curve_of_the_file_with_the_kind_of_the_user():
     # The kind of the files does not count.
-    assert plotting.table_kind_curves(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml", kind) == curves
+    curves = plotting.file_curves(edited_curves_table(), "a.asc", EDITED_COLUMNS, "ml")
+    assert {(row.user_kind, curve) for row, curve in curves} == {
+        ("Cond", ("A", "B", "ml")), ("Fraction", ("C", "D", "ml")), ("", ("E", "F", "ml")), ("UV", ("G", "H", "ml"))}
 
 
 def test_table_names_gives_the_user_full_name_and_the_user_unit_of_each_curve_of_the_file():
@@ -1709,17 +1709,6 @@ def test_extra_colors_go_on_after_the_absorbance_curves_in_the_order_of_the_kind
         'cond': [ABS_COLORS[2]], 'grad': [], 'frac': [ABS_COLORS[3], ABS_COLORS[4]]}
     # They repeat if there are more curves than colors.
     assert plotting.extra_colors(len(ABS_COLORS), {'cond': 2}) == {'cond': [ABS_COLORS[0]]}
-
-
-def test_table_kind_curves_gives_every_curve_of_the_file_with_the_user_kind():
-    rows = [("a.asc", "C1", "C1", "mS/cm", "mS/cm", "C1", "B", "Cond", "", "ml", True),
-            ("a.asc", "C2", "C2", "mS/cm", "mS/cm", "C2", "D", "", "", "ml", True),
-            ("a.asc", "UV", "UV", "mAU", "mAU", "UV", "F", "UV", "280", "ml", True)]
-    table = reader.make_table(rows, ["name_curve"])
-    table.loc[named(table, "C2 (mS/cm)"), "user_kind"] = "Cond"
-    columns = ["A", "B", "C", "D", "E", "F"]
-    assert plotting.table_kind_curves(table, "a.asc", columns, "ml", "Cond") == {
-        "B": ("A", "B", "ml"), "D": ("C", "D", "ml")}
 
 
 def two_of_a_kind_file(folder, unit, second_values):
