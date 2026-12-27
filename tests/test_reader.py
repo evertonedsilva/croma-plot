@@ -685,6 +685,22 @@ def test_find_separator_prefers_the_tab(lines, separator):
     assert reader.find_separator(lines) == separator
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "latin-1", "utf-16"])
+def test_the_encoding_of_a_file_is_found_by_itself(tmp_path, encoding):
+    # The only accent can be far from the start: the whole file tells the encoding.
+    rows = "\n".join(f"{i};{i}" for i in range(100))
+    (tmp_path / "a.csv").write_text(f"Fração;\nml;µS/cm\n{rows}", encoding=encoding)
+    (tmp_path / "b.csv").write_text(f"Frac;\nml;Frac\n{rows}\n100;Fração", encoding=encoding)
+    table = scan_folder(tmp_path)[3]
+    assert table["full_name"].tolist() == ["Fração ml", "µS/cm", "Frac ml", "Frac"]
+    assert read_export_file(tmp_path / "b.csv", True)["B"].iloc[-1] == "Fração"
+
+
+def test_the_mark_of_utf_8_is_not_part_of_the_first_value_of_a_file_with_no_header(tmp_path):
+    (tmp_path / "a.csv").write_text("0,5;10\n1,5;20\n", encoding="utf-8-sig")
+    assert read_export_file(tmp_path / "a.csv", True).values.tolist() == [[0.5, 10], [1.5, 20]]
+
+
 def test_import_options_have_the_header_lines_and_the_encoding(tmp_path):
     (tmp_path / "a.txt").write_text("1\t2\nFração\t\nml\tmAU\n0\t5\n1\t6\n", encoding="utf-8")
     options = reader.ImportOptions(header_lines=3, encoding="utf-8-sig")

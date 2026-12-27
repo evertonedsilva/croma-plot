@@ -16,7 +16,7 @@ EXTENSIONS = ('.txt', '.asc', '.csv')
 class ImportOptions:
     """How the files are read ("Import Options"): the number of header lines (None: found by itself, see
     find_header_size), the character between the cells (" ": any number of spaces; None: see find_separator) and the
-    encoding (None: UTF-16 with its mark at the start of the file, else Latin-1)."""
+    encoding (None: see find_encoding)."""
     header_lines: int | None = None
     separator: str | None = None
     encoding: str | None = None
@@ -388,6 +388,20 @@ def find_separator(lines):
     return "\t"
 
 
+def find_encoding(file_path):
+    """The encoding of a file: UTF-16 with its mark at the start, else UTF-8 (with or without its mark) if the whole file is
+    valid in it, else Latin-1, the one of older exports (a letter with an accent in Latin-1 is not valid in UTF-8)."""
+    with open(file_path, 'rb') as file:
+        content = file.read()
+    if content.startswith((b'\xff\xfe', b'\xfe\xff')):
+        return 'utf-16'
+    try:
+        content.decode('utf-8')
+    except UnicodeDecodeError:
+        return 'latin-1'
+    return 'utf-8-sig'
+
+
 def read_header(file_path, options=ImportOptions()):
     """Read the header of an exported file and return (encoding, separator, header_size, columns, text_columns).
 
@@ -395,11 +409,7 @@ def read_header(file_path, options=ImportOptions()):
     columns that have no header too. text_columns are the positions of the ones with text in the first lines of data (see
     find_text_columns). Raises ValueError if the file is not an export (see read_export_file).
     """
-    # UTF-16 files start with a byte order mark; older exports are plain text.
-    encoding = options.encoding
-    if encoding is None:
-        with open(file_path, 'rb') as file:
-            encoding = 'utf-16' if file.read(2) in (b'\xff\xfe', b'\xfe\xff') else 'latin-1'
+    encoding = options.encoding or find_encoding(file_path)
     with open(file_path, encoding=encoding) as file:
         # The lines to find the header and, after it, the lines of data to check: read once.
         first_lines = [line.rstrip('\r\n')
