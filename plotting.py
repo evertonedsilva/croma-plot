@@ -993,8 +993,13 @@ def draw_y_axes(cfg, data_raw, axes_curves, x_label, styles, warn, edited):
         numeric = [curve for curve in curves if styles[column_of(curve)].is_numeric]
         y_axis = FRACTION_AXIS
         if numeric:
-            y_axis = manual_y_limits(f"Y{position}", curves_axis(data_raw, numeric, x_axis),
-                                     *typed_limits(cfg, position))
+            automatic = curves_axis(data_raw, numeric, x_axis)
+            if math.isnan(automatic.max):
+                # No value in the x range: still plotted (empty, from 0 to 1), as in the standard plot.
+                for name, _, column in numeric:
+                    warn(f"{name} empty" if data_raw[column].isna().all() else f"{name} has no values in the given range")
+            else:
+                y_axis = manual_y_limits(f"Y{position}", automatic, *typed_limits(cfg, position))
         # The colors go on through the axes, so no two numeric curves have the same color; the names are blue, as the
         # fractions.
         colors = [ABS_COLORS[(len(legend_items) + i) % len(ABS_COLORS)] if curve in numeric else 'b'

@@ -2104,6 +2104,23 @@ def test_custom_y_axes_hide_an_empty_y1_and_keep_y2_on_the_right(tmp_path, monke
     assert y2.yaxis.get_visible() and y2.get_ylabel() == "Run:10_Cond (mS/cm)"
 
 
+@pytest.mark.parametrize("values, warning", [([float('nan')] * 3, "Cond empty"),
+                                             ([float('nan'), float('nan'), 5.0], "Cond has no values in the given range")])
+def test_an_axis_with_no_values_to_show_does_not_stop_the_other_ones(values, warning):
+    data = pd.DataFrame({"A": [0.0, 1.0, 2.0], "B": [0.0, 10.0, 20.0], "C": [0.0, 1.0, 2.0], "D": values})
+    # The typed limits of the axis with no values are not used.
+    cfg = PlotConfig(x_max_auto=False, xmax=1.5, y2_min_auto=False, y2_min=5)
+    styles = {"B": plotting.CurveStyle(), "D": plotting.CurveStyle()}
+    warnings = []
+    plotting.draw_y_axes(cfg, data, [[("UV", "A", "B", "mAU")], [("Cond", "C", "D", "mS/cm")], []], "Elution", styles,
+                         warnings.append, [""] * 4)
+    figure = plt.gcf()
+    plt.close(figure)
+    assert warnings == [warning]
+    assert [len(axes.get_lines()) for axes in figure.axes] == [1, 1]
+    assert figure.axes[1].get_ylim() == (0, 1)
+
+
 def test_custom_y_axes_style_the_numbers_of_the_x_axis_even_with_y1_empty(tmp_path, monkeypatch):
     # The numbers of the x axis shown in the figure take Ticks Size and the bold of the graphic, whatever the
     # y axes with curves.
