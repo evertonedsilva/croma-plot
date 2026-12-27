@@ -7,7 +7,7 @@ publication-ready plots. One possible use is the runs exported from ÄKTA system
 
 ## Features
 
-- Plots every run in a folder in one go, one plot for each file or all the files in the same plot
+- Plots every run in a folder in one go, one plot for each file, one for each curve or all the files in the same plot
 - Finds the curves by itself and puts them on up to three y axes; you can choose the curves of each one, or any column of
   the files as x or y (**Any Columns as X or Y**)
 - Absorbance at the chosen wavelengths, or at all the wavelengths of each file
@@ -75,7 +75,7 @@ The window has these groups of options:
 
 | Group | What it sets |
 | --- | --- |
-| DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, PDF, PNG and DPI |
+| DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, **One Plot per Curve**, PDF, PNG and DPI |
 | PLOT OPTIONS | Figure size, language, **XY Pair Curves** or **Any Columns as X or Y**, names and units of the files, wavelengths and curves to plot |
 | GRAPHIC AXES | Limits and unit of each axis, and the curves of each y axis (and their x column, with **Any Columns as X or Y**) |
 | FRACTIONS | Which fractions have names and marks, the selected fractions and their format |

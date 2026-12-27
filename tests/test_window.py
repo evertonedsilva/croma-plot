@@ -81,6 +81,27 @@ def test_plot_saves_the_plot_with_the_values_read_with_the_folder(use_window, tm
     assert (tmp_path / f"{name}.png").exists() and (tmp_path / f"{name}.pdf").exists()
 
 
+def test_one_plot_for_each_curve_and_join_all_files_are_never_both_marked(use_window, tmp_path):
+    def steps(window):
+        join, separate = (named(window, tkinter.Checkbutton, text) for text in ("Join All Files", "One Plot per Curve"))
+
+        def marked():
+            return [bool(box.getvar(str(box["variable"]))) for box in (join, separate)]
+
+        assert marked() == [False, False]
+        separate.invoke()
+        join.invoke()
+        assert marked() == [True, False]
+        separate.invoke()
+        assert marked() == [False, True]
+        named(window, tkinter.Button, "Destination:").invoke()
+        named(window, tkinter.Button, "PLOT").invoke()
+
+    use_window(WITH_UNITS, steps)
+    assert sorted(path.name for path in tmp_path.glob("*.png")) == ["run - Cond.png", "run - UV 1_280.png"]
+    assert len(list(tmp_path.glob("*.pdf"))) == 2
+
+
 def test_data_shows_the_first_rows_of_the_file_with_the_letters_and_the_headers(use_window):
     def steps(window):
         cells = next(iter(widgets(window, ttk.Treeview)))

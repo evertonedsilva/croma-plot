@@ -184,7 +184,13 @@ class Folders:
         Button(source_row, text="Import Options", command=lambda: ImportOptionsWindow(
             self.import_options, self.use_import_options)).pack(side=LEFT, padx=(10, 0))
         self.join_files = BooleanVar(value=False)
-        Checkbutton(source_row, text="Join All Files", variable=self.join_files).pack(side=LEFT, padx=(15, 0))
+        self.separate_curves = BooleanVar(value=False)
+        # The two are never both marked: marking one unmarks the other.
+        for text, option, other in (("Join All Files", self.join_files, self.separate_curves),
+                                    ("One Plot per Curve", self.separate_curves, self.join_files)):
+            Checkbutton(source_row, text=text, variable=option,
+                        command=lambda option=option, other=other: other.set(other.get() and not option.get())).pack(
+                side=LEFT, padx=(15, 0))
 
         self.window.row_interface += 1
 
@@ -1815,6 +1821,7 @@ class MainWindow:
 
         parameters['plot_png']=self.folders.plot_png.get()
         parameters['join_files'] = self.folders.join_files.get()
+        parameters['separate_curves'] = self.folders.separate_curves.get()
         parameters['import_options'] = self.folders.import_options
 
         parameters['plot_resolution']=self.folders.plot_resolution.get()

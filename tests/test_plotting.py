@@ -115,6 +115,74 @@ def test_check_and_process_files_to_plot_plots_the_files_with_the_extension_in_u
     assert sorted(path.name for path in destination.iterdir()) == ["a.TXT.png", "a.asc.png"]
 
 
+def keep_plots(monkeypatch):
+    """A list that gets (title, [(label, limits) of each y axis that is shown], number of lines) of each plot saved."""
+    plots = []
+    save_plot = plotting.save_plot
+
+    def save_and_keep(cfg, legend_items, file_name, *args):
+        axes = [one for one in plt.gcf().axes if one.yaxis.get_visible()]
+        plots.append((file_name, [(one.get_ylabel(), one.get_ylim()) for one in axes],
+                      sum(len(one.get_lines()) for one in axes)))
+        save_plot(cfg, legend_items, file_name, *args)
+
+    monkeypatch.setattr(plotting, "save_plot", save_and_keep)
+    return plots
+
+
+def test_each_curve_can_have_its_own_plot(tmp_path, monkeypatch):
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    write_asc(source, "run.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm"), ("Conc", "ml", "%"),
+                                  ("Fractions", "ml", "num"), ("UV2_254nm", "min", "mAU")])
+    # The gradient is in Y2 in the plot of all the curves: its limits go with it.
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, separate_curves=True, y2_max_auto=False, y2_max=50)
+    table = window_table(cfg, source)
+    table["user_y3_label"] = "My cond"
+    plots = keep_plots(monkeypatch)
+
+    assert check_and_process_files_to_plot(cfg, source, destination, table) == (
+        [], [("run.asc", "Run:10_UV2_254nm is in min, not ml")])
+    assert sorted(path.name for path in destination.iterdir()) == [
+        f"run - Run_10_{name}.png" for name in ("Conc", "Cond", "Fractions", "UV1_280nm")]
+    shown = {title: ([label for label, _ in axes], lines) for title, axes, lines in plots}
+    assert shown == {"run - Run:10_UV1_280nm": (["Absorbance 280nm (mAU)"], 1), "run - Run:10_Cond": (["My cond"], 1),
+                     "run - Run:10_Conc": (["Gradient (%)"], 1), "run - Run:10_Fractions": (["Fractions (num)"], 0)}
+    assert next(axes[0][1] for title, axes, _ in plots if title.endswith("Conc")) == (-1, 50)
+
+
+def test_each_column_of_the_free_x_axis_can_have_its_own_plot(tmp_path, monkeypatch):
+    path = free_x_file(tmp_path)
+    cfg = custom_config(free_x=True, separate_curves=True, x1_column=("Time min", "min"), y1_columns=("UV (mAU)",),
+                        x3_column=("Time min", "min"), y3_columns=("Temp C",), y3_min_auto=False, y3_min=7)
+    table = mark_axes(cfg, columns_table_of(path))
+    # Two curves with the same name: each one has the letter of its column, so no file is lost.
+    table["user_y3"] = table["column_id"] == "D"
+    table.loc[table["user_y3"], "user_x_column"] = "A"
+    table["user_full_name_column"] = "My curve"
+    plots = keep_plots(monkeypatch)
+
+    assert check_and_process_files_to_plot(cfg, tmp_path, tmp_path, table) == ([], [])
+    assert [title for title, _, _ in plots] == ["free_x - My curve - Col B", "free_x - My curve - Col D"]
+    assert all(len(axes) == 1 and lines == 1 for _, axes, lines in plots)
+    assert plots[1][1][0][1][0] == 7
+    assert (tmp_path / "free_x - My curve - Col D.png").exists()
+
+
+def test_a_curve_that_cannot_be_plotted_alone_does_not_stop_the_others(tmp_path):
+    path = write_asc(tmp_path, "run.asc", [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm")])
+    path.write_text(re.sub(r"\t[^\t\n]*$", "\tA1", path.read_text(encoding="latin-1"), flags=re.M).replace(
+        "\tA1", "\t", 2).replace("\tA1", "\tmS/cm", 1), encoding="latin-1")
+    cfg = PlotConfig(x_unit="ml", plot_pdf=False, plot_grad=False, plot_frac=False, separate_curves=True)
+    table = window_table(cfg, tmp_path)
+    table["user_data_type"] = "numeric"
+    failures, warnings = check_and_process_files_to_plot(cfg, tmp_path, tmp_path, table)
+    assert failures == [("run.asc", "Run:10_Cond: nothing to plot: Run:10_Cond has no numbers to plot")]
+    assert warnings == []
+    assert [path.name for path in tmp_path.glob("*.png")] == ["run - Run_10_UV1_280nm.png"]
+
+
 def test_the_plot_can_be_saved_only_as_pdf(tmp_path):
     path = write_asc(tmp_path, "uv.asc", [("UV1_280nm", "ml", "mAU")])
     plot_file(PlotConfig(x_unit="ml", plot_png=False), path, tmp_path)

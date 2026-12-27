@@ -6,6 +6,7 @@ import numpy as np
 import re
 import os
 import math
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from functools import partial
 from reader import AXIS_LABEL_COLUMNS, EXTENSIONS, read_export_file, column_key, NO_UNIT, CURVE, COLUMN
@@ -1112,7 +1113,7 @@ def join_files(cfg, source_dir, table, name, failures, folder_data):
     return replace(cfg, all_wavelengths=True), pd.concat(all_data, axis=1), joined
 
 
-def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=False, data=None):
+def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=False, data=None, curve=""):
     """Read one exported file and save its plot (PNG and/or PDF) in destination_dir.
 
     table (see scan_folder): the table of the folder with the free x axis, else only its curves (see curves_of). Every
@@ -1122,10 +1123,13 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     The title is the name of the file without its extension. The saved files have that name too, or, with
     keep_extension, the name with the extension ("a.txt.png"), so "a.txt" and "a.asc" do not save over each other.
     data: the values of the file, read with the folder (see scan_folder and join_files); with none, the file is read.
+    curve: the name of the only curve of the plot (see plot_each_curve), which goes after the one of the file in both.
     Returns the warnings of the file, e.g. ["260 nm missing"], to show on screen at the end.
     """
     file_name = os.path.splitext(os.path.basename(file_path))[0]
     output_name = os.path.basename(file_path) if keep_extension else file_name
+    if curve:
+        file_name, output_name = f"{file_name} - {curve}", f"{output_name} - {safe_name(curve)}"
     file_warnings = []
     warn = partial(add_warning, file_warnings, file_name)
 
@@ -1345,6 +1349,62 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
     return file_warnings
 
 
+def safe_name(name):
+    """The name of a curve for the name of a file: the characters that Windows does not accept become "_"."""
+    return re.sub(r'[\\/:*?"<>|]', '_', name)
+
+
+def curve_plots(cfg, table, table_file):
+    """(cfg, rows of the table, name) of the plot of each curve of a file that is plotted, alone in Y1, with the limits and
+    the label of the y axis that it has in the plot of all the curves (the first one, if it is in more). Names that would
+    give the same file have the letter of their column."""
+    rows = table[table["file"] == table_file]
+    if cfg.custom_y_axes:
+        numbers = {}
+        for number in (1, 2, 3):
+            for column in axis_columns(table, table_file, number):
+                numbers.setdefault(column, number)
+    else:
+        numbers = {column: axes[0] for column, axes in curve_axes(plotted_rows(cfg, table, table_file)[0]).items()}
+    names = dict(zip(rows["column_id"], rows[f"user_full_name{COLUMN if cfg.free_x else CURVE}"]))
+    # Windows does not tell upper from lower case in the names of the files.
+    repeats = Counter(safe_name(names[column]).lower() for column in numbers)
+    for column, number in numbers.items():
+        name = names[column]
+        if repeats[safe_name(name).lower()] > 1:
+            name = f"{name} - Col {column}"
+        one = rows.assign(user_y1=rows["column_id"] == column, user_y2=False, user_y3=False,
+                          user_y1_label=rows[f"user_y{number}_label"])
+        if not cfg.custom_y_axes:
+            one["user_enabled"] = one["user_y1"]
+        limits = dict(zip(("y1_min_auto", "y1_min", "y1_max_auto", "y1_max"), typed_limits(cfg, number)))
+        yield replace(cfg, **limits), one, name
+
+
+def plot_each_curve(cfg, file_path, destination_dir, table, keep_extension, data):
+    """Plot each curve of a file in its own plot (see curve_plots). Returns (errors, warnings) of the file, each one once: a
+    curve that fails does not stop the others. With no curve, raises the error of the plot of all of them."""
+    table_file = os.path.basename(file_path)
+    plots = list(curve_plots(cfg, table, table_file))
+    if not plots:
+        return [], chroma_plotting(cfg, file_path, destination_dir, table, keep_extension, data)
+    errors, warnings = [], []
+    if not cfg.custom_y_axes:
+        plotted, plot_unit = plotted_rows(cfg, table, table_file)
+        on = table[(table["file"] == table_file) & table["user_enabled"].astype(bool)]
+        left_out = on.drop(plotted.index)
+        warnings = [f"{name} is in {unit}, not {plot_unit}"
+                    for name, unit in zip(left_out[f"user_full_name{CURVE}"], left_out["user_x_unit"])]
+    for one_cfg, one, curve in plots:
+        try:
+            warnings += chroma_plotting(one_cfg, file_path, destination_dir, one, keep_extension, data, curve)
+        except Exception as error:
+            errors.append(f"{curve}: {error}")
+        finally:
+            plt.close('all')
+    return errors, list(dict.fromkeys(warnings))
+
+
 def settings_problem(cfg):
     """Why the settings cannot be used to plot, or None if they can.
 
@@ -1405,9 +1465,13 @@ def check_and_process_files_to_plot(cfg, source_dir, destination_dir, table=None
             file_path = os.path.join(source_dir, file_name)
             # One bad file must not stop the others.
             try:
-                warnings += [(file_name, warning)
-                             for warning in chroma_plotting(cfg, file_path, destination_dir, table, mixed,
-                                                        data.get(file_name))]
+                errors, messages = [], []
+                if cfg.separate_curves:
+                    errors, messages = plot_each_curve(cfg, file_path, destination_dir, table, mixed, data.get(file_name))
+                else:
+                    messages = chroma_plotting(cfg, file_path, destination_dir, table, mixed, data.get(file_name))
+                failures += [(file_name, error) for error in errors]
+                warnings += [(file_name, warning) for warning in messages]
             except Exception as error:
                 failures.append((file_name, str(error)))
             finally:

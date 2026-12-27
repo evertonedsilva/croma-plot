@@ -12,6 +12,7 @@ class PlotConfig:
     plot_pdf: bool = True
     plot_png: bool = True
     join_files: bool = False  # True = one plot with the curves of all the files (see join_files of plotting.py)
+    separate_curves: bool = False  # True = one plot for each curve of each file (see curve_plots); not with join_files
     plot_resolution: float = 300
     fig_width_cm: float = 17
     fig_height_cm: float = 10.5
