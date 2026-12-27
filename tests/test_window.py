@@ -391,6 +391,34 @@ def test_the_nm_field_of_manual_curve_edit_accepts_only_digits(use_window):
     use_window(WITH_UNITS, steps)
 
 
+def test_a_click_on_a_nm_field_with_as_in_files_selects_it_to_be_erased(use_window, tmp_path):
+    # The same curve in two files, with another nm in one of them.
+    (tmp_path / "other.asc").write_text(WITH_UNITS, encoding="latin-1")
+
+    def steps(window):
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+
+        def field_with(text):
+            return next(field for field in widgets(manual, tkinter.Entry) if field.get() == text)
+
+        named(manual, tkinter.Radiobutton, "File").invoke()
+        field_with("280").delete(0, "end")
+        named(manual, tkinter.Radiobutton, "Curve").invoke()
+        field = field_with("As in Files")
+        window.update()
+        # One letter cannot be erased: what is left is not digits.
+        field.delete(0)
+        assert field.get() == "As in Files"
+        field.event_generate("<ButtonRelease-1>")
+        assert field.selection_present()
+        field.delete("sel.first", "sel.last")
+        field.insert(0, "254")
+        assert field.get() == "254"
+
+    use_window(WITH_UNITS, steps)
+
+
 @pytest.mark.parametrize("free_x", [False, True])
 @pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
 def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):

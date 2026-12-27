@@ -304,6 +304,11 @@ class ManualEdit(ManualWindow):
         box.pack(side=LEFT)
         self.show_rows()
 
+    def select_as_in_files(self, event):
+        """A click on a nm field with AS_IN_FILES selects all of it: it is not digits, so it can only be erased whole."""
+        if event.widget.get() == AS_IN_FILES:
+            event.widget.select_range(0, END)
+
     def x_units(self):
         """The x units of the curves, with the ones typed in the rows."""
         self.write_fields()
@@ -533,6 +538,7 @@ class ManualEdit(ManualWindow):
                                        width=40 if column == f"user_full_name{self.suffix}" else 10)
                 if column == "user_wavelength":
                     fields[column].config(validate='key', validatecommand=self.only_digits)
+                    fields[column].bind('<ButtonRelease-1>', self.select_as_in_files)
             fields[column].grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=1)
         # The values in the files of the row: the type chosen here may not be in the copy of the table yet.
         fields["pick"] = Button(self.rows_frame, text="Pick Values", command=lambda: pick_fractions(folder_fractions(
