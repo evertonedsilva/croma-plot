@@ -1540,8 +1540,9 @@ class MainWindow:
 
     def __init__(self):
         # What the Source folder has for the lists of the axes and for the plot: its table (scan_folder).
-        # And the values of its files, read only once: name of the file -> DataFrame.
-        self.folder = {'table': empty_table(), 'data': {}}
+        # And the values of its files, read only once: name of the file -> DataFrame, and the files that could not be read,
+        # (name, error).
+        self.folder = {'table': empty_table(), 'data': {}, 'unreadable': []}
         # After the first OK in "Manual Edit", the names are the ones of that window (copy_full_names):
         # "Correct All X" no longer changes them (write_x_units), until a folder is read again.
         self.edit_state = {'edit_window_opened': False}
@@ -1656,7 +1657,7 @@ class MainWindow:
         self.options.fill_wavelength_list(wavelengths, default_wavelengths(wavelengths))
         # The curves and the columns of the files fill the lists of the axes. The table comes
         # before the x unit fields: "Correct All X" writes in it (write_x_units).
-        self.folder.update(table=table, data=data)
+        self.folder.update(table=table, data=data, unreadable=unreadable)
         # A new folder: the names follow "Correct All X" again.
         self.edit_state['edit_window_opened'] = False
         # The x units of the curves fill the Plot Only With X in box (or lock the fields if there is none).
@@ -1688,7 +1689,8 @@ class MainWindow:
             return
         ManualEdit(self.folder['table'], suffix, self.use_edited_curves,
                    self.options.use_file_units.get(), self.folder['data'], self.options.chosen_rows,
-                   self.x_unit.detected_x_units_box.get(), not self.edit_state['edit_window_opened'])
+                   self.x_unit.detected_x_units_box.get(), not self.edit_state['edit_window_opened'],
+                   self.folder['unreadable'])
 
     def use_edited_curves(self, table, x_unit):
         """OK in "Manual Edit": its table and its "Plot Only With X in" are the ones of the main window. A warning tells the

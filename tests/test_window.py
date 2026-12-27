@@ -391,6 +391,55 @@ def test_the_nm_field_of_manual_curve_edit_accepts_only_digits(use_window):
     use_window(WITH_UNITS, steps)
 
 
+def test_obs_of_manual_curve_edit_tells_the_problems_of_the_curves(use_window, tmp_path):
+    empty_cond = "\n".join(line if i < 2 else line.rsplit("\t", 1)[0] + "\t" for i, line in enumerate(WITH_UNITS.split("\n")))
+
+    def obs(window, mode):
+        """The texts of the column Obs, with its titles."""
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = [child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel)][-1]
+        named(manual, tkinter.Radiobutton, mode).invoke()
+        texts = [label["text"] for label in widgets(manual, tkinter.Label)
+                 if label.winfo_manager() == "grid" and label.grid_info()["column"] == manual_windows.GRID_COLUMNS["obs"]]
+        named(manual, tkinter.Button, "Cancel").invoke()
+        return texts
+
+    def steps(window):
+        # The same problem in all the files.
+        assert obs(window, "Curve") == ["Obs", "Empty"]
+        # Only in one of them.
+        (tmp_path / "other.asc").write_text(WITH_UNITS, encoding="latin-1")
+        named(window, tkinter.Button, "Refresh").invoke()
+        assert obs(window, "Curve") == ["Obs", "Different issues by file"]
+        assert obs(window, "File") == ["Obs", "Obs", "Empty"]
+        # No problem: no column.
+        (tmp_path / "run.asc").write_text(WITH_UNITS, encoding="latin-1")
+        named(window, tkinter.Button, "Refresh").invoke()
+        assert obs(window, "Curve") == []
+
+    use_window(empty_cond, steps)
+
+
+def test_manual_curve_edit_by_file_tells_the_files_that_could_not_be_read(use_window, tmp_path):
+    (tmp_path / "bad.txt").write_text("not a chromatography file")
+
+    def steps(window):
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children()
+                      if isinstance(child, tkinter.Toplevel) and child.title() == "Manual Curve Edit")
+
+        def texts():
+            return [label["text"] for label in widgets(manual, tkinter.Label)]
+
+        assert "File: bad.txt" not in texts()
+        named(manual, tkinter.Radiobutton, "File").invoke()
+        assert texts()[-2:] == ["File: bad.txt", "Not read: no data found in the first 20 lines"]
+        named(manual, tkinter.Button, "OK").invoke()
+        assert not manual.winfo_exists()
+
+    use_window(WITH_UNITS, steps)
+
+
 def test_a_click_on_a_nm_field_with_as_in_files_selects_it_to_be_erased(use_window, tmp_path):
     # The same curve in two files, with another nm in one of them.
     (tmp_path / "other.asc").write_text(WITH_UNITS, encoding="latin-1")

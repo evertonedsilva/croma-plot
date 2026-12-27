@@ -51,6 +51,8 @@ FIXED_UNITS = {"UV": "mAU", "Cond": "mS/cm", "Conc": "%", "Fraction": "num"}
 EDIT_COLUMNS = {"user_x_unit": "X Unit", "user_unit": "Y Unit", "user_kind": "Signal", "user_data_type": "Type",
                 "user_wavelength": "nm", "user_selected_fractions": "Values/Fractions"}
 AS_IN_FILES = "As in Files"
+# "Obs" of "Manual Edit" by curve, when the problems of the curve are not the same in all its files.
+DIFFERENT_ISSUES = "Different issues by file"
 # Width and height (pixels) of the samples of the lines and of the points in "Manual Format".
 STYLE_SAMPLE_SIZE = (80, 16)
 # What the color field shows for a curve with the automatic color of the plot ("" in the table).
@@ -740,6 +742,13 @@ def file_rows(table, suffix=CURVE):
     return [(file, [(index, {column: shown.at[index, column] for column in edit_columns(suffix)})
                     for index in curves.index])
             for file, curves in shown.groupby("file", sort=False)]
+
+
+def obs_text(table, rows):
+    """Text of "Obs" of "Manual Edit" for the rows of a curve (True or False, one for each): the problems found in the reading
+    of its files (obs) if they are the same in all of them, "" with none, else DIFFERENT_ISSUES."""
+    issues = table.loc[rows, "obs"].unique()
+    return issues[0] if len(issues) == 1 else DIFFERENT_ISSUES
 
 
 def edit_rows(table, suffix=CURVE):

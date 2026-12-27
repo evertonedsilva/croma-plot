@@ -15,7 +15,7 @@ from gui_rules import (ENCODINGS, folder_fractions, fractions_list_problem, impo
 from gui_rules import (apply_edits, apply_file_edits, AS_IN_FILES, AUTO_COLOR, copy_full_names, curve_rows, curve_size_problem,
                        drawing_text, edit_columns, EDIT_DATA_TYPES, EDIT_KINDS, edit_rows, file_column, file_rows,
                        fill_default_axes, format_file_rows, format_rows, has_size_units, in_y_axis,
-                       join_group, leave_group, mark_axis, NO_CHOICE, NO_X_UNIT, reset_edits, set_drawing, set_size_unit,
+                       join_group, leave_group, mark_axis, NO_CHOICE, NO_X_UNIT, obs_text, reset_edits, set_drawing, set_size_unit,
                        size_column, shown_rows, size_unit, start_free_x, style_column, style_sample, STYLE_SAMPLE_SIZE,
                        suggest_table_names, table_x_units, turn_groups, turn_on, turn_on_x, x_groups, Y_AXES)
 
@@ -31,7 +31,7 @@ EDIT_CHOICES = {"user_kind": list(EDIT_KINDS), "user_data_type": list(EDIT_DATA_
 # of "X Unit".
 GRID_COLUMNS = {f"user_full_name{CURVE}": 2, f"user_full_name{COLUMN}": 2, "user_x_unit": 3, "ys": 3, "y_axes": 4,
                 "user_unit": 5, "user_kind": 6, "user_data_type": 7, "user_wavelength": 8, "user_selected_fractions": 9,
-                "pick": 10}
+                "pick": 10, "obs": 11}
 
 
 def scrolled_frame(window, height):
@@ -257,7 +257,7 @@ class ManualEdit(ManualWindow):
     add_on_off_box). use_file_units: "Use File Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit, full_names):
+    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit, full_names, unreadable):
         # The x unit of the plot, as in the main window: when_ok gets it with the table.
         super().__init__(table, suffix, lambda draft: when_ok(draft, self.x_unit.get()))
         # Until the first OK, the window starts with the full names: only in the copy of the table, so Cancel changes nothing.
@@ -266,6 +266,8 @@ class ManualEdit(ManualWindow):
         self.x_unit = StringVar(self.window, value=x_unit)
         # The values of the files, for "Pick Values" (see scan_folder).
         self.data = data
+        # The files that could not be read, (name, error): shown by file, after the others.
+        self.unreadable = unreadable
         self.chosen_rows = chosen_rows
         self.use_file_units = use_file_units
         # Called by tkinter with the text that a nm field would have after a key: only digits, or empty, are accepted.
@@ -282,6 +284,8 @@ class ManualEdit(ManualWindow):
         # With the free x axis, "Set X" and "Column Y" choose the group of each x column (user_x_column). A click there
         # can change the group of other rows: the show function of each row shown, to show them all again.
         self.free_columns = suffix == COLUMN
+        # The column "Obs", with the problems found in the reading of the files, is there only if a curve has any.
+        self.has_obs = (self.draft.loc[self.all_rows, "obs"] != "").any()
         self.group_boxes = []
         # The columns set as X that may have no group yet, which the table cannot tell: index of the row -> the y axes that
         # its group will have.
@@ -338,6 +342,8 @@ class ManualEdit(ManualWindow):
         titles = {**self.titles_of, "y_axes": "Y Axes"}
         if self.free_columns:
             titles.update({f"user_full_name{COLUMN}": "Column X", "ys": "Column Y", "y_axes": "Y Axis"})
+        if self.has_obs:
+            titles["obs"] = "Obs"
         for column, title in titles.items():
             Label(self.rows_frame, text=title).grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=(6, 1))
 
@@ -548,6 +554,9 @@ class ManualEdit(ManualWindow):
         self.add_axes_box(row, GRID_COLUMNS["y_axes"], curve, index)
         if self.free_columns:
             self.add_group_list(row, curve, index)
+        obs = obs_text(self.draft, self.rows_of(curve, index))
+        if obs:
+            Label(self.rows_frame, text=obs).grid(row=row, column=GRID_COLUMNS["obs"], sticky='w', padx=2, pady=1)
 
         def follow_kind(*_):
             # The nm field is on only with UV, and the selected names only with the type Text.
@@ -611,6 +620,10 @@ class ManualEdit(ManualWindow):
                     curve = (self.draft.at[index, "file"], self.draft.at[index, "column_id"])
                     cells[index] = self.add_row(row, values, curve, index)
                     row += 1
+            for row, (file, error) in enumerate(self.unreadable, start=row):
+                Label(self.rows_frame, text=f"File: {file}").grid(row=row, column=0, sticky='w', padx=2, pady=(6, 1))
+                Label(self.rows_frame, text=f"Not read: {error}").grid(
+                    row=row, column=1, columnspan=GRID_COLUMNS["obs"], sticky='w', padx=2, pady=(6, 1))
         self.show_free_all_on()
         self.shown.update(mode=self.mode.get(), initial=initial, cells=cells)
         self.canvas.yview_moveto(0)

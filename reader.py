@@ -572,8 +572,9 @@ ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"f
 # numbers). And user_bar_unit and user_line_unit: the units of user_bar_size and of user_line_size, "%" (of the x interval
 # of the fractions) and "pt" at the start; only a fraction curve can have the other one. Last, AXIS_LABEL_COLUMNS: the
 # labels that the user gave to the axes of the file, the same in all its rows ("" = the one of the plot). And flat: a
-# column of numbers with none above 0, e.g. a gradient that never leaves 0 %. The columns with no user_ keep what came
-# from the files and are never edited.
+# column of numbers with none above 0, e.g. a gradient that never leaves 0 %. And obs: the problems of a curve
+# found in the reading (see read_issues), "" with none. The columns with no user_ keep what came from the files and are
+# never edited.
 AXIS_LABEL_COLUMNS = ["user_x_label", "user_y1_label", "user_y2_label", "user_y3_label"]
 TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
                                f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x_column",
@@ -581,7 +582,8 @@ TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wa
                                "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
                                "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
                                "marker", "user_marker", f"user_named{CURVE}", f"user_named{COLUMN}",
-                               "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS + ["flat"]
+                               "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS + [
+                                   "flat", "obs"]
 
 
 def drawing_of_kind(kind, has_text=False):
@@ -720,7 +722,7 @@ def sort_key(values):
     return values.str.lower()
 
 
-def make_table(rows, sort_by, text_columns=(), flat_columns=()):
+def make_table(rows, sort_by, text_columns=(), flat_columns=(), issues=None):
     """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in the order of the columns of sort_by,
     e.g. ["name_curve", "unit"] (see sort_key). The user_unit and the user_x_unit of every row are
     the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
@@ -728,7 +730,7 @@ def make_table(rows, sort_by, text_columns=(), flat_columns=()):
     corrected yet), the user_y1, user_y2 and user_y3 are False, the user_x_column is the one of the file, and the
     user_enabled is True. The data_type and the draw_as come from the kind and from text_columns, the (file, column_id)
     of the columns with text (drawing_of_kind), and so do the user_ ones. flat is True for the ones of flat_columns, also
-    (file, column_id)."""
+    (file, column_id), and obs is the text of issues, (file, column_id) -> text, "" if not in it."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
@@ -745,7 +747,8 @@ def make_table(rows, sort_by, text_columns=(), flat_columns=()):
                          marker="o", user_marker="o", **{f"user_named{CURVE}": False, f"user_named{COLUMN}": False},
                          user_selected_fractions="", user_bar_unit="%", user_line_unit="pt",
                          **dict.fromkeys(AXIS_LABEL_COLUMNS, ""),
-                         flat=[column in flat_columns for column in zip(table["file"], table["column_id"])])
+                         flat=[column in flat_columns for column in zip(table["file"], table["column_id"])],
+                         obs=[(issues or {}).get(column, "") for column in zip(table["file"], table["column_id"])])
     return table.sort_values(sort_by, key=sort_key, ignore_index=True)
 
 
@@ -773,6 +776,21 @@ def is_flat(values):
     return pd.api.types.is_numeric_dtype(values) and not values.max() > 0
 
 
+def read_issues(kind, x_unit, values):
+    """The problems of a curve found in the reading, for the user to see in "Manual Edit", e.g. "Never leaves 0 %; No x unit";
+    "" with none. kind and x_unit are the ones of the file (see ROW_COLUMNS), and values the ones of its column."""
+    issues = []
+    if values.isna().all():
+        issues.append("Empty")
+    elif kind == "Conc" and is_flat(values):
+        issues.append("Never leaves 0 %")
+    if x_unit == NO_UNIT:
+        issues.append("No x unit")
+    if kind == "UV_extra":
+        issues.append("Same nm as another curve")
+    return "; ".join(issues)
+
+
 def scan_folder(folder, options=ImportOptions()):
     """Return (unreadable, file_count, units, table, data) of the files in folder (EXTENSIONS), read with the options.
 
@@ -797,6 +815,7 @@ def scan_folder(folder, options=ImportOptions()):
     column_rows = []
     text_columns = set()
     flat_columns = set()
+    issues = {}
     data = {}
     unreadable = []
     file_count = 0
@@ -847,8 +866,12 @@ def scan_folder(folder, options=ImportOptions()):
                                             column_letter(position), "", "", "", False))
                 text_columns.update((name, column_letter(position)) for position in text_positions)
                 flat_columns.update((name, column) for column in values if is_flat(values[column]))
+                for row in rows:
+                    curve = dict(zip(ROW_COLUMNS, row))
+                    issues[name, curve["column_id"]] = read_issues(curve["kind"], curve["x_unit"],
+                                                                  values[curve["column_id"]])
                 data[name] = values
             except Exception as error:
                 unreadable.append((name, str(error)))
-    table = make_table(column_rows, ["file", "column_id"], text_columns, flat_columns)
+    table = make_table(column_rows, ["file", "column_id"], text_columns, flat_columns, issues)
     return unreadable, file_count, sort_units(units), table, data

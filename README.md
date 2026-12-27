@@ -97,6 +97,10 @@ These buttons open other windows:
 In Manual Curve Edit and Manual Curve Format, **Select By: Curve** changes a curve in all the files and **File** only in
 one, and **Enable** turns it on or off. Choosing a folder, or **Refresh**, discards what was edited.
 
+In Manual Curve Edit, **Obs** tells the problems found when the files were read, if there are any: the curve is empty, the
+gradient never leaves 0 %, there is no x unit, or another curve of the file has the same nm. **File** also lists the files that could not be read, with
+the reason.
+
 Names that are not of fractions, such as `Waste`, `Out 1` or `Injection` (more than 3 characters that are not
 digits), are plotted only when they are selected (the columns chosen with **Any Columns as X or Y**, always).
 

@@ -912,8 +912,8 @@ def test_search_columns_gives_one_kind_to_a_curve_cond_before_uv():
 # The end of a row of the table: data_type and draw_as, then the user_ ones, which start as them, and user_formatted;
 # then color (automatic), line_size and line_style, and the user_ ones, which start as them; then bar_size, the user_
 # one and user_bar_sized; then marker and the user_ one; then user_named_curve and user_named_column; then
-# user_selected_fractions; then user_bar_unit and user_line_unit; then the labels of the axes; then flat.
-LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 4 + [False]
+# user_selected_fractions; then user_bar_unit and user_line_unit; then the labels of the axes; then flat and obs.
+LOOK = [False] + ["", 1, "solid"] * 2 + [80, 80, False] + ["o"] * 2 + [False] * 2 + ["", "%", "pt"] + [""] * 4 + [False, ""]
 NUMERIC_LINE = ["numeric", "line"] * 2 + LOOK
 CATEGORICAL_BAR = ["categorical", "bar"] * 2 + LOOK
 
@@ -1128,6 +1128,19 @@ def test_scan_folder_gives_the_values_of_each_file_that_was_read(tmp_path):
     data = scan_folder(tmp_path)[4]
     assert list(data) == ["a.asc"]
     assert data["a.asc"].equals(read_export_file(tmp_path / "a.asc", column_ids=True))
+
+
+def test_scan_folder_tells_the_problems_of_each_curve_in_obs(tmp_path):
+    header = [["UV 1_280", "", "UV 2_280", "", "Conc", "", "Cond", "", "pH", ""],
+              ["ml", "mAU", "ml", "mAU", "ml", "%", "ml", "mS/cm", "ml", "pH"]]
+    rows = [[f"{i},0", "5,0", f"{i},0", "5,0", f"{i},0", "0,0", f"{i},0", "", f"{i},0", "0,0"] for i in range(1, 4)]
+    write_header_file(tmp_path / "a.asc", header, rows)
+    write_header_file(tmp_path / "b.asc", [["Conc", "Conc"]], [["1,0", "0,0"], ["2,0", "0,0"]])
+    table = scan_folder(tmp_path)[3]
+    # Only the curves have problems, not the x columns; a pH that stays in 0 is not a problem.
+    assert {(file[0], column): obs for file, column, obs in zip(table["file"], table["column_id"], table["obs"]) if obs} == {
+        ("a", "D"): "Same nm as another curve", ("a", "F"): "Never leaves 0 %", ("a", "H"): "Empty",
+        ("b", "B"): "Never leaves 0 %; No x unit"}
 
 
 def test_scan_folder_marks_as_flat_the_columns_of_numbers_with_none_above_zero(tmp_path):
