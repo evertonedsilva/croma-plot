@@ -98,7 +98,8 @@ In Manual Curve Edit and Manual Curve Format, **Select By: Curve** changes a cur
 one, and **Enable** turns it on or off. Choosing a folder, or **Refresh**, discards what was edited.
 
 In Manual Curve Edit, **Obs** tells the problems found when the files were read, if there are any: the curve is empty, the
-gradient never leaves 0 %, there is no x unit, or another curve of the file has the same nm. **File** also lists the files that could not be read, with
+gradient never leaves 0 %, there is no x unit, or another curve of the file has the same nm. It also tells the curves
+whose x unit is not the one of **Plot Only With X in**, which are not plotted. **File** also lists the files that could not be read, with
 the reason.
 
 Names that are not of fractions, such as `Waste`, `Out 1` or `Injection` (more than 3 characters that are not

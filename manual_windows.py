@@ -257,13 +257,16 @@ class ManualEdit(ManualWindow):
     add_on_off_box). use_file_units: "Use File Units" is marked."""
     title = "Manual Curve Edit"
 
-    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit, full_names, unreadable):
+    def __init__(self, table, suffix, when_ok, use_file_units, data, chosen_rows, x_unit, full_names, unreadable, convert_to):
         # The x unit of the plot, as in the main window: when_ok gets it with the table.
         super().__init__(table, suffix, lambda draft: when_ok(draft, self.x_unit.get()))
         # Until the first OK, the window starts with the full names: only in the copy of the table, so Cancel changes nothing.
         if full_names:
             copy_full_names(self.draft)
         self.x_unit = StringVar(self.window, value=x_unit)
+        # "Obs" follows it (see show_obs). convert_to: the unit of "Convert X Unit To", "" if it is off.
+        self.x_unit.trace_add('write', self.show_obs)
+        self.convert_to = convert_to
         # The values of the files, for "Pick Values" (see scan_folder).
         self.data = data
         # The files that could not be read, (name, error): shown by file, after the others.
@@ -284,8 +287,9 @@ class ManualEdit(ManualWindow):
         # With the free x axis, "Set X" and "Column Y" choose the group of each x column (user_x_column). A click there
         # can change the group of other rows: the show function of each row shown, to show them all again.
         self.free_columns = suffix == COLUMN
-        # The column "Obs", with the problems found in the reading of the files, is there only if a curve has any.
-        self.has_obs = (self.draft.loc[self.all_rows, "obs"] != "").any()
+        # "Obs", with the problems of the curves: its titles, and (label, function that gives its text) of each row.
+        self.obs_titles = []
+        self.obs_labels = []
         self.group_boxes = []
         # The columns set as X that may have no group yet, which the table cannot tell: index of the row -> the y axes that
         # its group will have.
@@ -342,10 +346,39 @@ class ManualEdit(ManualWindow):
         titles = {**self.titles_of, "y_axes": "Y Axes"}
         if self.free_columns:
             titles.update({f"user_full_name{COLUMN}": "Column X", "ys": "Column Y", "y_axes": "Y Axis"})
-        if self.has_obs:
-            titles["obs"] = "Obs"
         for column, title in titles.items():
             Label(self.rows_frame, text=title).grid(row=row, column=GRID_COLUMNS[column], padx=2, pady=(6, 1))
+        self.obs_titles.append(Label(self.rows_frame, text="Obs"))
+        self.obs_titles[-1].grid(row=row, column=GRID_COLUMNS["obs"], padx=2, pady=(6, 1))
+
+    def add_obs(self, row, texts, values, curve, index):
+        """Put on the grid row the text of "Obs" of a curve (see obs_text): it follows "X Unit" of the row, while it is typed,
+        and "Plot Only With X in"."""
+        rows = self.draft.index[self.rows_of(curve, index)]
+
+        def text():
+            if self.free_columns:  # it does not use the unit of the plot
+                return obs_text(self.draft, rows)
+            typed = texts["user_x_unit"].get()
+            return obs_text(self.draft, rows, self.x_unit.get(), self.convert_to,
+                            None if typed == values["user_x_unit"] else typed)
+
+        label = Label(self.rows_frame)
+        label.grid(row=row, column=GRID_COLUMNS["obs"], sticky='w', padx=2, pady=1)
+        self.obs_labels.append((label, text))
+        if not self.free_columns:
+            texts["user_x_unit"].trace_add('write', self.show_obs)
+
+    def show_obs(self, *_):
+        """Show the problems of the curves again; the column is there only if one has any."""
+        for label, text in self.obs_labels:
+            label.config(text=text())
+        shown = [label for label, _ in self.obs_labels if label["text"]]
+        for label in (*self.obs_titles, *(label for label, _ in self.obs_labels)):
+            if shown and (label in self.obs_titles or label in shown):
+                label.grid()
+            else:
+                label.grid_remove()
 
     def find_axes(self):
         """Find the y axes of the curves again: a curve on in no axis has the one that the plot gives it (see
@@ -554,9 +587,7 @@ class ManualEdit(ManualWindow):
         self.add_axes_box(row, GRID_COLUMNS["y_axes"], curve, index)
         if self.free_columns:
             self.add_group_list(row, curve, index)
-        obs = obs_text(self.draft, self.rows_of(curve, index))
-        if obs:
-            Label(self.rows_frame, text=obs).grid(row=row, column=GRID_COLUMNS["obs"], sticky='w', padx=2, pady=1)
+        self.add_obs(row, texts, values, curve, index)
 
         def follow_kind(*_):
             # The nm field is on only with UV, and the selected names only with the type Text.
@@ -601,6 +632,8 @@ class ManualEdit(ManualWindow):
         self.group_boxes.clear()
         self.y_boxes.clear()
         self.on_off_boxes.clear()
+        self.obs_titles.clear()
+        self.obs_labels.clear()
         self.find_axes()
         if self.mode.get() == 'curve':
             self.add_titles(0)
@@ -625,6 +658,7 @@ class ManualEdit(ManualWindow):
                 Label(self.rows_frame, text=f"Not read: {error}").grid(
                     row=row, column=1, columnspan=GRID_COLUMNS["obs"], sticky='w', padx=2, pady=(6, 1))
         self.show_free_all_on()
+        self.show_obs()
         self.shown.update(mode=self.mode.get(), initial=initial, cells=cells)
         self.canvas.yview_moveto(0)
 

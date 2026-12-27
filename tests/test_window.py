@@ -441,6 +441,28 @@ def test_obs_of_manual_curve_edit_tells_the_problems_of_the_curves(use_window, t
     use_window(empty_cond, steps)
 
 
+def test_obs_follows_the_x_unit_of_the_plot_and_of_the_curve(use_window):
+    def steps(window):
+        named(window, tkinter.Button, "Manual Curve Edit").invoke()
+        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+
+        def obs():
+            return [label["text"] for label in widgets(manual, tkinter.Label)
+                    if label.winfo_manager() == "grid" and label.grid_info()["column"] == manual_windows.GRID_COLUMNS["obs"]]
+
+        x_units = widgets(named(manual, tkinter.Label, "Plot Only With X in:").master, ttk.Combobox)[0]
+        assert sorted(obs()) == ["Obs", "X unit is min, not ml"]
+        x_units.set("min")
+        assert "X unit is ml, not min" in obs() and len(obs()) == 2
+        # The unit typed in the row of the UV.
+        field = next(field for field in widgets(manual, tkinter.Entry) if field.get() == "ml")
+        field.delete(0, "end")
+        field.insert(0, "min")
+        assert obs() == []
+
+    use_window(WITH_UNITS.replace("ml\tmS/cm", "min\tmS/cm"), steps)
+
+
 def test_manual_curve_edit_by_file_tells_the_files_that_could_not_be_read(use_window, tmp_path):
     (tmp_path / "bad.txt").write_text("not a chromatography file")
 

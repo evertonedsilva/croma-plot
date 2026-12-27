@@ -744,11 +744,24 @@ def file_rows(table, suffix=CURVE):
             for file, curves in shown.groupby("file", sort=False)]
 
 
-def obs_text(table, rows):
-    """Text of "Obs" of "Manual Edit" for the rows of a curve (True or False, one for each): the problems found in the reading
-    of its files (obs) if they are the same in all of them, "" with none, else DIFFERENT_ISSUES."""
-    issues = table.loc[rows, "obs"].unique()
-    return issues[0] if len(issues) == 1 else DIFFERENT_ISSUES
+def x_unit_issue(unit, plot_unit, convert_to=""):
+    """Why a curve whose x axis is in the unit is not plotted with plot_unit in "Plot Only With X in", "" if it is: a curve
+    with no unit (NO_UNIT) takes the one of the plot, and convert_to is the unit of "Convert X Unit To" ("" if it is off)."""
+    if unit in (NO_UNIT, plot_unit) or (convert_to and unit == convert_to):
+        return ""
+    return f"X unit is {unit or 'empty'}, not {plot_unit}"
+
+
+def obs_text(table, rows, plot_unit=None, convert_to="", typed_unit=None):
+    """Text of "Obs" of "Manual Edit" for the rows (their index) of a curve: the problems found in the reading of its files
+    (obs) and the one of the unit of its x axis (see x_unit_issue; plot_unit None: not looked at) if they are the same in all
+    of them, "" with none, else DIFFERENT_ISSUES. typed_unit: the "X Unit" that the user typed, still not in the table."""
+    texts = set()
+    for obs, unit in zip(table.loc[rows, "obs"], table.loc[rows, "user_x_unit"]):
+        unit = unit if typed_unit is None else typed_unit.strip()
+        issue = "" if plot_unit is None else x_unit_issue(unit, plot_unit, convert_to)
+        texts.add("; ".join(filter(None, (obs, issue))))
+    return texts.pop() if len(texts) == 1 else DIFFERENT_ISSUES
 
 
 def edit_rows(table, suffix=CURVE):

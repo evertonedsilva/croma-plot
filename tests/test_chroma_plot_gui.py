@@ -977,6 +977,23 @@ def test_fractions_list_problem_tells_only_that_there_is_none(count, problem):
     assert gui_rules.fractions_list_problem([str(number) for number in range(count)]) == problem
 
 
+@pytest.mark.parametrize("unit, plot_unit, convert_to, issue", [
+    ("ml", "ml", "", ""), ("min", "ml", "", "X unit is min, not ml"), ("NaN", "ml", "", ""),
+    ("min", "ml", "min", ""), ("ml", "—", "", "X unit is ml, not —"), ("", "ml", "", "X unit is empty, not ml")])
+def test_x_unit_issue_tells_why_a_curve_is_not_plotted(unit, plot_unit, convert_to, issue):
+    assert gui_rules.x_unit_issue(unit, plot_unit, convert_to) == issue
+
+
+def test_obs_text_joins_the_problems_of_the_file_and_of_the_x_unit():
+    table = screen_table()
+    table.loc[1, ["obs", "user_x_unit"]] = ["Empty", "min"]
+    assert gui_rules.obs_text(table, [1]) == "Empty"
+    assert gui_rules.obs_text(table, [1], "ml") == "Empty; X unit is min, not ml"
+    assert gui_rules.obs_text(table, [1], "ml", typed_unit="ml") == "Empty"
+    assert gui_rules.obs_text(table, [2, 3], "ml") == ""
+    assert gui_rules.obs_text(table, [1, 2], "ml") == "Different issues by file"
+
+
 def test_style_column_is_the_one_of_what_is_drawn():
     table = screen_table()
     assert gui_rules.style_column(table, [1, 2]) == "user_line_style"

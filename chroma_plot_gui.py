@@ -1696,7 +1696,8 @@ class MainWindow:
         ManualEdit(self.folder['table'], suffix, self.use_edited_curves,
                    self.options.use_file_units.get(), self.folder['data'], self.options.chosen_rows,
                    self.x_unit.detected_x_units_box.get(), not self.edit_state['edit_window_opened'],
-                   self.folder['unreadable'])
+                   self.folder['unreadable'],
+                   self.x_unit.convert_to_text.get().strip() if self.x_unit.conversion_on.get() else "")
 
     def use_edited_curves(self, table, x_unit):
         """OK in "Manual Edit": its table and its "Plot Only With X in" are the ones of the main window. A warning tells the
