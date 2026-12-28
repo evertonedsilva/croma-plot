@@ -59,6 +59,7 @@ class Run:
     x_factor: float = 1  # the x axis of the plot has the values of the file divided by it
     curves: list = field(default_factory=list)
     problem: str = ""
+    other_unit: str = ""  # with a problem, the x unit that the plot has to have to show the file; "" if it is not that
     drawn_with: object = None  # what the figure was made with
 
     def selected_names(self):
@@ -72,14 +73,17 @@ class Run:
         if not self.file or self.drawn_with == made_with:
             return
         self.drawn_with = made_with
-        try:
-            if problem:
-                raise ValueError(problem)
-            self.figure = draw_figure(cfg, self.file, folder.table_to_plot(self.file), folder.data[self.file])
-        except Exception as error:
-            self.figure, self.curves, self.problem = None, [], f"{self.file}: {error}"
+        self.problem, self.other_unit = problem or "", ""
+        if not problem:
+            self.problem, self.other_unit = folder.why_empty(self.file, cfg)
+        if not self.problem:
+            try:
+                self.figure = draw_figure(cfg, self.file, folder.table_to_plot(self.file), folder.data[self.file])
+            except Exception as error:
+                self.problem = str(error)
+        if self.problem:
+            self.figure, self.curves = None, []
             return
-        self.problem = ""
         self.x_unit = unit_of(self.figure.axes[0].get_xlabel())
         self.x_factor = cfg.conversion_factor if cfg.convert_x_unit and folder.is_converted(self.file, cfg.x_unit) else 1
         self.curves = curves_in(self.figure)
@@ -249,6 +253,33 @@ class Folder:
             texts = rows.loc[rows["user_kind"] == "Fraction", "user_selected_fractions"]
             self.runs[file] = new_run(file, rows, self.data[file], parse_selected_fractions(",".join(texts)))
         self.show_groups()
+
+    def why_empty(self, file, cfg):
+        """(why the file has nothing to plot, the x unit that would show it or ""), for the user to know what to do; ("", "") if it
+        has a curve to plot. The groups of "Any Columns as X or Y" are looked at by the plot."""
+        if self.with_groups:
+            return "", ""
+        rows = curves_of(self.table[self.table["file"] == file])
+        on = rows[rows["user_enabled"].astype(bool)]
+        if on.empty:
+            if rows["user_kind"].isin(["UV", "Cond", "Conc", "Fraction"]).any():
+                return "No curve of this file is on.\nTurn one on in Curves, or choose it in the lists of Graphic Axes.", ""
+            return ("The type of the curves of this file is not known: the names of its columns do not tell it.\n"
+                    "Choose a curve in the list of the Y1 axis, or its Signal in Manual Curve Edit."), ""
+        if not plotted_rows(cfg, self.table, file)[0].empty:
+            return "", ""
+        unit = on["user_x_unit"].iloc[0]
+        return f"The x axis of this file is in {unit}, and the plots are in {cfg.x_unit or NO_UNIT}.", unit
+
+    def first_rows(self, file, count):
+        """(titles, values) of the first rows of a file, as text, only to see them: the title of each column has its letter and its
+        header, as they are in the file."""
+        data = self.data[file].head(count)
+        rows = self.table[self.table["file"] == file]
+        headers = dict(zip(rows["column_id"], rows["full_name"]))
+        titles = [f"{letter}: {headers.get(letter, '')}" for letter in data.columns]
+        return titles, [["" if pd.isna(value) else str(value) for value in line]
+                        for line in data.astype(object).values.tolist()]
 
     def left_out(self, cfg, rows):
         """The curves of the rows (True or False, one for each) that are on and that the x unit of the plot leaves out."""

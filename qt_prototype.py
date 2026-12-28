@@ -1,6 +1,6 @@
 """The new main window, in PySide6: choose the folders, see the plot of each file and save them with PLOT. The plots are the ones
 of plotting.py, and what is seen is what is saved. What is not of the screen is in folder_model.py, the pieces of the screen in
-qt_widgets.py and the smaller windows in qt_manual_windows.py. Not made yet: the numbers of "Data Visualization"."""
+qt_widgets.py and the smaller windows in qt_manual_windows.py."""
 import sys
 from html import escape
 
@@ -59,6 +59,9 @@ class PlotView(QWidget):
         self.drawn_for = None  # the size that the image was drawn for
         self.left = 0
         self.cursor_x = None
+        # Under the text of a problem: what solves it.
+        self.unit_button = QPushButton(self)
+        self.unit_button.hide()
         self.setMouseTracking(True)
         self.setMinimumWidth(400)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -74,7 +77,14 @@ class PlotView(QWidget):
         self.image = None
         self.drawn_for = None
         self.fit_height()
+        self.unit_button.setText(f"Show the files in {self.run.other_unit}")
+        self.unit_button.setVisible(bool(self.run.other_unit))
+        self.place_button()
         self.update()
+
+    def place_button(self):
+        self.unit_button.adjustSize()
+        self.unit_button.move((self.width() - self.unit_button.width()) // 2, self.height() // 2 + 28)
 
     def fit_height(self):
         width, height = self.run.figure.get_size_inches() if self.run.figure else (DEFAULT_WIDTH_CM, DEFAULT_HEIGHT_CM)
@@ -82,6 +92,7 @@ class PlotView(QWidget):
 
     def resizeEvent(self, event):
         self.fit_height()
+        self.place_button()
 
     def draw_image(self):
         """Draw the figure as large as it fits. Its size in cm stays: only the dpi changes, so the texts grow with it."""
@@ -919,24 +930,55 @@ class TextValuesCard(Card):
                                  'cat_bar_opacity': self.mark_opacity.value() / 100, **self.formats.settings()}}
 
 
-def data_card():
-    # Made-up numbers, only to see how the table looks.
-    table = QTableWidget(6, 4)
-    table.setHorizontalHeaderLabels(["A: mL", "B: mAU", "C: mL", "D: mS/cm"])
-    for line in range(table.rowCount()):
-        for column_number, value in enumerate((line * 0.5, 1.2 + line * 3, line * 0.5, 15 + line * 0.1)):
-            table.setItem(line, column_number, QTableWidgetItem(f"{value:.2f}"))
-    table.setAlternatingRowColors(True)
-    table.setShowGrid(False)
-    table.verticalHeader().hide()
-    table.verticalHeader().setDefaultSectionSize(30)
-    table.horizontalHeader().setDefaultSectionSize(130)
-    table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-    table.horizontalHeader().setHighlightSections(False)
-    table.setFixedHeight(230)
-    card = Card("Data Visualization")
-    card.fill(choice("Example file.txt", width=420), table)
-    return card
+class DataCard(Card):
+    """The block "Data Visualization": the first rows of the file in the preview, only to see them."""
+    ROWS = 40
+
+    def __init__(self):
+        super().__init__("Data Visualization")
+        self.source = None  # (folder, file) of the file in the preview; None with none
+        self.shown = None  # the source that the table has
+        self.hint = named(QLabel(), 'hint')
+        self.table = QTableWidget()
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        self.table.verticalHeader().hide()
+        self.table.verticalHeader().setDefaultSectionSize(30)
+        self.table.horizontalHeader().setDefaultSectionSize(150)
+        self.table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.table.horizontalHeader().setHighlightSections(False)
+        self.table.setFixedHeight(330)
+        self.fill(self.hint, self.table)
+
+    def show_body(self, opened):
+        super().show_body(opened)
+        if opened:
+            self.fill_table()
+
+    def show_file(self, folder, file):
+        self.source = (folder, file) if file else None
+        # A file can have many columns: the table is made only while it is seen.
+        if not self.body.isHidden():
+            self.fill_table()
+
+    def fill_table(self):
+        if self.source is not None and self.source == self.shown:
+            return
+        self.shown = self.source
+        titles, lines = self.source[0].first_rows(self.source[1], self.ROWS) if self.source else ([], [])
+        self.hint.setText(f"The first {len(lines)} rows of {self.source[1]}, as they are in the file." if self.source else
+                          "Choose the Source folder to see the numbers of its files.")
+        self.table.clear()
+        self.table.setRowCount(len(lines))
+        self.table.setColumnCount(len(titles))
+        for column_number, title in enumerate(titles):
+            header = QTableWidgetItem(title)
+            header.setToolTip(title)
+            self.table.setHorizontalHeaderItem(column_number, header)
+        for line_number, line in enumerate(lines):
+            for column_number, text in enumerate(line):
+                self.table.setItem(line_number, column_number, QTableWidgetItem(text))
 
 
 class PrototypeWindow(QMainWindow):
@@ -954,7 +996,7 @@ class PrototypeWindow(QMainWindow):
 
         self.axes, self.fractions, self.format, self.text_values = (
             AxesCard(self.settings), FractionsCard(), FormatCard(), TextValuesCard())
-        self.options = GeneralOptions()
+        self.options, self.data = GeneralOptions(), DataCard()
         self.plot_card = PlotCard(self.fractions.selected_field, self.draw)
         self.plot_card.show_run(Run(problem=self.NO_FOLDER))
         self.tabs = FileTabs()
@@ -962,7 +1004,7 @@ class PrototypeWindow(QMainWindow):
         self.connect_options()
         self.axes.show_folder(self.folder)
 
-        page = named(column(self.plot_area(), self.axes, self.fractions, self.format, self.text_values, data_card()), 'page')
+        page = named(column(self.plot_area(), self.axes, self.fractions, self.format, self.text_values, self.data), 'page')
         page.layout().setContentsMargins(20, 12, 12, 16)
         page.layout().setSpacing(12)
         scroll = QScrollArea()
@@ -995,6 +1037,7 @@ class PrototypeWindow(QMainWindow):
         axes.file_units.clicked.connect(lambda checked: self.use_file_units(checked))
         axes.x_unit_box.textActivated.connect(lambda text: self.refresh())
         axes.x_unit_changed.connect(self.write_x_units)
+        self.plot_card.view.unit_button.clicked.connect(self.use_other_unit)
         for axis_column in axes.columns:
             number = axis_column.axis.number
             axis_column.unit_changed.connect(self.write_units)
@@ -1230,9 +1273,15 @@ class PrototypeWindow(QMainWindow):
     def show_file(self):
         """Show the file of the tab in front."""
         self.follow_fractions()
+        file = self.tabs.names[self.tabs.current] if self.tabs.names else ""
         with wait_cursor():
-            self.plot_card.show_run(self.folder.runs[self.tabs.names[self.tabs.current]] if self.tabs.names
-                                    else Run(problem=self.NO_FILES))
+            self.plot_card.show_run(self.folder.runs[file] if file else Run(problem=self.NO_FILES))
+        self.data.show_file(self.folder, file)
+
+    def use_other_unit(self):
+        """The button under "The x axis of this file is in ...": the plots are in the unit of the file."""
+        self.axes.x_unit_box.setCurrentText(self.plot_card.view.run.other_unit)
+        self.refresh()
 
     def refresh(self):
         """An option changed: the labels and the plot follow it (see draw)."""

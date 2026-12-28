@@ -87,7 +87,7 @@ def test_the_switch_of_the_fractions_off_takes_out_their_bars_and_names(folder):
 def test_with_all_the_switches_off_there_is_a_message_and_the_plot_comes_back(folder):
     run = draw(folder, False, False, False, False)
     assert run.figure is None
-    assert "nothing to plot" in run.problem
+    assert "No curve of this file is on" in run.problem
     assert run.curves == []
 
     draw(folder)
@@ -338,7 +338,14 @@ def test_the_x_unit_box_chooses_the_files_that_are_plotted(window, folders, monk
     assert window.plot_card.view.run.problem == ""
 
     click_choice(window.axes.x_unit_box, "min")
-    assert "not min" in preview(window).problem
+    run = preview(window)
+    assert run.problem == "The x axis of this file is in ml, and the plots are in min."
+    # The button of the message shows the file again.
+    button = window.plot_card.view.unit_button
+    assert button.text() == "Show the files in ml" and not button.isHidden()
+    button.click()
+    assert preview(window).problem == "" and button.isHidden()
+    assert window.axes.x_unit_box.currentText() == "ml"
 
 
 def test_import_options_read_the_folder_again_with_them(window, folders, monkeypatch):
@@ -457,7 +464,7 @@ def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_th
 
     click_item(y1, "—")
     assert not window.options.uv.isChecked() and not window.options.conductivity.isChecked()
-    assert "nothing to plot" in preview(window).problem
+    assert "No curve of this file is on" in preview(window).problem
 
 
 def test_a_switch_of_the_curves_changes_the_lists(window, folders, monkeypatch):
@@ -468,7 +475,7 @@ def test_a_switch_of_the_curves_changes_the_lists(window, folders, monkeypatch):
 
 def test_a_curve_with_no_type_can_be_plotted_from_the_lists(window, folders, monkeypatch):
     choose(monkeypatch, window, folders, NO_NAMES)
-    assert "nothing to plot" in preview(window).problem
+    assert "type of the curves of this file is not known" in preview(window).problem
     y1 = window.axes.columns[0].curves
     click_item(y1, y1.menu().actions()[1].text())
     assert len(preview(window).curves) == 1
@@ -648,6 +655,25 @@ def test_the_options_stay_when_another_folder_is_chosen(window, folders, monkeyp
     assert len(run.curves) == 1 and run.figure.axes[0].get_lines()[0].get_linewidth() == 4
 
 
+def test_data_shows_the_first_rows_of_the_open_file_with_the_letters_and_the_headers(window, folders, monkeypatch):
+    many = "UV 1_280\t\nml\tmAU\n" + "\n".join(f"{i},0\t{i},5" for i in range(50))
+    (folders[0] / "other.txt").write_text(WITH_FRACTIONS, encoding="latin-1")
+    choose(monkeypatch, window, folders, many)
+    data = window.data
+    assert data.table.columnCount() == 0  # closed: not made yet
+
+    def texts(line):
+        return [data.table.item(line, column).text() for column in range(data.table.columnCount())]
+
+    data.button.click()
+    assert data.table.horizontalHeaderItem(3).text() == "D: Fraction" and texts(9) == ["9.0", "90.0", "9.0", "Waste"]
+    window.tabs.current = 1
+    window.show_file()
+    assert [data.table.horizontalHeaderItem(column).text() for column in (0, 1)] == ["A: UV 1_280 ml", "B: mAU"]
+    assert data.table.rowCount() == 40 and texts(1) == ["1.0", "1.5"]
+    assert "run.asc" in data.hint.text()
+
+
 # The windows to edit by hand.
 
 def with_window(monkeypatch, kind, steps, ok=True):
@@ -736,7 +762,7 @@ def test_manual_curve_edit_by_file_and_its_buttons(window, folders, monkeypatch)
 
     with_window(monkeypatch, ManualEdit, steps)
     window.options.edit_button.click()
-    assert "nothing to plot" in window.folder.runs["other.txt"].problem or window.tabs.names[window.tabs.current] != "other.txt"
+    assert "No curve of this file is on" in window.folder.runs["other.txt"].problem
     assert not window.folder.table.loc[window.folder.table["file"] == "other.txt", "user_enabled"].any()
 
 
