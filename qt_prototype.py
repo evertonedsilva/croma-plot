@@ -1,8 +1,7 @@
 """The new main window, in PySide6: choose the folders, see the plot of each file and save them with PLOT. The plots are the ones
-of plotting.py, and what is seen is what is saved. What is not of the screen is in folder_model.py. Not made yet: the windows
-to edit by hand ("Manual Curve Edit", the formats of the selected values...) and the numbers of "Data Visualization"."""
+of plotting.py, and what is seen is what is saved. What is not of the screen is in folder_model.py, the pieces of the screen in
+qt_widgets.py and the smaller windows in qt_manual_windows.py. Not made yet: the numbers of "Data Visualization"."""
 import sys
-from contextlib import contextmanager
 from html import escape
 
 import matplotlib
@@ -10,25 +9,30 @@ import matplotlib
 matplotlib.use('Agg')  # before plotting.py: the plots are drawn in memory, and PlotView shows them
 
 import numpy as np  # noqa: E402
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal  # noqa: E402
-from PySide6.QtGui import QColor, QCursor, QImage, QPainter, QPainterPath, QPen  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog,  # noqa: E402
-                               QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
-                               QSizePolicy, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFileDialog, QFrame, QGridLayout,  # noqa: E402
+                               QHBoxLayout, QLabel, QMainWindow, QMenu, QPushButton, QScrollArea, QSizePolicy,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+import qt_widgets  # noqa: E402
 from config import PlotConfig  # noqa: E402
 from folder_model import DEFAULT_CHOICE, Folder, Run, TableSettings, X_BY_HAND  # noqa: E402
-from gui_rules import (BAR_PERCENT_FIELDS, choice_button_text, custom_axes_settings, default_font,  # noqa: E402
-                       default_wavelengths, ENCODINGS, figure_size_problem, folder_fractions, folder_message,
-                       folders_missing, font_sizes_problem, fractions_list_problem, import_options, installed_fonts,
-                       kept_wavelengths, kept_x_unit, legend_columns_problem, limits_order_problem, line_size_problem,
-                       NO_CHOICE, NO_X_UNIT, nothing_to_plot, number_problem, options_still_on, output_problem,
-                       plotted_wavelengths, range_problem, report_text, selected_fractions_problem, SEPARATORS,
-                       standard_rows, table_x_units, text_rows, title_distance_problem, toggle_choice, uv_options,
-                       without_field_name, x_unit_settings, y_axes_distance_problem)
+from gui_rules import (choice_button_text, custom_axes_settings, default_font, default_wavelengths,  # noqa: E402
+                       ENCODINGS, figure_size_problem, folder_fractions, folder_message, folders_missing,
+                       fractions_list_problem, import_options, installed_fonts, kept_wavelengths, kept_x_unit,
+                       legend_columns_problem, line_size_problem, NO_CHOICE, NO_X_UNIT, nothing_to_plot,
+                       options_still_on, output_problem, plotted_wavelengths, report_text, screen_choice_rows,
+                       SELECTED_FORMAT_DEFAULTS, selected_format_settings, selected_fractions_problem, SEPARATORS,
+                       shown_rows, standard_rows, table_x_units, text_rows, title_distance_problem, toggle_choice,
+                       uv_options, x_unit_settings, y_axes_distance_problem)
 from plotting import check_and_process_files_to_plot, parse_selected_fractions  # noqa: E402
-from reader import curves_of, ImportOptions, NO_UNIT  # noqa: E402
+from qt_manual_windows import (AxisLabelsByFile, ManualEdit, ManualFormat, MarksFormat, NamesFormat,  # noqa: E402
+                               PickValuesDialog)
+from qt_widgets import (Card, check, choice, column, COLORS, disabled, field, folder_field,  # noqa: E402
+                        font_size_field, format_box, grid, Limits, ListButton, named, NumberField, percent_field,
+                        radio_buttons, row, section, STYLE, Switch, wait_cursor)
+from reader import COLUMN, CURVE, curves_of, ImportOptions, NO_UNIT, table_wavelengths  # noqa: E402
 
 # The size of the figure when the window opens, and the one that the fields go back to when it is not accepted.
 DEFAULT_WIDTH_CM = 17
@@ -40,404 +44,6 @@ LOW_MARK_OPACITY = 0.25
 GENERAL_OPTIONS_WIDTH = 430
 # The plot takes the whole width of its card, up to this height (pixels), so it fits in the screen.
 PLOT_MAX_HEIGHT = 400
-
-# The colors of the window: change them here to try another look.
-COLORS = {
-    'accent': '#2538a7', 'accent_hover': '#1d2c86', 'accent_soft': '#e0e4f7',
-    'page': '#eef0f6', 'card': '#ffffff', 'border': '#d0d4e2',
-    'text': '#1b2141', 'soft_text': '#515770', 'disabled': '#9a9fb5', 'disabled_back': '#f4f5f9',
-    'back_tab': '#dfe3ef', 'switch_off': '#b4b9cc',
-}
-STYLE = """
-QMainWindow, QWidget#page { background: %(page)s; }
-QScrollArea { border: none; }
-QLabel, QCheckBox, QRadioButton { color: %(text)s; }
-QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled { color: %(disabled)s; }
-QCheckBox, QRadioButton { spacing: 6px; }
-
-QFrame#bar { background: %(card)s; border: none; }
-QLabel#title { font-size: 20px; font-weight: 600; }
-QLabel#hint { color: %(soft_text)s; }
-QLabel#section { color: %(soft_text)s; font-size: 11px; font-weight: 600; }
-
-QFrame#card { background: %(card)s; border: 1px solid %(border)s; border-radius: 10px; }
-QPushButton#cardTitle { background: transparent; border: none; padding: 4px 0; text-align: left;
-                        font-size: 14px; font-weight: 600; color: %(text)s; }
-QPushButton#cardTitle:hover { color: %(accent)s; }
-
-QPushButton { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; border-radius: 6px;
-              padding: 6px 12px; }
-QPushButton:hover { border-color: %(accent)s; color: %(accent)s; }
-QPushButton:checked { background: %(accent_soft)s; border-color: %(accent)s; color: %(accent)s; }
-QPushButton:disabled { background: %(disabled_back)s; color: %(disabled)s; }
-QPushButton#plot { background: %(accent)s; border: none; color: white; font-size: 15px; font-weight: 600;
-                   padding: 9px 40px; }
-QPushButton#plot:hover { background: %(accent_hover)s; }
-
-QLineEdit { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; border-radius: 6px; padding: 5px 8px; }
-QLineEdit:focus { border-color: %(accent)s; }
-QLineEdit:disabled, QLineEdit:read-only { background: %(disabled_back)s; color: %(soft_text)s; }
-
-QComboBox { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; border-radius: 6px;
-            padding: 5px 8px; }
-QComboBox:hover, QComboBox:on { border-color: %(accent)s; }
-QComboBox:disabled { background: %(disabled_back)s; color: %(soft_text)s; border-color: %(border)s; }
-QComboBox::drop-down { border: none; width: 24px; }
-QComboBox::down-arrow { image: none; }
-QComboBox QAbstractItemView { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; outline: none;
-                              selection-background-color: %(accent_soft)s; selection-color: %(accent)s; }
-
-QTableWidget { background: %(card)s; alternate-background-color: %(disabled_back)s; color: %(text)s;
-               border: 1px solid %(border)s; border-radius: 6px; outline: none;
-               selection-background-color: %(accent_soft)s; selection-color: %(accent)s; }
-QTableWidget::item { padding: 0 10px; border: none; }
-QHeaderView { background: %(card)s; border: none; }
-QHeaderView::section { background: %(card)s; color: %(soft_text)s; border: none;
-                       border-bottom: 1px solid %(border)s; padding: 7px 10px; font-weight: 600; }
-
-QPushButton::menu-indicator { image: none; width: 0; }
-QMenu, QDialog { background: %(card)s; color: %(text)s; }
-QMenu { border: 1px solid %(border)s; padding: 4px; }
-QMenu::item { padding: 5px 24px; border-radius: 4px; }
-QMenu::item:selected { background: %(accent_soft)s; color: %(accent)s; }
-QPlainTextEdit { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; border-radius: 6px; }
-
-QWidget#strip { background: %(card)s; }
-
-QFrame#plotCard { background: %(card)s; border: 1px solid %(border)s; border-top: none;
-                  border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
-
-QScrollBar { background: transparent; }
-QScrollBar:vertical { width: 12px; }
-QScrollBar:horizontal { height: 12px; }
-QScrollBar::handle { background: #b4b9cc; border-radius: 4px; margin: 2px; }
-QScrollBar::handle:vertical { min-height: 32px; }
-QScrollBar::handle:horizontal { min-width: 32px; }
-QScrollBar::handle:hover { background: %(soft_text)s; }
-QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-""" % COLORS
-
-
-def named(widget, name):
-    """Give the widget the name that STYLE finds it by."""
-    widget.setObjectName(name)
-    return widget
-
-
-def disabled(widget):
-    widget.setEnabled(False)
-    return widget
-
-
-class Switch(QCheckBox):
-    """An on/off switch, whose knob slides when it is clicked: before its text or, with at_end, at the right edge of the row."""
-    WIDTH, HEIGHT = 34, 18
-    GAP = 8  # between the switch and the text
-    SLIDE_MS = 120
-
-    def __init__(self, text, checked=False, at_end=False):
-        super().__init__(text)
-        self.at_end = at_end
-        self.setChecked(checked)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Expanding if at_end else QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.knob = float(checked)  # where the knob is: 0 (off) to 1 (on)
-        self.slide = QVariantAnimation(self)
-        self.slide.setDuration(self.SLIDE_MS)
-        self.slide.valueChanged.connect(self.move_knob)
-        self.toggled.connect(self.start_slide)
-
-    def start_slide(self, checked):
-        self.slide.stop()
-        self.slide.setStartValue(self.knob)
-        self.slide.setEndValue(float(checked))
-        self.slide.start()
-
-    def move_knob(self, place):
-        self.knob = place
-        self.update()
-
-    def sizeHint(self):
-        text_width = self.fontMetrics().horizontalAdvance(self.text())
-        return QSize(self.WIDTH + (self.GAP + text_width + 2 if self.text() else 0), self.HEIGHT + 4)
-
-    def minimumSizeHint(self):
-        return self.sizeHint()
-
-    def hitButton(self, position):
-        # The whole row can be clicked, not only the place of the box of a QCheckBox.
-        return self.rect().contains(position)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        left = self.width() - self.WIDTH if self.at_end else 0
-        top = (self.height() - self.HEIGHT) / 2
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(COLORS['accent' if self.isChecked() else 'switch_off']))
-        painter.setOpacity(1 if self.isEnabled() else 0.5)
-        painter.drawRoundedRect(QRectF(left, top, self.WIDTH, self.HEIGHT), self.HEIGHT / 2, self.HEIGHT / 2)
-        size = self.HEIGHT - 4
-        painter.setBrush(QColor(COLORS['card']))
-        painter.drawEllipse(QRectF(left + 2 + self.knob * (self.WIDTH - size - 4), top + 2, size, size))
-        painter.setPen(QColor(COLORS['text']))
-        text_left = 0 if self.at_end else self.WIDTH + self.GAP
-        painter.drawText(QRectF(text_left, 0, self.width() - text_left, self.height()), Qt.AlignLeft | Qt.AlignVCenter,
-                         self.text())
-        painter.end()
-
-
-def check(text, checked=False):
-    return Switch(text, checked)
-
-
-def format_box(text):
-    """The box of an output format: a box takes less space than a switch in its row."""
-    box = QCheckBox(text)
-    box.setChecked(True)
-    return box
-
-
-def field(value='', width=64):
-    line_edit = QLineEdit(str(value))
-    line_edit.setFixedWidth(width)
-    return line_edit
-
-
-class NumberField(QLineEdit):
-    """A field for a number. find_problem(text) tells why a text is not accepted, or None. When the field loses the focus with a
-    problem, it goes back to its default and the balloon tells why."""
-    accepted = Signal()
-
-    def __init__(self, default, find_problem, width=64):
-        super().__init__(str(default))
-        self.default = default
-        self.find_problem = find_problem
-        self.setFixedWidth(width)
-        self.editingFinished.connect(self.finish)
-
-    def problem(self):
-        return self.find_problem(self.text())
-
-    def finish(self):
-        problem = self.problem()
-        if problem:
-            self.setText(str(self.default))
-            show_balloon(self, problem)
-        self.accepted.emit()
-
-    def value(self):
-        """The number; the default one while something that is not accepted is being typed."""
-        return float(self.default if self.problem() else self.text())
-
-
-def font_size_field(name, default, whole):
-    return NumberField(default, lambda text: font_sizes_problem([(name, text, whole)]))
-
-
-def percent_field(position, default):
-    """The field of the percentage of BAR_PERCENT_FIELDS in the position."""
-    name, *limits = BAR_PERCENT_FIELDS[position]
-    return NumberField(default, lambda text: range_problem([(name, text, *limits)]))
-
-
-def folder_field():
-    line_edit = QLineEdit('C:/')
-    line_edit.setReadOnly(True)
-    return line_edit
-
-
-class ChoiceBox(QComboBox):
-    """A box to choose from a list, with a thin arrow: STYLE hides the one of Qt."""
-
-    def wheelEvent(self, event):
-        # The wheel scrolls the page, and does not change the choice of a box that is on the way.
-        event.ignore()
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(QPen(QColor(COLORS['soft_text' if self.isEnabled() else 'disabled']), 1.5, Qt.SolidLine,
-                            Qt.RoundCap, Qt.RoundJoin))
-        x, y = self.width() - 15, self.height() / 2
-        painter.drawPolyline([QPointF(x - 4, y - 2), QPointF(x, y + 2), QPointF(x + 4, y - 2)])
-        painter.end()
-
-
-def choice(*texts, width=190):
-    box = ChoiceBox()
-    box.addItems(texts)
-    box.setFixedWidth(width)
-    return box
-
-
-def row(*items, spacing=10):
-    """The items side by side, from the left. A text becomes a label."""
-    widget = QWidget()
-    layout = QHBoxLayout(widget)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(spacing)
-    for item in items:
-        layout.addWidget(QLabel(item) if isinstance(item, str) else item)
-    layout.addStretch()
-    return widget
-
-
-def column(*widgets):
-    """The widgets one under the other, from the top."""
-    result = QWidget()
-    layout = QVBoxLayout(result)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(9)
-    for widget in widgets:
-        layout.addWidget(widget)
-    layout.addStretch()
-    return result
-
-
-def grid(*rows):
-    """Rows of (text, widget, text, widget...), with the columns aligned and the texts on the right of their column."""
-    widget = QWidget()
-    layout = QGridLayout(widget)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setHorizontalSpacing(10)
-    layout.setVerticalSpacing(9)
-    for row_number, items in enumerate(rows):
-        for column_number, item in enumerate(items):
-            is_text = isinstance(item, str)
-            layout.addWidget(QLabel(item) if is_text else item, row_number, column_number,
-                             (Qt.AlignRight if is_text else Qt.AlignLeft) | Qt.AlignVCenter)
-    layout.setColumnStretch(max(len(items) for items in rows), 1)
-    return widget
-
-
-def section(title):
-    return named(QLabel(title), 'section')
-
-
-def radios(*texts):
-    """Radio buttons side by side, with the first one chosen."""
-    buttons = [QRadioButton(text) for text in texts]
-    buttons[0].setChecked(True)
-    return row(*buttons)
-
-
-def radio_buttons(*texts):
-    """(widget, buttons): radio buttons side by side, with the first one chosen."""
-    widget = radios(*texts)
-    return widget, widget.findChildren(QRadioButton)
-
-
-class Limits(QWidget):
-    """The limits of an axis (name, e.g. "X"): each one automatic, or typed."""
-    changed = Signal()
-
-    def __init__(self, name, low, high):
-        super().__init__()
-        self.name = name
-        self.custom, self.fields, rows = [], [], []
-        for limit, default in (("min", low), ("max", high)):
-            widget, (_, custom) = radio_buttons("Automatic", "Custom:")
-            number = disabled(NumberField(default, lambda text, limit=limit: self.problem(limit, text)))
-            custom.toggled.connect(number.setEnabled)
-            custom.toggled.connect(lambda checked: self.changed.emit())
-            number.accepted.connect(self.changed)
-            self.custom.append(custom)
-            self.fields.append(number)
-            rows.append((f"{limit.capitalize()}:", widget, number))
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(grid(*rows))
-
-    def problem(self, limit, text):
-        """Why the text is not accepted: it has to be a number and, with the two typed, the minimum less than the maximum."""
-        problem = number_problem([(f"{self.name} {limit}", text)])
-        texts = [number.text() for number in self.fields]
-        if problem or len(texts) < 2 or number_problem([("", other) for other in texts]):
-            return problem
-        (low_custom, high_custom), (low, high) = (custom.isChecked() for custom in self.custom), texts
-        return limits_order_problem([(self.name, not low_custom, low, not high_custom, high)])
-
-    def values(self):
-        """((automatic, value) of the minimum, the same of the maximum)."""
-        return tuple((not custom.isChecked(), number.value()) for custom, number in zip(self.custom, self.fields))
-
-
-class Card(QFrame):
-    """A block of the settings, that opens and closes with a click on its title."""
-    changed = Signal()  # an option that changes the plots
-
-    def __init__(self, title):
-        super().__init__()
-        self.setObjectName('card')
-        self.title = title
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 8, 18, 10)
-        self.button = named(QPushButton(), 'cardTitle')
-        self.button.setCursor(Qt.PointingHandCursor)
-        self.button.clicked.connect(lambda: self.show_body(self.body.isHidden()))
-        self.body = QWidget()
-        layout.addWidget(self.button)
-        layout.addWidget(self.body)
-
-    def fill(self, *widgets, opened=False):
-        """Put the options in the block, one under the other. A change in any of them is a change of the block."""
-        layout = QVBoxLayout(self.body)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(9)
-        for widget in widgets:
-            layout.addWidget(widget)
-        for number in self.body.findChildren(NumberField):
-            number.accepted.connect(self.changed)
-        for switch in self.body.findChildren(Switch):
-            switch.clicked.connect(lambda checked: self.changed.emit())
-        self.show_body(opened)
-
-    def show_body(self, opened):
-        self.body.setVisible(opened)
-        self.button.setText(f"{'▾' if opened else '▸'}  {self.title}")
-
-
-# The messages.
-
-def warn(parent, title, message):
-    QMessageBox.warning(parent, title, message)
-
-
-def inform(parent, title, message):
-    QMessageBox.information(parent, title, message)
-
-
-def show_report(parent, title, message):
-    """Window with a scroll bar showing a text that can be long."""
-    window = QDialog(parent)
-    window.setWindowTitle(title)
-    window.resize(620, 380)
-    box = QPlainTextEdit(message)
-    box.setReadOnly(True)
-    ok = QPushButton("OK")
-    ok.clicked.connect(window.accept)
-    layout = QVBoxLayout(window)
-    layout.addWidget(box)
-    layout.addWidget(ok, 0, Qt.AlignCenter)
-    window.exec()
-
-
-def show_balloon(widget, problem):
-    """Small balloon, under a widget, with why what was typed or clicked is not accepted."""
-    QToolTip.showText(widget.mapToGlobal(widget.rect().bottomLeft()), without_field_name(problem), widget)
-
-
-@contextmanager
-def wait_cursor():
-    QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
-    try:
-        yield
-    finally:
-        QApplication.restoreOverrideCursor()
-
 
 # The plot and the fractions.
 
@@ -683,7 +289,7 @@ class PlotCard(QFrame):
         run, names = self.view.run, parse_selected_fractions(self.selected_field.text())
         missing = [name for name in names if name not in run.names]
         if missing:
-            show_balloon(self.selected_field, f"Not in this file: {', '.join(missing)}")
+            qt_widgets.show_balloon(self.selected_field, f"Not in this file: {', '.join(missing)}")
         self.select(set(names) & set(run.names))
 
     def select(self, names):
@@ -833,7 +439,7 @@ class ImportOptionsDialog(QDialog):
         options, problem = import_options(header, self.separator_field.text() if separator == "Other" else separator,
                                           self.encoding_choice.currentText())
         if problem:
-            warn(self, "Import Options", problem)
+            qt_widgets.warn(self, "Import Options", problem)
             return
         self.options = options
         self.accept()
@@ -930,8 +536,8 @@ class GeneralOptions(QFrame):
             switch.clicked.connect(lambda checked, kind=kind: self.curves_clicked.emit(kind, ""))
         self.pick_row = row("Pick Found Ones (nm)", self.wavelengths)
         self.pick_row.layout().addWidget(self.pick)
-        return (section("CURVES"), self.uv, self.pick_row, *self.kind_switches.values(),
-                row(QPushButton("Manual Curve Edit")))
+        self.edit_button = QPushButton("Manual Curve Edit")
+        return (section("CURVES"), self.uv, self.pick_row, *self.kind_switches.values(), row(self.edit_button))
 
     def figure_rows(self):
         self.width_field = NumberField(DEFAULT_WIDTH_CM, lambda text: self.size_problem(), 52)
@@ -965,8 +571,10 @@ class GeneralOptions(QFrame):
         if curves_of(table).empty:
             return
         _, all_on, *kinds = self.choices()
-        still_on = options_still_on(table, kept_wavelengths(self.wavelengths.chosen, self.wavelengths.found), all_on, *kinds)
-        self.wavelengths.show_chosen(still_on["wavelengths"])
+        # The wavelengths may have been changed by hand.
+        found = table_wavelengths(curves_of(table))
+        still_on = options_still_on(table, kept_wavelengths(self.wavelengths.chosen, found), all_on, *kinds)
+        self.wavelengths.set_wavelengths(found, still_on["wavelengths"])
         self.uv.setChecked(still_on["all_wavelengths"])
         for switch, name in zip(self.kind_switches.values(), ("plot_grad", "plot_cond", "plot_frac")):
             switch.setChecked(still_on[name])
@@ -976,7 +584,7 @@ class GeneralOptions(QFrame):
         problem = output_problem(self.pdf.isChecked(), self.png.isChecked())
         if problem:
             box.setChecked(True)
-            show_balloon(box, problem)
+            qt_widgets.show_balloon(box, problem)
 
     def size_problem(self):
         return figure_size_problem(self.dpi_field.text(), self.width_field.text(), self.height_field.text())
@@ -1013,35 +621,6 @@ def top_bar(plot_button):
 
 
 # The bottom: the other options, in the whole width.
-
-class ListButton(QPushButton):
-    """A button that opens a list of curves, each one with a mark, after some commands (e.g. "—")."""
-    item_clicked = Signal(str, bool)
-    command_clicked = Signal(str)
-
-    def __init__(self):
-        super().__init__(choice_button_text([]))
-        self.setMenu(QMenu(self))
-        self.setFixedWidth(300)
-        self.shown = None
-
-    def show_items(self, commands, labels, marked, text):
-        # The list is made again only when it changes: this can be called by a click on it.
-        if self.shown != (commands, labels):
-            self.shown = (commands, labels)
-            self.menu().clear()
-            for command in commands:
-                self.menu().addAction(command, lambda command=command: self.command_clicked.emit(command))
-            for label in labels:
-                # A single "&" would underline the next letter instead of being shown.
-                action = self.menu().addAction(label.replace("&", "&&"))
-                action.setCheckable(True)
-                action.setData(label)
-                action.triggered.connect(lambda checked, label=label: self.item_clicked.emit(label, checked))
-        for action in self.menu().actions():
-            action.setChecked(action.data() in marked)
-        self.setText(text.replace("&", "&&"))
-
 
 class YAxisColumn(QWidget):
     """The options of a y axis, with the list of its x axis over them ("Any Columns as X or Y")."""
@@ -1179,40 +758,27 @@ class AxesCard(Card):
                 'raw_col_names': self.file_names.isChecked(), 'second_y_axis_distance': self.distance_field.value()}
 
 
-class PickValuesDialog(QDialog):
-    """Window "Pick Values": the values of the curves of text, to mark the selected ones. After OK, chosen has the marked ones."""
+class SelectedFormats:
+    """The buttons of the formats of the selected values of a block, each one on only with its "Show Selected", and what was chosen
+    in their windows. changed is the signal of the block."""
 
-    def __init__(self, parent, names, chosen):
-        super().__init__(parent)
-        self.setWindowTitle("Pick Values")
-        self.resize(340, 420)
-        self.chosen = chosen
-        self.list = QListWidget()
-        for name in names:
-            item = QListWidgetItem(name)
-            item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if name in chosen else Qt.Unchecked)
-            self.list.addItem(item)
-        select_all, deselect_all = QPushButton("Select All"), QPushButton("Deselect All")
-        select_all.clicked.connect(lambda: self.mark(Qt.Checked))
-        deselect_all.clicked.connect(lambda: self.mark(Qt.Unchecked))
-        self.ok_button, cancel_button = QPushButton("OK"), QPushButton("Cancel")
-        self.ok_button.clicked.connect(self.ok)
-        cancel_button.clicked.connect(self.reject)
-        layout = QVBoxLayout(self)
-        for widget in (row(select_all, deselect_all), self.list, row(self.ok_button, cancel_button)):
-            layout.addWidget(widget)
+    def __init__(self, names_switch, marks_switch, changed):
+        self.values = dict(SELECTED_FORMAT_DEFAULTS)
+        self.changed = changed
+        self.names_button, self.marks_button = QPushButton("Name Selected Format"), QPushButton("Mark Selected Format")
+        for button, switch, window in ((self.names_button, names_switch, NamesFormat),
+                                       (self.marks_button, marks_switch, MarksFormat)):
+            button.setEnabled(switch.isChecked())
+            switch.toggled.connect(button.setEnabled)
+            button.clicked.connect(lambda checked, button=button, window=window: self.open(window(button.window(), self.values)))
 
-    def items(self):
-        return [self.list.item(position) for position in range(self.list.count())]
+    def open(self, window):
+        if window.exec():
+            self.values = window.values
+            self.changed.emit()
 
-    def mark(self, state):
-        for item in self.items():
-            item.setCheckState(state)
-
-    def ok(self):
-        self.chosen = [item.text() for item in self.items() if item.checkState() == Qt.Checked]
-        self.accept()
+    def settings(self):
+        return selected_format_settings(self.values)
 
 
 class FractionsCard(Card):
@@ -1223,11 +789,11 @@ class FractionsCard(Card):
         self.names_all, self.names_selected = check("Show All", True), check("Show Selected")
         self.marks_all, self.marks_selected = check("Show All"), check("Show Selected", True)
         self.marks_low = check("Low Marks for the Others", True)
+        self.formats = SelectedFormats(self.names_selected, self.marks_selected, self.changed)
         self.selected_field = disabled(field('', 260))
         self.all_files_button = QPushButton("Use in All Files")
-        self.fill(grid(("Fraction Names:", self.names_all, self.names_selected, disabled(QPushButton("Name Selected Format"))),
-                       ("Fraction Marks:", self.marks_all, self.marks_selected, disabled(QPushButton("Mark Selected Format")),
-                        self.marks_low)),
+        self.fill(grid(("Fraction Names:", self.names_all, self.names_selected, self.formats.names_button),
+                       ("Fraction Marks:", self.marks_all, self.marks_selected, self.formats.marks_button, self.marks_low)),
                   row("Selected Fractions (this file):", self.selected_field, self.all_files_button))
         self.marks_all.toggled.connect(lambda checked: self.marks_low.setEnabled(not checked))
 
@@ -1237,7 +803,7 @@ class FractionsCard(Card):
         return {'fraction_names_auto': self.names_all.isChecked(), 'frac_names_selected': self.names_selected.isChecked(),
                 'frac_marks_all': self.marks_all.isChecked() or low, 'frac_marks_selected': self.marks_selected.isChecked(),
                 'cat_bar_height': LOW_MARK_HEIGHT if low else mark_height,
-                'cat_bar_opacity': LOW_MARK_OPACITY if low else mark_opacity}
+                'cat_bar_opacity': LOW_MARK_OPACITY if low else mark_opacity, **self.formats.settings()}
 
 
 class FormatCard(Card):
@@ -1264,7 +830,7 @@ class FormatCard(Card):
         self.line_size.accepted.connect(self.sizes_changed)
         self.bar_width.accepted.connect(self.sizes_changed)
         self.label_fields = [disabled(field('', 230)) for _ in range(4)]
-        self.by_file_button = QPushButton("Axis Labels By File")
+        self.format_button, self.by_file_button = QPushButton("Manual Curve Format"), QPushButton("Axis Labels By File")
         x_label, *y_labels = self.label_fields
         self.legend_size = font_size_field("Legend Font Size", 8, True)
         self.legend_columns = NumberField(4, legend_columns_problem)
@@ -1274,7 +840,7 @@ class FormatCard(Card):
                   section("GRAPHIC"),
                   row("Graphic Font:", self.graphic_font, "Label XY Size:", self.label_size, self.graphic_bold),
                   row("Ticks Size:", self.ticks_size, self.set_line_size, self.line_size, "Bar Width (% X Interval):",
-                      self.bar_width, QPushButton("Manual Curve Format")),
+                      self.bar_width, self.format_button),
                   section("AXIS LABELS"),
                   grid(("X Label:", x_label, "", self.by_file_button),
                        ("Y1 Label:", y_labels[0], "Y2 Label:", y_labels[1], "Y3 Label:", y_labels[2])),
@@ -1319,6 +885,7 @@ class TextValuesCard(Card):
         self.marks_all, self.marks_selected = check("Show All", True), check("Show Selected")
         self.selected_field = disabled(field('', 260))
         self.pick_button = disabled(QPushButton("Pick Values"))
+        self.formats = SelectedFormats(self.names_selected, self.marks_selected, self.changed)
         self.selected_field.editingFinished.connect(self.selected_changed)
         for switch in (self.names_selected, self.marks_selected):
             switch.clicked.connect(lambda checked: self.enable_selected())
@@ -1328,8 +895,8 @@ class TextValuesCard(Card):
                         "Name Distance (% Mark Height):", self.distance),
                        ("Name Height Oscillate (%):", self.oscillate, "Name Horizontal Shift (% X Interval):", self.shift)),
                   section("PRESENTATION"),
-                  grid(("Names:", self.names_all, self.names_selected, disabled(QPushButton("Name Selected Format"))),
-                       ("Marks:", self.marks_all, self.marks_selected, disabled(QPushButton("Mark Selected Format")))),
+                  grid(("Names:", self.names_all, self.names_selected, self.formats.names_button),
+                       ("Marks:", self.marks_all, self.marks_selected, self.formats.marks_button)),
                   row("Selected Values:", self.selected_field, self.pick_button))
 
     def has_selected(self):
@@ -1349,7 +916,7 @@ class TextValuesCard(Card):
                                  'frac_marks_all': self.marks_all.isChecked(),
                                  'frac_marks_selected': self.marks_selected.isChecked(),
                                  'cat_bar_height': self.mark_height.value() / 100,
-                                 'cat_bar_opacity': self.mark_opacity.value() / 100}}
+                                 'cat_bar_opacity': self.mark_opacity.value() / 100, **self.formats.settings()}}
 
 
 def data_card():
@@ -1431,8 +998,10 @@ class PrototypeWindow(QMainWindow):
         for axis_column in axes.columns:
             number = axis_column.axis.number
             axis_column.unit_changed.connect(self.write_units)
-            axis_column.text.toggled.connect(lambda checked, number=number: self.change(
-                self.folder.choose_type, number, "cat" if checked else "num"))
+            # A click on the one already chosen counts too: it sets all the curves of the axis again.
+            for button, axis_type in ((axis_column.numeric, "num"), (axis_column.text, "cat")):
+                button.clicked.connect(lambda checked, number=number, axis_type=axis_type: self.change(
+                    self.folder.choose_type, number, axis_type))
             axis_column.curves.item_clicked.connect(lambda label, on, number=number: self.choose_y(number, label, on))
             axis_column.curves.command_clicked.connect(lambda command, number=number: self.change(
                 self.folder.clear_y, number) if command == NO_CHOICE else self.change(self.folder.choose_default))
@@ -1444,6 +1013,9 @@ class PrototypeWindow(QMainWindow):
         self.fractions.all_files_button.clicked.connect(self.select_in_all_files)
         self.text_values.selected_changed.connect(self.use_selected_values)
         self.text_values.pick_button.clicked.connect(self.pick_values)
+        options.edit_button.clicked.connect(self.edit_curves)
+        self.format.format_button.clicked.connect(self.format_curves)
+        self.format.by_file_button.clicked.connect(self.edit_labels)
 
     def plot_area(self):
         """The files, the plot and, on the right, the general options."""
@@ -1489,7 +1061,6 @@ class PrototypeWindow(QMainWindow):
         with wait_cursor():
             self.folder = Folder(path, self.import_options, self.settings, self.folder.selected() if same else None)
         folder = self.folder
-        folder.selected_values = self.text_values.selected_field.text()
         self.options.source_field.setText(path)
         self.options.refresh_button.setEnabled(True)
         self.options.wavelengths.set_wavelengths(folder.wavelengths, default_wavelengths(folder.wavelengths))
@@ -1502,11 +1073,11 @@ class PrototypeWindow(QMainWindow):
 
         message = folder_message(folder.unreadable, folder.file_count)
         if folder.unreadable:
-            show_report(self, "Source folder report", message)
+            qt_widgets.show_report(self, "Source folder report", message)
         elif folder.file_count == 0:
-            warn(self, "Source folder", message)
+            qt_widgets.warn(self, "Source folder", message)
         else:
-            inform(self, "Source folder", message)
+            qt_widgets.inform(self, "Source folder", message)
 
     # The options that write in the table of the folder.
 
@@ -1537,7 +1108,9 @@ class PrototypeWindow(QMainWindow):
 
     def use_file_units(self, on):
         self.settings.use_file_units = on
-        self.write_units()
+        self.folder.write_units(start_again=True)
+        self.show_table()
+        self.refresh()
 
     def write_units(self):
         self.folder.write_units()
@@ -1572,7 +1145,7 @@ class PrototypeWindow(QMainWindow):
             run.selected = self.plot_card.view.run.selected & set(run.names)
 
     def use_selected_values(self):
-        self.folder.selected_values = self.text_values.selected_field.text()
+        self.folder.choose_selected_values(self.text_values.selected_field.text())
         self.refresh()
 
     def pick_values(self):
@@ -1580,12 +1153,73 @@ class PrototypeWindow(QMainWindow):
         names = folder_fractions(table[text_rows(table, False)], self.folder.data)
         problem = fractions_list_problem(names, False)
         if problem:
-            warn(self, "Pick Values", problem)
+            qt_widgets.warn(self, "Pick Values", problem)
             return
         dialog = PickValuesDialog(self, names, parse_selected_fractions(self.text_values.selected_field.text()))
         if dialog.exec():
             self.text_values.selected_field.setText(",".join(dialog.chosen))
             self.use_selected_values()
+
+    # The windows to edit by hand.
+
+    def has_curves(self, title):
+        """False, with a warning, with nothing to edit."""
+        if shown_rows(self.folder.table, COLUMN if self.folder.with_groups else CURVE).empty:
+            qt_widgets.warn(self, title, "Choose a Source folder with curves first")
+            return False
+        return True
+
+    def edit_curves(self):
+        """"Manual Curve Edit". After OK, a warning tells the curves that the x unit typed there leaves out of the plot (none with
+        the groups, which do not use it)."""
+        if not self.has_curves("Manual Curve Edit"):
+            return
+        axes = self.axes
+        window = ManualEdit(self, self.folder, lambda table: screen_choice_rows(table, *self.options.choices()),
+                            axes.x_unit_box.currentText(), axes.convert_field.text().strip() if axes.convert.isChecked() else "")
+        if not window.exec():
+            return
+        old_units = self.folder.table["user_x_unit"]
+        self.use_edited_table(window.draft.table, True, window.x_unit)
+        if self.folder.with_groups:
+            return
+        left_out = self.folder.left_out(self.config()[0], self.folder.table["user_x_unit"] != old_units)
+        if left_out:
+            qt_widgets.warn(self, "X unit", "\n".join(
+                [f"Not plotted: the x unit is not the one of Plot Only With X in ({window.x_unit})", *left_out]))
+
+    def format_curves(self):
+        """"Manual Curve Format"."""
+        if self.has_curves("Manual Curve Format"):
+            window = ManualFormat(self, self.folder)
+            if window.exec():
+                self.use_edited_table(window.draft.table, False, self.axes.x_unit_box.currentText())
+
+    def use_edited_table(self, table, edited, x_unit):
+        """The table of one of the windows is the one of the folder, and the main window follows it."""
+        self.folder.use_edited_table(table, edited)
+        self.text_values.selected_field.setText(self.settings.selected_values)
+        self.axes.show_x_units(table_x_units(self.folder.table), x_unit)
+        if not self.folder.with_groups:
+            self.options.follow_table(self.folder.table)
+        self.show_table()
+        self.show_file()
+
+    def edit_labels(self):
+        """"Axis Labels By File". "Use File Y Names" and "Use File Units" are there too, with the same marks."""
+        labels = self.folder.labels(self.config()[0])
+        if not labels:
+            qt_widgets.warn(self, "Axis Labels By File", "Choose a Source folder with curves first")
+            return
+        switches = []
+        for switch in (self.axes.file_names, self.axes.file_units):
+            switches.append(check(switch.text(), switch.isChecked()))
+            switches[-1].clicked.connect(switch.click)
+            switches[-1].clicked.connect(lambda: window.show_labels(self.folder.labels(self.config()[0])))
+        window = AxisLabelsByFile(self, labels, *switches)
+        if window.exec():
+            self.folder.write_labels(window.new_labels())
+            self.refresh()
 
     # The plot.
 
@@ -1637,18 +1271,18 @@ class PrototypeWindow(QMainWindow):
     def plot(self):
         """PLOT: save the plots of all the files in the Destination folder."""
         if folders_missing(bool(self.folder.path), bool(self.destination)):
-            warn(self, "No folder", "Choose the Source and Destination folders")
+            qt_widgets.warn(self, "No folder", "Choose the Source and Destination folders")
             return
         problem = self.typed_problem()
         if problem:
-            warn(self, "Not accepted", problem)
+            qt_widgets.warn(self, "Not accepted", problem)
             return
         cfg, problem = self.config(**self.options.output(), import_options=self.import_options)
         if problem:
-            warn(self, "Nothing to plot", problem[0].upper() + problem[1:])
+            qt_widgets.warn(self, "Nothing to plot", problem[0].upper() + problem[1:])
             return
         if not self.folder.with_groups and nothing_to_plot(self.folder.table):
-            warn(self, "Nothing to plot", "Choose a wavelength, Plot All Unique UV or another curve")
+            qt_widgets.warn(self, "Nothing to plot", "Choose a wavelength, Plot All Unique UV or another curve")
             return
         with wait_cursor():
             failures, warnings = check_and_process_files_to_plot(cfg, self.folder.path, self.destination,
@@ -1656,7 +1290,7 @@ class PrototypeWindow(QMainWindow):
         # The notes about the x unit come first in the warnings of the report.
         text = report_text(failures, [("X unit", note) for note in self.axes.x_unit()[2]] + warnings)
         if text:
-            show_report(self, "Plot report", text)
+            qt_widgets.show_report(self, "Plot report", text)
 
 
 def main():

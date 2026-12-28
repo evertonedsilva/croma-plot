@@ -10,10 +10,12 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_hex
 
 from gui_rules import (curve_label, fill_axis_types, fill_bar_sizes, fill_column_full_names, fill_default_axes,
-                       fill_full_names, fill_line_sizes, fill_typed_units, fill_x_units, forget_drawings_of_axis,
-                       has_x_column, in_y_axis, mark_axis, named_rows, NO_CHOICE, screen_choice_rows, set_x_column,
-                       standard_rows, text_rows, turn_on_x, use_own_x, Y_AXES)
-from plotting import chroma_plotting, default_labels, edited_labels, fraction_name, is_non_fraction
+                       fill_full_names, fill_line_sizes, fill_new_fractions, fill_selected_fractions, fill_typed_units,
+                       fill_x_units, forget_drawings_of_axis, has_x_column, in_y_axis, mark_axis, named_rows, NO_CHOICE,
+                       screen_choice_rows, selected_fractions_text, set_x_column, standard_rows, text_rows, turn_on_x,
+                       use_own_x, Y_AXES)
+from plotting import (chroma_plotting, default_labels, edited_labels, fraction_name, is_non_fraction,
+                      parse_selected_fractions, plotted_rows)
 from reader import (AXIS_LABEL_COLUMNS, COLUMN, column_before, column_key, CURVE, curves_of, ImportOptions,
                     NO_UNIT, scan_folder, table_wavelengths)
 
@@ -66,7 +68,7 @@ class Run:
     def draw(self, folder, cfg, problem=None):
         """Make the figure with the settings (PlotConfig) and the table of the folder, unless it is already the one of them.
         problem is why the settings cannot be used, or None."""
-        made_with = (cfg, problem, self.selected_names(), folder.version, folder.selected_values)
+        made_with = (cfg, problem, self.selected_names(), folder.version)
         if not self.file or self.drawn_with == made_with:
             return
         self.drawn_with = made_with
@@ -181,6 +183,7 @@ class TableSettings:
     free_x: bool = False  # "Any Columns as X or Y"
     bar_width: str = "80"
     line_size: str = ""  # "Set All Line Sizes To"; "" while it is off
+    selected_values: str = ""  # "Selected Values": the ones of the curves of text that are not fractions
 
 
 class Folder:
@@ -202,7 +205,9 @@ class Folder:
         self.rows = {}  # (free_x, curve) -> what rows_of gives, the same
         self.shown = (None, None)  # (version, what axis_labels gives for the three axes)
         self.labels_shown = (None, None)  # ((version, settings), what labels gives)
-        self.selected_values = ""  # "Selected Values": the ones of the curves of text that are not fractions
+        # After the first OK in "Manual Curve Edit", the units and the names are the ones of that window: the options no longer
+        # change them, until a folder is read again.
+        self.edited = False
         self.wavelengths = table_wavelengths(curves_of(self.table))
         self.files = sorted(self.data, key=str.lower)
         self.runs = {file: new_run(file, self.table[self.table["file"] == file], self.data[file],
@@ -211,15 +216,45 @@ class Folder:
     def selected(self):
         return {file: run.selected for file, run in self.runs.items()}
 
-    def table_to_plot(self, file=None):
-        """The table for the plot of a file, or of all of them, with the selected values of each curve of text."""
-        table = self.table if file is None else self.table[self.table["file"] == file]
-        table = table.copy() if self.with_groups else curves_of(table).copy()
+    def with_selected(self, table):
+        """A copy of rows of the table with the selected fractions of each file, that are in its Run."""
         names = {run.file: ",".join(run.selected_names()) for run in self.runs.values()}
-        fractions, others = text_rows(table, True), text_rows(table, False)
-        table["user_selected_fractions"] = table["file"].map(names).where(fractions, "")
-        table.loc[others, "user_selected_fractions"] = self.selected_values
+        fractions = text_rows(table, True)
+        table = table.copy()
+        table.loc[fractions, "user_selected_fractions"] = table.loc[fractions, "file"].map(names).fillna("")
         return table
+
+    def table_to_plot(self, file=None):
+        """The table for the plot of a file, or of all of them."""
+        table = self.table if file is None else self.table[self.table["file"] == file]
+        return self.with_selected(table if self.with_groups else curves_of(table))
+
+    def choose_selected_values(self, text):
+        """The values typed in "Selected Values", for all the curves of text that are not fractions."""
+        self.settings.selected_values = text
+        fill_selected_fractions(self.table, text, False)
+        self.version += 1
+
+    def use_edited_table(self, table, edited):
+        """OK in "Manual Curve Edit" (edited) or in "Manual Curve Format": their table is the one of the folder."""
+        self.edited = self.edited or edited
+        fill_new_fractions(self.table, table, self.settings.selected_values, False)
+        self.table = table
+        text = selected_fractions_text(table, False)
+        if text is not None:
+            self.settings.selected_values = text
+        # A curve that became a fraction, or stopped being one, changes the fractions of its file.
+        for file in self.files:
+            rows = table[table["file"] == file]
+            texts = rows.loc[rows["user_kind"] == "Fraction", "user_selected_fractions"]
+            self.runs[file] = new_run(file, rows, self.data[file], parse_selected_fractions(",".join(texts)))
+        self.show_groups()
+
+    def left_out(self, cfg, rows):
+        """The curves of the rows (True or False, one for each) that are on and that the x unit of the plot leaves out."""
+        on = self.table[rows & self.table["user_enabled"].astype(bool)]
+        return [f"{row.file}: {row.user_full_name_curve} ({row.user_x_unit})" for row in on.itertuples()
+                if row.Index not in plotted_rows(cfg, self.table, row.file)[0].index]
 
     # The curves that are on, the units and the names.
 
@@ -231,27 +266,33 @@ class Folder:
             self.table["user_enabled"] = chosen
             self.forget_groups()
             self.write_line_sizes()
+            self.choose_selected_values(self.settings.selected_values)
         else:
             self.table.loc[rows, "user_enabled"] = chosen[rows]
         self.write_units()
 
     def write_x_units(self, x_unit, correct_all):
         """The unit of the x axis of each curve, and then its name (see fill_x_units and fill_full_names)."""
-        fill_x_units(self.table, x_unit, correct_all)
-        fill_full_names(self.table)
+        fill_x_units(self.table, x_unit, correct_all, not self.edited)
+        if not self.edited:
+            fill_full_names(self.table)
         self.version += 1
 
-    def write_units(self):
+    def write_units(self, start_again=False):
         """The unit of each curve, its type and the size of its bars. The unit and the type typed for an axis look for its curves
-        in the table, so the axes that the plot gives are written then."""
+        in the table, so the axes that the plot gives are written then. start_again: the units are again the ones of the option
+        "Use File Units", also after "Manual Curve Edit"."""
         if any(axis.type == "cat" or (axis.correct_unit and axis.unit.strip()) for axis in self.settings.y_axes):
             self.write_default_axes()
         # The groups always take the units of the files: they do not use the kinds.
         fill_typed_units(self.table, [{"correct_all_checked": axis.correct_unit, "unit": axis.unit}
                                       for axis in self.settings.y_axes],
-                         self.settings.use_file_units or self.with_groups)
-        fill_column_full_names(self.table)
+                         self.settings.use_file_units or self.with_groups, start_again or not self.edited)
+        if not self.edited:
+            fill_column_full_names(self.table)
+        before = self.table.copy()
         fill_axis_types(self.table, [{"type": axis.type} for axis in self.settings.y_axes])
+        fill_new_fractions(before, self.table, self.settings.selected_values, False)
         fill_bar_sizes(self.table, self.settings.bar_width)
         self.version += 1
 
@@ -458,6 +499,14 @@ class Folder:
                     default_labels(cfg, rows, file), edited_labels(rows, file))]
             self.labels_shown = ((self.version, used), found)
         return self.labels_shown[1]
+
+    def write_labels(self, new_labels):
+        """The labels of "Axis Labels By File": file -> [X, Y1, Y2, Y3], as labels gives them. Only the changed ones are written."""
+        for file, texts in new_labels.items():
+            for column, text, shown in zip(AXIS_LABEL_COLUMNS, texts, self.labels_shown[1][file]):
+                if text != shown:
+                    self.table.loc[self.table["file"] == file, column] = text.strip()
+        self.version += 1
 
     def write_label(self, axis, text):
         """The label of an axis (0 is X, 1 is Y1...) in all the files; "" is the one of the plot."""

@@ -10,10 +10,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no window on the screen
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import plotting  # noqa: E402
+import qt_manual_windows  # noqa: E402
 import qt_prototype  # noqa: E402
+import qt_widgets  # noqa: E402
 from config import PlotConfig  # noqa: E402
 from folder_model import DEFAULT_CHOICE, Folder  # noqa: E402
-from qt_prototype import ImportOptionsDialog, PickValuesDialog, PrototypeWindow  # noqa: E402
+from qt_manual_windows import (AxisLabelsByFile, ManualEdit, ManualFormat, MarksFormat, NamesFormat,  # noqa: E402
+                               PickValuesDialog)
+from qt_prototype import ImportOptionsDialog, PrototypeWindow  # noqa: E402
 from reader import ImportOptions, NO_UNIT  # noqa: E402
 
 # An example with UV, gradient, conductivity and fractions.
@@ -152,8 +156,8 @@ def window(app, folders, monkeypatch):
     window = PrototypeWindow()
     window.messages = []
     for name in ("warn", "inform", "show_report"):
-        monkeypatch.setattr(qt_prototype, name, lambda parent, title, message: window.messages.append(message))
-    monkeypatch.setattr(qt_prototype, "show_balloon", lambda widget, problem: window.messages.append(problem))
+        monkeypatch.setattr(qt_widgets, name, lambda parent, title, message: window.messages.append(message))
+    monkeypatch.setattr(qt_widgets, "show_balloon", lambda widget, problem: window.messages.append(problem))
     yield window
     window.plot_card.redraw_timer.stop()
     window.deleteLater()
@@ -642,3 +646,274 @@ def test_the_options_stay_when_another_folder_is_chosen(window, folders, monkeyp
     window.read_folder(str(another))
     run = preview(window)
     assert len(run.curves) == 1 and run.figure.axes[0].get_lines()[0].get_linewidth() == 4
+
+
+# The windows to edit by hand.
+
+def with_window(monkeypatch, kind, steps, ok=True):
+    """The next window of the kind (a class) that opens is given to steps, and then closed with OK or Cancel."""
+    def run(window):
+        steps(window)
+        (window.ok_button if ok else window.cancel_button).click()
+        return window.result()
+
+    monkeypatch.setattr(kind, "exec", run)
+
+
+def line_of(window, name):
+    """(its rows, values and fields) of the curve with the name in "Manual Curve Edit"."""
+    return next(line for line in window.lines.values()
+                if next(iter(line[2].values())).text() == name)
+
+
+def cell(window, name, place):
+    """The widget of the row of a curve in a column of "Manual Curve Edit" ("switch", "axes", "group", "pick"...)."""
+    first = next(iter(line_of(window, name)[2].values()))
+    line = window.rows.getItemPosition(window.rows.indexOf(first))[0]
+    return window.rows.itemAtPosition(line, 0 if place == "switch" else window.places[place]).widget()
+
+
+def shown_text(button):
+    return button.text().removesuffix("   ▾")
+
+
+def curve_names(window):
+    return [next(iter(fields.values())).text() for _, _, fields in window.lines.values()]
+
+
+def test_the_windows_with_no_folder_warn(window):
+    for button in (window.options.edit_button, window.format.format_button, window.format.by_file_button):
+        button.click()
+    assert window.messages == ["Choose a Source folder with curves first"] * 3
+
+
+def test_manual_curve_edit_changes_a_curve_and_cancel_changes_nothing(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        assert curve_names(manual) == ["UV 1_280 ml", "Cond ml"]
+        _, _, fields = line_of(manual, "UV 1_280 ml")
+        fields["user_wavelength"].setText("254")
+        fields["user_unit"].setText("AU")
+
+    with_window(monkeypatch, ManualEdit, steps, ok=False)
+    window.options.edit_button.click()
+    assert "Absorbance 280nm (mAU)" in y_labels(preview(window))
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert "Absorbance 254nm (AU)" in y_labels(preview(window))
+    assert window.options.wavelengths.found == ["254"]
+    # The units typed by hand stay, until "Use File Units" is clicked.
+    window.options.gradient.click()
+    assert "(AU)" in y_labels(preview(window))
+    window.axes.file_units.click()
+    assert "(mAU)" in y_labels(preview(window))
+
+
+def test_manual_curve_edit_by_file_and_its_buttons(window, folders, monkeypatch):
+    (folders[0] / "bad.txt").write_text("only\ntext\nhere", encoding="latin-1")
+    (folders[0] / "other.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        manual.file_button.click()
+        assert len(manual.lines) == 4
+        assert any("Not read" in label.text() for label in manual.findChildren(qt_manual_windows.QLabel))
+        first = next(iter(manual.lines.values()))[2]
+        first["user_full_name_curve"].setText("Mine")
+        manual.curve_button.click()
+        assert "As in Files" in curve_names(manual)
+        manual.suggest_button.click()
+        assert curve_names(manual) == ["UV 1_280", "Cond"]
+        manual.reset_button.click()
+        assert curve_names(manual) == ["UV 1_280 ml", "Cond ml"]
+        manual.file_button.click()
+        # The switch of a file turns all its curves off, and on again.
+        file = next(switch for switch in manual.findChildren(qt_widgets.Switch) if switch.text() == "File: other.txt")
+        file.click()
+        assert not manual.all_switch.isChecked()
+        assert not next(iter(manual.lines.values()))[2]["user_unit"].isEnabled()
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert "nothing to plot" in window.folder.runs["other.txt"].problem or window.tabs.names[window.tabs.current] != "other.txt"
+    assert not window.folder.table.loc[window.folder.table["file"] == "other.txt", "user_enabled"].any()
+
+
+def test_the_type_of_manual_curve_edit_follows_the_kind_and_can_be_chosen(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        fields, pick = line_of(manual, "Cond ml")[2], cell(manual, "Cond ml", "pick")
+        kind, data_type = fields["user_kind"], fields["user_data_type"]
+        assert (data_type.currentText(), pick.isEnabled(), fields["user_wavelength"].isEnabled()) == ("Numeric", False, False)
+        kind.setCurrentText("Fraction")
+        assert (data_type.currentText(), pick.isEnabled()) == ("Text", True)
+        kind.setCurrentText("Conductivity")
+        assert (data_type.currentText(), pick.isEnabled()) == ("Numeric", False)
+        kind.setCurrentText("Fraction")
+
+        with_window(monkeypatch, PickValuesDialog, lambda dialog: dialog.items()[2].setCheckState(qt_prototype.Qt.Checked))
+        pick.click()
+        assert fields["user_selected_fractions"].text() == "2.5"
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    run = window.plot_card.view.run
+    assert len(run.fractions) == 10 and run.selected_names() == ["2.5"]
+    assert window.fractions.selected_field.text() == "2.5" and len(window.plot_card.buttons) == 10
+
+
+def test_manual_curve_edit_chooses_the_y_axes(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        axes = cell(manual, "Cond ml", "axes")
+        assert [shown_text(cell(manual, name, "axes")) for name in curve_names(manual)] == ["Y1", "Y2"]
+        click_item(axes, "Y1")
+        assert shown_text(axes) == "Y1, Y2"
+        click_item(axes, "Y2")
+        assert shown_text(axes) == "Y1"
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    run = preview(window)
+    assert len(run.figure.axes) == 1 and len(run.curves) == 2
+
+
+@pytest.mark.parametrize("chosen, warned", [("ml", True), ("min", False)])
+def test_manual_curve_edit_chooses_the_x_unit_and_tells_the_curves_left_out(window, folders, monkeypatch, chosen, warned):
+    choose(monkeypatch, window, folders)
+    window.messages.clear()
+
+    def steps(manual):
+        line_of(manual, "Cond ml")[2]["user_x_unit"].setText("min")
+        assert any("X unit is min, not ml" in label.text() for label, *_ in manual.obs)
+        assert manual.x_units() == ["ml", "min", "—"]
+        manual.x_unit_box.addItem("min")
+        manual.x_unit_box.setCurrentText(chosen)
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert window.axes.x_unit_box.currentText() == chosen
+    assert [text.splitlines()[1:] for text in window.messages] == ([["run.asc: Cond ml (min)"]] if warned else [])
+
+
+def test_the_groups_of_manual_curve_edit(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.axes.any_columns.click()
+    for column, label in zip(window.axes.columns, ("Col B (mAU)", "Col D (mS/cm)")):
+        click_item(column.curves, label)
+
+    def steps(manual):
+        group = cell(manual, "UV 1_280", "group")
+        assert shown_text(group) == "Col B (mAU)" and shown_text(cell(manual, "UV 1_280", "axes")) == "Y1"
+        assert not cell(manual, "Col B", "group").isEnabled()
+        # Only an X: it is not a curve.
+        assert not line_of(manual, "UV 1_280")[2]["user_kind"].isEnabled()
+        assert line_of(manual, "Col B")[2]["user_kind"].isEnabled()
+        group.menu().aboutToShow.emit()
+        click_item(group, "Col D (mS/cm)")
+        assert shown_text(group) == "Col B (mAU) +1" and shown_text(cell(manual, "Cond", "group")) == "—"
+        click_item(cell(manual, "UV 1_280", "axes"), "Y2")
+        assert [shown_text(cell(manual, name, "axes")) for name in ("UV 1_280", "Col B", "Col D")] == ["Y2"] * 3
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert "+1" in window.axes.columns[1].curves.text() and len(preview(window).curves) == 2
+
+
+def test_manual_curve_format_changes_how_a_curve_is_drawn(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        name, data_type, draw_as, color, size, style = manual.lines[0]
+        name.setText("My curve")
+        name.textEdited.emit("My curve")
+        monkeypatch.setattr(qt_manual_windows.QColorDialog, "getColor", lambda *args: qt_manual_windows.QColor("#123456"))
+        click_item(color, "Choose...")
+        size_field = size.findChildren(qt_manual_windows.QLineEdit)[0]
+        size_field.setText("2.5")
+        size_field.textEdited.emit("2.5")
+        style.setCurrentIndex(style.findData("dotted"))
+        style.activated.emit(style.currentIndex())
+        # Another drawing has its own size and styles.
+        other = manual.lines[1]
+        click_choice(other[2], "Point")
+        assert other[4].findChildren(qt_manual_windows.QLineEdit)[0].text() == "3" and other[5].findData("^") >= 0
+        click_choice(other[2], "Bar")
+        assert not other[5].isEnabled()
+        click_choice(other[2], "Line")
+
+    with_window(monkeypatch, ManualFormat, steps)
+    window.format.format_button.click()
+    window.axes.file_names.click()
+    run = preview(window)
+    line = run.figure.axes[0].get_lines()[0]
+    assert (line.get_color(), line.get_linewidth(), line.get_label()) == ("#123456", 2.5, "My curve")
+    assert line.get_linestyle() not in ("-", "None")
+
+
+def test_manual_curve_format_does_not_close_with_a_wrong_size_and_locks_the_curves_off(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    manual = ManualFormat(window, window.folder)
+    size = manual.lines[0][4].findChildren(qt_manual_windows.QLineEdit)[0]
+    size.setText("0")
+    size.textEdited.emit("0")
+    manual.ok_button.click()
+    assert "UV 1_280 (mAU): Size must be above 0" in window.messages[-1] and not manual.result()
+    switch = manual.rows.itemAtPosition(1, 0).widget()
+    switch.click()
+    assert not size.isEnabled() and not manual.lines[0][5].isEnabled()
+    manual.ok_button.click()
+    assert manual.result()
+
+
+def test_the_formats_of_the_selected_values(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    window.plot_card.toggle_fraction(2)
+    formats = window.fractions.formats
+    assert not formats.names_button.isEnabled() and formats.marks_button.isEnabled()
+    window.fractions.names_selected.click()
+
+    def marks(dialog):
+        dialog.fields["selected_bar_height"].setText("50")
+        assert not dialog.fields["selected_line_size"].isEnabled()
+        dialog.units["bar_unit"].setCurrentText("pt")
+        assert dialog.fields["selected_bar_width"].text() == "10"
+
+    with_window(monkeypatch, MarksFormat, marks)
+    formats.marks_button.click()
+    with_window(monkeypatch, NamesFormat, lambda dialog: dialog.fields["selected_label_size"].setText("5"))
+    formats.names_button.click()
+    axes = preview(window).figure.axes[0]
+    low, high = axes.get_ylim()
+    assert round(max(bar.get_height() for bar in axes.patches) / (high - low), 2) == 0.5
+    assert [text.get_fontsize() for text in axes.texts if text.get_text() == "A2"] == [5]
+
+    dialog = NamesFormat(window, formats.values)
+    dialog.fields["selected_label_size"].setText("abc")
+    dialog.ok_button.click()
+    assert "Size must be a number" in window.messages[-1] and not dialog.result()
+
+
+def test_the_labels_of_the_axes_by_file(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
+
+    def steps(dialog):
+        x, y1, _, y3 = dialog.fields["run.asc"]
+        assert (x.text(), y3.isEnabled()) == ("Elution (mL)", False)
+        x.setText("My X")
+        names = next(switch for switch in dialog.findChildren(qt_widgets.Switch) if switch.text() == "Use File Y Names")
+        names.click()
+        assert (x.text(), y1.text()) == ("My X", "UV 1_280 (mAU)")
+
+    with_window(monkeypatch, AxisLabelsByFile, steps)
+    window.format.by_file_button.click()
+    assert window.axes.file_names.isChecked()
+    assert preview(window).file == "other.txt" and preview(window).figure.axes[0].get_xlabel() == "Elution (mL)"
+    window.tabs.current = 1
+    window.show_file()
+    assert window.plot_card.view.run.figure.axes[0].get_xlabel() == "My X"
+    assert window.format.label_fields[0].text() == "" and window.format.label_fields[0].placeholderText()
