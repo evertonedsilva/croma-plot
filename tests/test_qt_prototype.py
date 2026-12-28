@@ -11,27 +11,43 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import plotting  # noqa: E402
 import qt_prototype  # noqa: E402
-from qt_prototype import Folder, ImportOptionsDialog, PlotOptions, PrototypeWindow  # noqa: E402
-from reader import ImportOptions  # noqa: E402
+from config import PlotConfig  # noqa: E402
+from folder_model import DEFAULT_CHOICE, Folder  # noqa: E402
+from qt_prototype import ImportOptionsDialog, PickValuesDialog, PrototypeWindow  # noqa: E402
+from reader import ImportOptions, NO_UNIT  # noqa: E402
 
 # An example with UV, gradient, conductivity and fractions.
 FULL_EXAMPLE = "HiTrap Chelating HP 5mL.txt"
-ALL_ON = PlotOptions(x_unit="ml")
 WITH_UNITS = "UV 1_280\t\tCond\t\nml\tmAU\tml\tmS/cm\n" + "\n".join(f"{i},0\t{i * 10},0\t{i},0\t{i},5" for i in range(10))
 TWO_WAVELENGTHS = "UV 1_280\t\tUV 2_254\t\nml\tmAU\tml\tmAU\n" + "\n".join(f"{i},0\t{i * 10},0\t{i},0\t{i},5" for i in range(10))
+WITH_FRACTIONS = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
+    f"{i},0\t{i * 10},0\t{i},0\t{'Waste' if i == 9 else f'A{i}'}" for i in range(10))
 WITHOUT_UNITS = "Run:10_UV1_280nm\tRun:10_UV1_280nm\n" + "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
+NO_NAMES = "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
 
 
 @pytest.fixture(scope="module")
-def full_folder(tmp_path_factory):
+def full_path(tmp_path_factory):
     folder = tmp_path_factory.mktemp("full")
     shutil.copy(os.path.join("examples", FULL_EXAMPLE), folder)
     return str(folder)
 
 
+def draw(folder, uv=True, gradient=True, conductivity=True, fractions=True, **settings):
+    """The run of the example, with the switches of the curves as given."""
+    folder.choose_curves(((), uv, gradient, conductivity, fractions))
+    cfg = PlotConfig(x_unit="ml", all_wavelengths=uv, plot_grad=gradient, plot_cond=conductivity, plot_frac=fractions,
+                     **{"frac_marks_selected": True, **settings})
+    run = folder.runs[FULL_EXAMPLE]
+    run.draw(folder, cfg)
+    return run
+
+
 @pytest.fixture
-def run(full_folder):
-    return Folder(full_folder).runs[FULL_EXAMPLE]
+def folder(full_path):
+    folder = Folder(full_path)
+    folder.write_x_units("ml", False)
+    return folder
 
 
 def y_labels(run):
@@ -43,81 +59,76 @@ def bars(run):
     return sum(len(axes.patches) for axes in run.figure.axes)
 
 
-def test_every_kind_of_curve_is_plotted_with_all_the_switches_on(run):
-    run.draw(ALL_ON)
-
+def test_every_kind_of_curve_is_plotted_with_all_the_switches_on(folder):
+    run = draw(folder)
     assert len(run.curves) == 3
     assert all(name in y_labels(run) for name in ("Absorbance", "Gradient", "Conductivity"))
     assert bars(run) > 0
 
 
 @pytest.mark.parametrize("option, name", [("uv", "Abs"), ("gradient", "Gradient"), ("conductivity", "Conductivity")])
-def test_a_switch_off_takes_its_curve_out_of_the_plot(run, option, name):
-    run.draw(PlotOptions(x_unit="ml", **{option: False}))
-
+def test_a_switch_off_takes_its_curve_out_of_the_plot(folder, option, name):
+    run = draw(folder, **{option: False})
     assert len(run.curves) == 2
     assert name not in y_labels(run)
 
 
-def test_the_switch_of_the_fractions_off_takes_out_their_bars_and_names(run):
-    run.draw(PlotOptions(x_unit="ml", fractions=False))
-
+def test_the_switch_of_the_fractions_off_takes_out_their_bars_and_names(folder):
+    run = draw(folder, fractions=False)
     assert len(run.curves) == 3
     assert bars(run) == 0
     assert not any(axes.texts for axes in run.figure.axes)
 
 
-def test_with_all_the_switches_off_there_is_a_message_and_the_plot_comes_back(run):
-    run.draw(PlotOptions(uv=False, gradient=False, conductivity=False, fractions=False, x_unit="ml"))
+def test_with_all_the_switches_off_there_is_a_message_and_the_plot_comes_back(folder):
+    run = draw(folder, False, False, False, False)
     assert run.figure is None
     assert "nothing to plot" in run.problem
     assert run.curves == []
 
-    run.draw(ALL_ON)
+    draw(folder)
     assert run.figure is not None
     assert run.problem == ""
 
 
-def test_a_selected_fraction_has_one_more_bar_and_stays_selected_with_the_switch_off_and_on(run):
-    run.draw(ALL_ON)
+def test_a_selected_fraction_has_one_more_bar_and_stays_selected_with_the_switch_off_and_on(folder):
+    run = draw(folder)
     before = bars(run)
     run.selected = {run.fractions[3].name}
-    run.draw(ALL_ON)
+    draw(folder)
     assert bars(run) == before + 1
 
-    run.draw(PlotOptions(x_unit="ml", fractions=False))
-    run.draw(ALL_ON)
+    draw(folder, fractions=False)
+    draw(folder)
     assert bars(run) == before + 1
 
 
-def test_the_tubes_have_their_colors_before_the_plot(run):
+def test_the_tubes_have_their_colors_before_the_plot(folder):
     # The tints come from the file, not from the curves in the plot.
+    run = folder.runs[FULL_EXAMPLE]
     assert run.figure is None
     assert max(fraction.tint for fraction in run.fractions) == 1
 
 
-def test_the_same_options_do_not_draw_the_plot_again(run):
-    run.draw(ALL_ON)
+def test_the_same_settings_and_table_do_not_draw_the_plot_again(folder):
+    run = draw(folder)
     figure = run.figure
-    run.draw(ALL_ON)
+    run.draw(folder, PlotConfig(x_unit="ml", frac_marks_selected=True, wavelengths=("280",)))
+    run.draw(folder, run.drawn_with[0])
     assert run.figure is figure
+    folder.write_label(0, "Volume")
+    run.draw(folder, run.drawn_with[0])
+    assert run.figure is not figure and run.figure.axes[0].get_xlabel() == "Volume"
 
 
-def test_the_figure_has_the_size_and_the_language_of_the_options(run):
-    run.draw(PlotOptions(x_unit="ml", width_cm=10, height_cm=8, lang="pt"))
-
-    width, height = run.figure.get_size_inches()
-    assert (round(width / 0.3937, 2), round(height / 0.3937, 2)) == (10, 8)
-    assert run.figure.axes[0].get_xlabel() == "Eluição (mL)"
-
-
-def test_a_folder_with_no_x_unit_is_plotted(tmp_path):
-    (tmp_path / "run.asc").write_text(WITHOUT_UNITS, encoding="latin-1")
-    folder = Folder(str(tmp_path))
-    run = folder.runs["run.asc"]
-    run.draw(PlotOptions(x_unit=folder.x_unit("—")))
-    assert run.problem == ""
-    assert len(run.curves) == 1
+def test_the_fraction_under_the_cursor_follows_the_conversion_of_the_x_axis(folder):
+    run = draw(folder)
+    fraction = run.fractions[5]
+    middle = (fraction.start + fraction.end) / 2
+    assert run.fraction_at(middle) == 5
+    draw(folder, convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
+    assert run.x_unit == "min"
+    assert run.fraction_at(middle / 0.5) == 5
 
 
 # The window.
@@ -157,6 +168,27 @@ def choose(monkeypatch, window, folders, text=WITH_UNITS, name="run.asc"):
         button.click()
 
 
+def click_choice(box, text):
+    """Choose the text in a box, as a click does."""
+    box.setCurrentText(text)
+    box.textActivated.emit(text)
+
+
+def box_texts(box):
+    return [box.itemText(position) for position in range(box.count())]
+
+
+def click_item(button, label):
+    """Click on a curve, or on a command, of the list of a button."""
+    next(action for action in button.menu().actions() if action.text() == label).trigger()
+
+
+def type_in(field, text):
+    field.setText(text)
+    field.setModified(True)
+    field.editingFinished.emit()
+
+
 def saved(folders):
     return sorted(path.name for path in folders[1].iterdir())
 
@@ -177,7 +209,7 @@ def test_canceling_the_choice_of_a_folder_changes_nothing(window, monkeypatch):
     monkeypatch.setattr(qt_prototype.QFileDialog, "getExistingDirectory", lambda *args: "")
     window.options.source_button.click()
     window.options.destination_button.click()
-    assert window.folder is None and window.destination == "" and window.messages == []
+    assert window.folder.path == "" and window.destination == "" and window.messages == []
 
 
 def test_choosing_the_source_shows_the_first_file(window, folders, monkeypatch):
@@ -282,15 +314,13 @@ def test_the_language_changes_the_preview(window, folders, monkeypatch):
 
 
 def test_refresh_reads_the_folder_again_with_the_open_file_and_the_selected_fractions(window, folders, monkeypatch):
-    with_fractions = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
-        f"{i},0\t{i * 10},0\t{i},0\tA{i}" for i in range(10))
     (folders[0] / "a.txt").write_text(WITH_UNITS, encoding="latin-1")
-    choose(monkeypatch, window, folders, with_fractions)
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
     window.tabs.current = 1
     window.show_file()
     window.plot_card.toggle_fraction(2)
 
-    (folders[0] / "run.asc").write_text(with_fractions.replace("280", "254"), encoding="latin-1")
+    (folders[0] / "run.asc").write_text(WITH_FRACTIONS.replace("280", "254"), encoding="latin-1")
     window.options.refresh_button.click()
     assert window.plot_card.view.run.file == "run.asc"
     assert window.plot_card.selected_field.text() == "A2"
@@ -300,10 +330,10 @@ def test_refresh_reads_the_folder_again_with_the_open_file_and_the_selected_frac
 def test_the_x_unit_box_chooses_the_files_that_are_plotted(window, folders, monkeypatch):
     (folders[0] / "time.txt").write_text(WITH_UNITS.replace("ml", "min"), encoding="latin-1")
     choose(monkeypatch, window, folders)
-    assert [window.x_unit_box.itemText(i) for i in range(window.x_unit_box.count())] == ["ml", "min", "—"]
+    assert box_texts(window.axes.x_unit_box) == ["ml", "min", "—"]
     assert window.plot_card.view.run.problem == ""
 
-    window.x_unit_box.setCurrentText("min")
+    click_choice(window.axes.x_unit_box, "min")
     assert "not min" in preview(window).problem
 
 
@@ -348,3 +378,267 @@ def test_plot_saves_what_the_preview_shows(window, folders, monkeypatch):
 
     run = preview(window)
     assert calls[0] == ("HiTrap Chelating HP 5mL", bars(run), len(run.figure.axes))
+
+
+# The blocks under the plot.
+
+def test_a_folder_with_no_x_unit_is_plotted_with_the_unit_locked(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITHOUT_UNITS)
+    axes = window.axes
+    assert (axes.correct_x.isChecked(), axes.correct_x.isEnabled(), axes.x_unit_box.isEnabled()) == (True, False, False)
+    assert axes.correct_x_field.text() == NO_UNIT
+    assert preview(window).figure.axes[0].get_xlabel() == "Elution"
+    type_in(axes.correct_x_field, "ml")
+    assert preview(window).figure.axes[0].get_xlabel() == "Elution (mL)"
+
+
+def test_correct_all_x_units_and_the_box_has_its_unit_again_after_it(window, folders, monkeypatch):
+    (folders[0] / "time.txt").write_text(WITH_UNITS.replace("ml", "min"), encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    click_choice(axes.x_unit_box, "min")
+    axes.correct_x.click()
+    type_in(axes.correct_x_field, "CV")
+    assert preview(window).figure.axes[0].get_xlabel() == "Elution (CV)"
+    axes.correct_x.click()
+    assert axes.x_unit_box.currentText() == "min"
+    assert set(window.folder.table["user_x_unit"]) == {"ml", "min", ""}
+
+
+def test_the_conversion_changes_the_x_axis_and_a_wrong_factor_is_told(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    axes.convert.click()
+    run = preview(window)
+    assert run.figure.axes[0].get_xlabel() == "Elution (min)"
+    assert run.curves[0].x.max() == 18
+    type_in(axes.factor_field, "abc")
+    assert "factor must be a number" in preview(window).problem
+    window.plot_button.click()
+    assert "factor must be a number" in window.messages[-1] and saved(folders) == []
+
+
+def test_typed_limits_are_the_ones_of_the_plot_and_have_to_be_in_order(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    limits = window.axes.x_limits
+    assert not limits.fields[0].isEnabled()
+    for custom in limits.custom:
+        custom.click()
+    for field, text in zip(limits.fields, ("2", "6")):
+        type_in(field, text)
+    assert preview(window).figure.axes[0].get_xlim() == (2, 6)
+    type_in(limits.fields[1], "1")
+    assert window.messages[-1] == "X min has to be less than X max"
+    assert limits.fields[1].text() == "160"
+
+    y_limits = window.axes.columns[0].limits
+    y_limits.custom[1].click()
+    type_in(y_limits.fields[1], "500")
+    assert preview(window).figure.axes[0].get_ylim()[1] == 500
+
+
+def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_them(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    y1, y2, y3 = (column.curves for column in window.axes.columns)
+    assert ["280" in y1.text(), "Cond" in y2.text(), "Select here" in y3.text()] == [True] * 3
+
+    click_item(y2, "Cond (mS/cm)")
+    assert not window.options.conductivity.isChecked()
+    assert len(preview(window).curves) == 1
+
+    click_item(y1, "Cond (mS/cm)")
+    assert window.options.conductivity.isChecked()
+    run = preview(window)
+    assert len(run.figure.axes) == 1 and len(run.curves) == 2
+
+    click_item(y1, "—")
+    assert not window.options.uv.isChecked() and not window.options.conductivity.isChecked()
+    assert "nothing to plot" in preview(window).problem
+
+
+def test_a_switch_of_the_curves_changes_the_lists(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.options.conductivity.click()
+    assert "Select here" in window.axes.columns[1].curves.text()
+
+
+def test_a_curve_with_no_type_can_be_plotted_from_the_lists(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, NO_NAMES)
+    assert "nothing to plot" in preview(window).problem
+    y1 = window.axes.columns[0].curves
+    click_item(y1, y1.menu().actions()[1].text())
+    assert len(preview(window).curves) == 1
+
+
+def test_the_unit_and_the_type_of_a_y_axis(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    y1 = window.axes.columns[0]
+    y1.correct.click()
+    type_in(y1.unit_field, "AU")
+    assert "(AU)" in y_labels(preview(window))
+    y1.correct.click()
+    assert "(mAU)" in y_labels(preview(window))
+
+    y1.text.click()
+    run = preview(window)
+    assert len(run.curves) == 1 and bars(run) > 0
+    y1.numeric.click()
+    assert len(preview(window).curves) == 2
+
+
+def test_the_names_and_the_units_of_the_file(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_UNITS.replace("mS/cm", "S/m"))
+    assert "Conductivity (mS/cm)" in y_labels(preview(window))
+    window.axes.file_units.click()
+    assert "Conductivity (S/m)" in y_labels(preview(window))
+    window.axes.file_names.click()
+    assert "Cond (S/m)" in y_labels(preview(window))
+
+
+def test_any_columns_as_x_or_y_starts_as_the_pairs_and_each_mode_keeps_its_axes(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    axes.any_columns.click()
+    y1 = axes.columns[0]
+    assert y1.x_box.currentText() == DEFAULT_CHOICE and DEFAULT_CHOICE in y1.curves.text()
+    assert not window.options.uv.isEnabled()
+    assert len(preview(window).curves) == 2
+
+    labels = box_texts(y1.x_box)[2:]
+    _, _, cond_x, cond = labels  # the columns in the order of the file: x, y, x, y
+    click_item(y1.curves, cond)
+    assert y1.x_box.currentText() == cond_x
+    run = preview(window)
+    assert len(run.curves) == 1 and window.folder.with_groups
+
+    # The absorbance against the conductivity.
+    click_choice(y1.x_box, cond)
+    assert preview(window).curves[0].x.max() == 9.5
+
+    axes.pairs.click()
+    assert len(preview(window).curves) == 2 and window.options.uv.isEnabled()
+    axes.any_columns.click()
+    assert y1.x_box.currentText() == cond and len(preview(window).curves) == 1
+    window.plot_button.click()
+    assert saved(folders) == ["run.pdf", "run.png"]
+
+    click_item(y1.curves, DEFAULT_CHOICE)
+    assert not window.folder.with_groups and len(preview(window).curves) == 2
+
+
+def test_a_group_with_no_x_column_is_told(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.axes.any_columns.click()
+    y1 = window.axes.columns[0]
+    click_item(y1.curves, box_texts(y1.x_box)[3])
+    click_choice(y1.x_box, "—")
+    assert "choose a column for X1" in preview(window).problem
+
+
+def test_the_marks_of_the_fractions(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    window.plot_card.toggle_fraction(2)
+    fractions = window.fractions
+
+    def heights():
+        axes = preview(window).figure.axes[0]
+        low, high = axes.get_ylim()
+        return sorted({round(bar.get_height() / (high - low), 3) for bar in axes.patches})
+
+    assert heights() == [0.025, 0.2]
+    fractions.marks_low.click()
+    assert heights() == [0.2] and bars(preview(window)) == 1
+    fractions.marks_all.click()
+    fractions.marks_selected.click()
+    type_in(window.text_values.mark_height, "30")
+    assert heights() == [0.3] and bars(preview(window)) == 9
+    fractions.names_all.click()
+    assert not any(axes.texts for axes in preview(window).figure.axes)
+    fractions.names_selected.click()
+    assert [text.get_text() for text in preview(window).figure.axes[0].texts] == ["A2"]
+
+
+def test_the_selected_fractions_can_be_typed_and_used_in_all_the_files(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_FRACTIONS.replace("A3", "B3"), encoding="latin-1")
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    field = window.fractions.selected_field
+    type_in(field, "A1, B3, A3, Waste")
+    assert window.messages[-1] == "Not in this file: A3"
+    assert field.text() == "A1,B3,Waste"
+    assert [button.isChecked() for button in window.plot_card.buttons[:4]] == [False, True, False, True]
+    window.fractions.all_files_button.click()
+    assert window.folder.runs["run.asc"].selected_names() == ["A1", "Waste"]
+
+
+def test_the_format_of_the_plot(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    card = window.format
+    card.title_italic.click()
+    type_in(card.title_size, "20")
+    type_in(card.label_size, "14")
+    card.graphic_bold.click()
+    card.set_line_size.click()
+    type_in(card.line_size, "3")
+    type_in(card.legend_columns, "1")
+    axes = preview(window).figure.axes
+    title = next(one.title for one in axes if one.get_title())
+    assert (title.get_size(), title.get_style()) == (20, "italic")
+    assert (axes[0].xaxis.label.get_size(), axes[0].xaxis.label.get_weight()) == (14, "normal")
+    assert axes[0].get_lines()[0].get_linewidth() == 3
+    type_in(card.ticks_size, "500")
+    assert card.ticks_size.text() == "8" and "between" in window.messages[-1]
+
+
+def test_the_labels_of_the_axes_show_the_defaults_and_can_be_edited(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_UNITS.replace("280", "254"), encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    x, y1, y2, y3 = window.format.label_fields
+    assert (x.text(), y1.text(), y2.text()) == ("Elution (mL)", "", "Conductivity (mS/cm)")
+    assert y1.placeholderText() and not y3.isEnabled()
+
+    # A field that was only visited changes nothing.
+    y1.editingFinished.emit()
+    assert "254" in y_labels(preview(window))
+    type_in(y1, "My UV")
+    assert "My UV" in y_labels(preview(window))
+    window.options.portuguese.click()
+    preview(window)
+    assert (x.text(), y1.text()) == ("Eluição (mL)", "My UV")
+    type_in(y1, "")
+    assert "Absorbância 254nm" in y_labels(preview(window))
+
+
+def test_the_selected_values_of_the_curves_of_text(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.axes.columns[1].text.click()  # the conductivity as text
+    card = window.text_values
+    assert not card.pick_button.isEnabled()
+    card.marks_all.click()
+    card.marks_selected.click()
+    window.plot_button.click()
+    assert window.messages[-1] == "Values list is empty"
+
+    def click(dialog):
+        dialog.mark(qt_prototype.Qt.Unchecked)
+        for item in dialog.items()[1:3]:
+            item.setCheckState(qt_prototype.Qt.Checked)
+        dialog.ok_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(PickValuesDialog, "exec", click)
+    card.pick_button.click()
+    assert card.selected_field.text() == "1.5,2.5"
+    assert bars(preview(window)) == 2
+
+
+def test_the_options_stay_when_another_folder_is_chosen(window, folders, monkeypatch, tmp_path):
+    choose(monkeypatch, window, folders)
+    window.options.conductivity.click()
+    window.format.set_line_size.click()
+    type_in(window.format.line_size, "4")
+    another = tmp_path / "another"
+    another.mkdir()
+    (another / "new.txt").write_text(WITH_UNITS, encoding="latin-1")
+    window.read_folder(str(another))
+    run = preview(window)
+    assert len(run.curves) == 1 and run.figure.axes[0].get_lines()[0].get_linewidth() == 4
