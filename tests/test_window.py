@@ -660,18 +660,36 @@ def test_data_shows_the_first_rows_of_the_open_file_with_the_letters_and_the_hea
     (folders[0] / "other.txt").write_text(WITH_FRACTIONS, encoding="latin-1")
     choose(monkeypatch, window, folders, many)
     data = window.data
-    assert data.table.columnCount() == 0  # closed: not made yet
+    assert not data.body.isHidden()  # it starts open
 
     def texts(line):
         return [data.table.item(line, column).text() for column in range(data.table.columnCount())]
 
-    data.button.click()
     assert data.table.horizontalHeaderItem(3).text() == "D: Fraction" and texts(9) == ["9.0", "90.0", "9.0", "Waste"]
     window.tabs.current = 1
     window.show_file()
     assert [data.table.horizontalHeaderItem(column).text() for column in (0, 1)] == ["A: UV 1_280 ml", "B: mAU"]
     assert data.table.rowCount() == 40 and texts(1) == ["1.0", "1.5"]
     assert "run.asc" in data.hint.text()
+    data.button.click()
+    assert data.body.isHidden()
+
+
+def test_data_shows_the_file_chosen_in_its_list_and_the_plot_stays(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_FRACTIONS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    data, run = window.data, preview(window)
+    assert box_texts(data.file_box) == ["other.txt", "run.asc"] and data.file_box.currentText() == "other.txt"
+    click_choice(data.file_box, "run.asc")
+    assert "run.asc" in data.hint.text() and data.table.horizontalHeaderItem(0).text() == "A: UV 1_280 ml"
+    assert preview(window) is run and window.tabs.current == 0
+    window.show_file()  # as after a window to edit by hand: the same file is open
+    assert data.file_box.currentText() == "run.asc"
+    window.tabs.current = 1
+    window.show_file()
+    window.tabs.current = 0
+    window.show_file()
+    assert data.file_box.currentText() == "other.txt" and "other.txt" in data.hint.text()
 
 
 # The windows to edit by hand.

@@ -84,7 +84,7 @@ The window has these groups of options:
 | Fractions | Which fractions have names and marks, the selected fractions of the open file and their format. **Use in All Files** selects them in the other files too, and **Low Marks for the Others** gives a low mark to the ones that are not selected |
 | Format | Fonts, sizes, labels of the axes and legend |
 | Text Values | Size of the marks and names of the fractions and of the other curves of text, and, only for the other curves, which values have names and marks |
-| Data Visualization | The first 40 rows of the open file, only to see them |
+| Data Visualization | The first 40 rows of the open file, or of another one chosen in its list, only to see them |
 
 These buttons open other windows:
 

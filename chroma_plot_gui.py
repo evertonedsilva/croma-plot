@@ -931,13 +931,17 @@ class TextValuesCard(Card):
 
 
 class DataCard(Card):
-    """The block "Data Visualization": the first rows of the file in the preview, only to see them."""
+    """The block "Data Visualization": the first rows of a file, only to see them: the one in the preview, until another
+    one is chosen in the list."""
     ROWS = 40
 
     def __init__(self):
         super().__init__("Data Visualization")
-        self.source = None  # (folder, file) of the file in the preview; None with none
+        self.preview = None  # (folder, file) of the file in the preview; None with none
+        self.source = None  # the one chosen to be in the table
         self.shown = None  # the source that the table has
+        self.file_box = disabled(choice(width=300))
+        self.file_box.textActivated.connect(self.choose_file)
         self.hint = named(QLabel(), 'hint')
         self.table = QTableWidget()
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -949,7 +953,7 @@ class DataCard(Card):
         self.table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.table.horizontalHeader().setHighlightSections(False)
         self.table.setFixedHeight(330)
-        self.fill(self.hint, self.table)
+        self.fill(row("File:", self.file_box), self.hint, self.table, opened=True)
 
     def show_body(self, opened):
         super().show_body(opened)
@@ -957,7 +961,22 @@ class DataCard(Card):
             self.fill_table()
 
     def show_file(self, folder, file):
-        self.source = (folder, file) if file else None
+        """The file in the preview. The same one again, e.g. after an edit by hand, keeps the file chosen in the list."""
+        preview = (folder, file) if file else None
+        if preview is not None and preview == self.preview:
+            return
+        self.preview = self.source = preview
+        self.file_box.clear()
+        self.file_box.addItems(folder.files)
+        self.file_box.setCurrentText(file)
+        self.file_box.setEnabled(bool(file))
+        self.show_source()
+
+    def choose_file(self, file):
+        self.source = (self.preview[0], file)
+        self.show_source()
+
+    def show_source(self):
         # A file can have many columns: the table is made only while it is seen.
         if not self.body.isHidden():
             self.fill_table()
