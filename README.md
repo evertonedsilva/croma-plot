@@ -21,6 +21,7 @@ publication-ready plots. One possible use is the runs exported from ÄKTA system
   - or typed by hand, replacing the one of the files
   - or converted to another unit with a flow factor (e.g. ml to min)
   - a file with no unit is shown as `NaN`
+- Shows the plot of each file while you change the options, with the values of the curves under the cursor
 - Axis limits and labels, fonts, sizes, legend and the look of each curve set from the interface
 - Names, types and units of the curves can be edited, in all the files or only in one
 - English or Portuguese labels
@@ -65,23 +66,25 @@ python chroma_plot_gui.py
 ![Window of the program](docs/window.png)
 
 1. Choose the **Source** folder (the exported `.txt`, `.asc` or `.csv` files). A message says how
-   many files were read, and the wavelength and unit boxes are filled from them.
+   many files were read, each one has a tab with its plot, and the wavelength and unit boxes are filled from them.
 2. Choose the **Destination** folder (where the plots are saved).
 3. Keep **Plot All Unique UV**, or choose the wavelengths in **Pick Found Ones**.
-4. Adjust the options (see below) and click **PLOT**.
-5. If a file was not plotted or has warnings, a report window opens.
+4. Click the fractions to select, on their tubes or on the plot: the darker the tube, the higher the mean absorbance.
+5. Adjust the options (see below) and click **PLOT**. The plots saved are as the ones shown.
+6. If a file was not plotted or has warnings, a report window opens.
 
 The window has these groups of options:
 
 | Group | What it sets |
 | --- | --- |
 | DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, **One Plot per Curve**, PDF, PNG and DPI |
-| PLOT OPTIONS | Figure size, language, **XY Pair Curves** or **Any Columns as X or Y**, names and units of the files, wavelengths and curves to plot |
-| GRAPHIC AXES | Limits and unit of each axis, and the curves of each y axis (and their x column, with **Any Columns as X or Y**) |
-| FRACTIONS | Which fractions have names and marks, the selected fractions and their format |
-| FORMAT | Fonts, sizes, labels of the axes and legend |
-| TEXT VALUES | Size of the marks and names of the fractions and of the other curves of text, and, only for the other curves, the same options as FRACTIONS |
-| DATA VISUALIZATION | The first 40 rows of a file, only to see them |
+| CURVES | Wavelengths and curves to plot |
+| FIGURE | Figure size and language |
+| Graphic Axes | **XY Pair Curves** or **Any Columns as X or Y**, names and units of the files, limits and unit of each axis, and the curves of each y axis (and their x column, with **Any Columns as X or Y**) |
+| Fractions | Which fractions have names and marks, the selected fractions of the open file and their format. **Use in All Files** selects them in the other files too, and **Low Marks for the Others** gives a low mark to the ones that are not selected |
+| Format | Fonts, sizes, labels of the axes and legend |
+| Text Values | Size of the marks and names of the fractions and of the other curves of text, and, only for the other curves, which values have names and marks |
+| Data Visualization | The first 40 rows of the open file, only to see them |
 
 These buttons open other windows:
 
@@ -90,7 +93,7 @@ These buttons open other windows:
 | Manual Curve Edit | Name, type, wavelength and units of each curve, and the selected values of each curve of text |
 | Manual Curve Format | Name, color, size and style of each curve, drawn as a line, points or bars |
 | Name Selected Format, Mark Selected Format | How the names and the marks of the selected values are drawn |
-| Pick Fractions, Pick Values | Marks the selected values in a list with the ones of the files |
+| Pick Values | Marks the selected values in a list with the ones of the files |
 | Import Options | Header lines, separator (tab, comma, semicolon, space or other) and encoding of the files |
 | Axis Labels By File | The labels of the axes of each file, and whether they have the names and units of the files |
 
@@ -149,8 +152,11 @@ python tests/update_reference_images.py
 
 | File | Purpose |
 | --- | --- |
-| `chroma_plot_gui.py` | Main window (Tkinter): each block is a class |
+| `chroma_plot_gui.py` | Main window (PySide6): each block is a class |
 | `manual_windows.py` | The windows that the buttons open |
+| `qt_widgets.py` | The pieces of the windows: colors, switches, fields and messages |
+| `folder_model.py` | The files of the Source folder, the table that the options change and the plot of each file |
+| `edit_model.py` | What Manual Curve Edit and Manual Curve Format change |
 | `gui_rules.py` | What the windows calculate and check |
 | `plotting.py` | Plotting |
 | `reader.py` | Reads exported files and finds the curve columns |

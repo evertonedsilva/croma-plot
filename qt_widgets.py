@@ -1,4 +1,4 @@
-"""The pieces that the new window and its smaller windows are made of: the colors, the switches, the fields and the messages."""
+"""The pieces that the main window and its smaller windows are made of: the colors, the switches, the fields and the messages."""
 from contextlib import contextmanager
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal

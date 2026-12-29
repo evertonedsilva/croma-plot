@@ -1,907 +1,945 @@
-"""Tests that open the main window and click on it, as the user does."""
-import time
-import tkinter
-from tkinter import ttk
+"""Tests of the main window: its files and plots with no window, and then the window, clicked as the user does."""
+import os
+import shutil
 
 import pytest
 
-import chroma_plot_gui
-import manual_windows
-import plotting
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no window on the screen
 
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+import chroma_plot_gui  # noqa: E402
+import manual_windows  # noqa: E402
+import plotting  # noqa: E402
+import qt_widgets  # noqa: E402
+from chroma_plot_gui import ImportOptionsDialog, MainWindow  # noqa: E402
+from config import PlotConfig  # noqa: E402
+from folder_model import DEFAULT_CHOICE, Folder  # noqa: E402
+from manual_windows import (AxisLabelsByFile, ManualEdit, ManualFormat, MarksFormat, NamesFormat,  # noqa: E402
+                            PickValuesDialog)
+from reader import ImportOptions, NO_UNIT  # noqa: E402
+
+
+# An example with UV, gradient, conductivity and fractions.
+FULL_EXAMPLE = "HiTrap Chelating HP 5mL.txt"
 WITH_UNITS = "UV 1_280\t\tCond\t\nml\tmAU\tml\tmS/cm\n" + "\n".join(f"{i},0\t{i * 10},0\t{i},0\t{i},5" for i in range(10))
-WITHOUT_UNITS = "Run:10_UV1_280nm\t\n" + "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
+TWO_WAVELENGTHS = "UV 1_280\t\tUV 2_254\t\nml\tmAU\tml\tmAU\n" + "\n".join(f"{i},0\t{i * 10},0\t{i},0\t{i},5" for i in range(10))
+WITH_FRACTIONS = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
+    f"{i},0\t{i * 10},0\t{i},0\t{'Waste' if i == 9 else f'A{i}'}" for i in range(10))
+WITHOUT_UNITS = "Run:10_UV1_280nm\tRun:10_UV1_280nm\n" + "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
+NO_NAMES = "\n".join(f"{i},0\t{i * 10},0" for i in range(10))
 
 
-def widgets(parent, kind):
-    """The widgets of a kind inside parent, at any depth, but not the ones of the other windows."""
-    found = []
-    for child in parent.winfo_children():
-        if not isinstance(child, (tkinter.Toplevel, tkinter.Menu)):
-            found += ([child] if isinstance(child, kind) else []) + widgets(child, kind)
-    return found
+@pytest.fixture(scope="module")
+def full_path(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("full")
+    shutil.copy(os.path.join("examples", FULL_EXAMPLE), folder)
+    return str(folder)
 
 
-def named(parent, kind, text):
-    """The widget of a kind inside parent with the text."""
-    return next(widget for widget in widgets(parent, kind) if widget.cget("text") == text)
-
-
-def open_tk():
-    """tkinter.Tk(), tried again when it fails: on Windows, with many windows opened one after the other, it sometimes
-    does not find its own files (auto.tcl). The program opens only one."""
-    for _ in range(5):
-        try:
-            return tkinter.Tk()
-        except tkinter.TclError:
-            time.sleep(0.5)
-    return tkinter.Tk()
+def draw(folder, uv=True, gradient=True, conductivity=True, fractions=True, **settings):
+    """The run of the example, with the switches of the curves as given."""
+    folder.choose_curves(((), uv, gradient, conductivity, fractions))
+    cfg = PlotConfig(x_unit="ml", all_wavelengths=uv, plot_grad=gradient, plot_cond=conductivity, plot_frac=fractions,
+                     **{"frac_marks_selected": True, **settings})
+    run = folder.runs[FULL_EXAMPLE]
+    run.draw(folder, cfg)
+    return run
 
 
 @pytest.fixture
-def use_window(tmp_path, monkeypatch):
-    """A function that writes a file with the text in the Source folder, opens the main window, chooses that folder
-    and calls steps(window) in place of the wait for the user. An error in a click fails the test."""
-    def use(text, steps):
-        (tmp_path / "run.asc").write_text(text, encoding="latin-1")
-        errors = []
+def folder(full_path):
+    folder = Folder(full_path)
+    folder.write_x_units("ml", False)
+    return folder
 
-        def click(window):
-            try:
-                named(window, tkinter.Button, "Source:").invoke()
-                steps(window)
-                window.update()
-            finally:
-                window.destroy()
 
-        monkeypatch.setattr(chroma_plot_gui, "Tk", open_tk)
-        monkeypatch.setattr(tkinter.Tk, "mainloop", click)
-        monkeypatch.setattr(tkinter.Tk, "report_callback_exception", lambda self, *error: errors.append(error[1]))
-        monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: str(tmp_path))
-        for name in ("showinfo", "showwarning"):
-            monkeypatch.setattr(chroma_plot_gui.messagebox, name, lambda *args, **kwargs: None)
-        chroma_plot_gui.create_interface()
-        assert errors == []
-    return use
+def y_labels(run):
+    return " ".join(axes.get_ylabel() for axes in run.figure.axes)
+
+
+def bars(run):
+    """How many bars the plot has: only the fractions have them."""
+    return sum(len(axes.patches) for axes in run.figure.axes)
+
+
+def test_every_kind_of_curve_is_plotted_with_all_the_switches_on(folder):
+    run = draw(folder)
+    assert len(run.curves) == 3
+    assert all(name in y_labels(run) for name in ("Absorbance", "Gradient", "Conductivity"))
+    assert bars(run) > 0
+
+
+@pytest.mark.parametrize("option, name", [("uv", "Abs"), ("gradient", "Gradient"), ("conductivity", "Conductivity")])
+def test_a_switch_off_takes_its_curve_out_of_the_plot(folder, option, name):
+    run = draw(folder, **{option: False})
+    assert len(run.curves) == 2
+    assert name not in y_labels(run)
+
+
+def test_the_switch_of_the_fractions_off_takes_out_their_bars_and_names(folder):
+    run = draw(folder, fractions=False)
+    assert len(run.curves) == 3
+    assert bars(run) == 0
+    assert not any(axes.texts for axes in run.figure.axes)
+
+
+def test_with_all_the_switches_off_there_is_a_message_and_the_plot_comes_back(folder):
+    run = draw(folder, False, False, False, False)
+    assert run.figure is None
+    assert "No curve of this file is on" in run.problem
+    assert run.curves == []
+
+    draw(folder)
+    assert run.figure is not None
+    assert run.problem == ""
+
+
+def test_a_selected_fraction_has_one_more_bar_and_stays_selected_with_the_switch_off_and_on(folder):
+    run = draw(folder)
+    before = bars(run)
+    run.selected = {run.fractions[3].name}
+    draw(folder)
+    assert bars(run) == before + 1
+
+    draw(folder, fractions=False)
+    draw(folder)
+    assert bars(run) == before + 1
+
+
+def test_the_tubes_have_their_colors_before_the_plot(folder):
+    # The tints come from the file, not from the curves in the plot.
+    run = folder.runs[FULL_EXAMPLE]
+    assert run.figure is None
+    assert max(fraction.tint for fraction in run.fractions) == 1
+
+
+def test_the_same_settings_and_table_do_not_draw_the_plot_again(folder):
+    run = draw(folder)
+    figure = run.figure
+    run.draw(folder, PlotConfig(x_unit="ml", frac_marks_selected=True, wavelengths=("280",)))
+    run.draw(folder, run.drawn_with[0])
+    assert run.figure is figure
+    folder.write_label(0, "Volume")
+    run.draw(folder, run.drawn_with[0])
+    assert run.figure is not figure and run.figure.axes[0].get_xlabel() == "Volume"
+
+
+def test_the_fraction_under_the_cursor_follows_the_conversion_of_the_x_axis(folder):
+    run = draw(folder)
+    fraction = run.fractions[5]
+    middle = (fraction.start + fraction.end) / 2
+    assert run.fraction_at(middle) == 5
+    draw(folder, convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
+    assert run.x_unit == "min"
+    assert run.fraction_at(middle / 0.5) == 5
+
+
+# The window.
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def folders(tmp_path):
+    source, destination = tmp_path / "source", tmp_path / "destination"
+    source.mkdir()
+    destination.mkdir()
+    return source, destination
+
+
+@pytest.fixture
+def window(app, folders, monkeypatch):
+    """The window with no folder yet. window.messages has the texts of the messages shown."""
+    window = MainWindow()
+    window.messages = []
+    for name in ("warn", "inform", "show_report"):
+        monkeypatch.setattr(qt_widgets, name, lambda parent, title, message: window.messages.append(message))
+    monkeypatch.setattr(qt_widgets, "show_balloon", lambda widget, problem: window.messages.append(problem))
+    yield window
+    window.plot_card.redraw_timer.stop()
+    window.deleteLater()
+
+
+def choose(monkeypatch, window, folders, text=WITH_UNITS, name="run.asc"):
+    """Write a file with the text in the Source folder and choose the two folders."""
+    source, destination = folders
+    (source / name).write_text(text, encoding="latin-1")
+    for button, folder in ((window.options.source_button, source), (window.options.destination_button, destination)):
+        monkeypatch.setattr(chroma_plot_gui.QFileDialog, "getExistingDirectory", lambda *args, folder=folder: str(folder))
+        button.click()
+
+
+def click_choice(box, text):
+    """Choose the text in a box, as a click does."""
+    box.setCurrentText(text)
+    box.textActivated.emit(text)
+
+
+def box_texts(box):
+    return [box.itemText(position) for position in range(box.count())]
+
+
+def click_item(button, label):
+    """Click on a curve, or on a command, of the list of a button."""
+    next(action for action in button.menu().actions() if action.text() == label).trigger()
+
+
+def type_in(field, text):
+    field.setText(text)
+    field.setModified(True)
+    field.editingFinished.emit()
+
+
+def saved(folders):
+    return sorted(path.name for path in folders[1].iterdir())
+
+
+def preview(window):
+    """The run in the preview, after the change of an option."""
+    window.plot_card.redraw_timer.stop()
+    window.plot_card.redraw()
+    return window.plot_card.view.run
+
+
+def test_plot_with_no_folder_warns(window):
+    window.plot_button.click()
+    assert window.messages == ["Choose the Source and Destination folders"]
+
+
+def test_canceling_the_choice_of_a_folder_changes_nothing(window, monkeypatch):
+    monkeypatch.setattr(chroma_plot_gui.QFileDialog, "getExistingDirectory", lambda *args: "")
+    window.options.source_button.click()
+    window.options.destination_button.click()
+    assert window.folder.path == "" and window.destination == "" and window.messages == []
+
+
+def test_choosing_the_source_shows_the_first_file(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
+
+    assert window.messages == ["2 files were read successfully"]
+    assert window.tabs.names == ["other.txt", "run.asc"]
+    assert window.plot_card.view.run.file == "other.txt"
+    assert len(window.plot_card.view.run.curves) == 2
+    assert window.options.source_field.text() == str(folders[0])
+
+
+def test_an_empty_folder_and_a_file_that_cannot_be_read_are_told(window, folders, monkeypatch):
+    monkeypatch.setattr(chroma_plot_gui.QFileDialog, "getExistingDirectory", lambda *args: str(folders[0]))
+    window.options.source_button.click()
+    assert "Empty folder" in window.messages[-1]
+    assert window.plot_card.view.run.problem == window.NO_FILES
+
+    (folders[0] / "bad.txt").write_text("only\ntext\nhere", encoding="latin-1")
+    window.options.refresh_button.click()
+    assert "Not read" in window.messages[-1] and "bad.txt" in window.messages[-1]
 
 
 @pytest.mark.parametrize("join", [False, True])
-def test_plot_saves_the_plot_with_the_values_read_with_the_folder(use_window, tmp_path, monkeypatch, join):
-    def steps(window):
-        # The files are read only when the folder is chosen, even with more than one plot.
-        monkeypatch.setattr(plotting, "read_export_file", lambda *args, **kwargs: pytest.fail("the file was read again"))
-        if join:
-            named(window, tkinter.Checkbutton, "Join All Files").invoke()
-        named(window, tkinter.Button, "Destination:").invoke()
-        named(window, tkinter.Button, "PLOT").invoke()
-        named(window, tkinter.Button, "PLOT").invoke()
-
-    use_window(WITH_UNITS, steps)
-    name = tmp_path.name if join else "run"
-    assert (tmp_path / f"{name}.png").exists() and (tmp_path / f"{name}.pdf").exists()
-
-
-def test_one_plot_for_each_curve_and_join_all_files_are_never_both_marked(use_window, tmp_path):
-    def steps(window):
-        join, separate = (named(window, tkinter.Checkbutton, text) for text in ("Join All Files", "One Plot per Curve"))
-
-        def marked():
-            return [bool(box.getvar(str(box["variable"]))) for box in (join, separate)]
-
-        assert marked() == [False, False]
-        separate.invoke()
-        join.invoke()
-        assert marked() == [True, False]
-        separate.invoke()
-        assert marked() == [False, True]
-        named(window, tkinter.Button, "Destination:").invoke()
-        named(window, tkinter.Button, "PLOT").invoke()
-
-    use_window(WITH_UNITS, steps)
-    assert sorted(path.name for path in tmp_path.glob("*.png")) == ["run - Cond.png", "run - UV 1_280.png"]
-    assert len(list(tmp_path.glob("*.pdf"))) == 2
-
-
-def test_data_shows_the_first_rows_of_the_file_with_the_letters_and_the_headers(use_window):
-    def steps(window):
-        cells = next(iter(widgets(window, ttk.Treeview)))
-        assert not cells["columns"]
-        named(window, tkinter.Button, "▶ DATA VISUALIZATION").invoke()
-        assert [cells.heading(column)["text"] for column in cells["columns"]][:2] == ["A: UV 1_280 ml", "B: mAU"]
-        assert len(cells.get_children()) == 40
-
-    use_window("UV 1_280\t\nml\tmAU\n" + "\n".join(f"{i},0\t{i},5" for i in range(50)), steps)
-
-
-def test_import_options_read_the_folder_again_with_them(use_window):
-    def steps(window):
-        named(window, tkinter.Button, "Import Options").invoke()
-        # The separator of the file is not found by itself: the report of the folder is open too.
-        opened = next(child for child in window.winfo_children()
-                      if isinstance(child, tkinter.Toplevel) and child.title() == "Import Options")
-        named(opened, tkinter.Radiobutton, "Other").invoke()
-        other = named(opened, tkinter.Radiobutton, "Other").master.pack_slaves()[-1]
-        other.delete(0, "end")
-        other.insert(0, "~")
-        named(opened, tkinter.Button, "OK").invoke()
-        assert any("280" in button["text"] for button in widgets(window, tkinter.Menubutton))
-
-    use_window(WITH_UNITS.replace("\t", "~"), steps)
-
-
-def test_refresh_reads_the_folder_again(use_window, tmp_path):
-    def steps(window):
-        (tmp_path / "run.asc").write_text(WITH_UNITS.replace("280", "254"), encoding="latin-1")
-        named(window, tkinter.Button, "Refresh").invoke()
-        assert any("254" in button["text"] for button in widgets(window, tkinter.Menubutton))
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_axis_labels_show_the_defaults_and_can_be_edited_for_all_or_by_file(use_window):
-    def steps(window):
-        frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
-        fields = widgets(frame, tkinter.Entry)
-
-        def shown():
-            return [field.get() for field in fields]
-
-        assert shown() == ["Elution (mL)", "Absorbance 280nm (mAU)", "Conductivity (mS/cm)", ""]
-        assert [field["state"] for field in fields] == ["normal"] * 3 + ["disabled"]
-        fields[1].delete(0, "end")
-        fields[1].insert(0, "My UV")
-        named(window, tkinter.Button, "Axis Labels By File").invoke()
-        by_file = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        x, y1, _, _ = widgets(by_file, tkinter.Entry)
-        assert (x.get(), y1.get()) == ("Elution (mL)", "My UV")
-        x.insert("end", " x")
-        # Erased: it goes back to the default.
-        y1.delete(0, "end")
-        named(by_file, tkinter.Button, "OK").invoke()
-        assert shown() == ["Elution (mL) x", "Absorbance 280nm (mAU)", "Conductivity (mS/cm)", ""]
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_the_names_and_units_of_the_file_are_in_the_two_modes_and_in_axis_labels_by_file(use_window):
-    def steps(window):
-        named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-        for text in ("Use File Y Names", "Use File Units"):
-            assert named(window, tkinter.Checkbutton, text).master.winfo_manager() == "pack"
-        named(window, tkinter.Button, "Axis Labels By File").invoke()
-        by_file = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        x, y1, y2, _ = widgets(by_file, tkinter.Entry)
-        x.insert("end", " x")
-        assert y1.get() == "Absorbance 280nm (mAU)"
-        named(by_file, tkinter.Checkbutton, "Use File Y Names").invoke()
-        # What was typed stays.
-        assert (x.get(), y1.get()) == ("Elution (mL) x", "UV 1_280 (mAU)")
-        named(by_file, tkinter.Button, "OK").invoke()
-        table_labels = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
-        assert [field.get() for field in widgets(table_labels, tkinter.Entry)][:2] == ["Elution (mL) x", "UV 1_280 (mAU)"]
-
-    use_window(WITH_UNITS, steps)
-
-
-def axis_button(window, name):
-    """The button of the list of an axis, e.g. "X1"."""
-    return next(widget for widget in named(window, tkinter.Label, name).master.winfo_children()
-                if isinstance(widget, tkinter.Menubutton))
-
-
-def choose(window, axis, text):
-    """Click on an item of the list of an axis, e.g. "X1"."""
-    button = axis_button(window, axis)
-    menu = button.nametowidget(button["menu"])
-    menu.invoke(next(i for i in range(menu.index("end") + 1) if menu.entrycget(i, "label") == text))
-
-
-def shown_axes(window):
-    """What the lists of X1, Y1, X2, Y2, X3 and Y3 show."""
-    return [axis_button(window, name)["text"].split("   ")[0] for name in ("X1", "Y1", "X2", "Y2", "X3", "Y3")]
-
-
-def test_the_groups_of_the_free_x_axis_start_in_default_and_each_mode_keeps_its_axes(use_window):
-    def steps(window):
-        pairs = axis_lists(window)
-        free = named(window, tkinter.Radiobutton, "Any Columns as X or Y")
-        free.invoke()
-        assert shown_axes(window) == ["Default"] * 6
-        # The first choice, in any list, takes "Default" out of all of them.
-        choose(window, "X1", "Cond (ml)")
-        assert shown_axes(window) == ["Cond (ml)"] + ["—"] * 5
-        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
-        free.invoke()
-        assert shown_axes(window) == ["Cond (ml)"] + ["—"] * 5
-        choose(window, "Y1", "Col B (mAU)")
-        choose(window, "Y1", "Col D (mS/cm)")
-        assert shown_axes(window) == ["Cond (ml)", "Col B (mAU)", "—", "—", "—", "—"]
-        # A column is in one group only. With no x column chosen, it has the one of its file.
-        choose(window, "Y2", "Col B (mAU)")
-        assert shown_axes(window) == ["Cond (ml)", "Col D (mS/cm)", "UV 1_280 (ml)", "Col B (mAU)", "—", "—"]
-        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
-        assert axis_lists(window) == pairs
-        free.invoke()
-        assert shown_axes(window) == ["Cond (ml)", "Col D (mS/cm)", "UV 1_280 (ml)", "Col B (mAU)", "—", "—"]
-        # With nothing chosen, or with "Default", the pairs are plotted again.
-        for axis in ("Y1", "Y2", "X1"):
-            choose(window, axis, "—")
-        assert shown_axes(window) == ["—", "—", "UV 1_280 (ml)", "—", "—", "—"]
-        choose(window, "X2", "—")
-        assert shown_axes(window) == ["Default"] * 6
-        choose(window, "Y3", "Col B (mAU)")
-        choose(window, "X3", "Default")
-        assert shown_axes(window) == ["Default"] * 6
-        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
-        assert axis_lists(window) == pairs
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_an_x_axis_shows_when_manual_curve_edit_gave_its_columns_different_x_columns(use_window):
-    def steps(window):
-        manual, cell = open_free_manual_edit(window)
-        axes = cell("Cond", "y_axes")
-        axes.nametowidget(axes["menu"]).invoke(0)
-        named(manual, tkinter.Button, "OK").invoke()
-        # The x column of X2 stays there, with no y column left.
-        assert shown_axes(window) == ["Manual Edit", "Col B (mAU)", "Cond (ml)", "—", "—", "—"]
-        choose(window, "X1", "Cond (ml)")
-        assert shown_axes(window)[0] == "Cond (ml)"
-
-    use_window(WITH_UNITS, steps)
-
-
-def open_free_manual_edit(window):
-    """The window "Manual Curve Edit" with "Any Columns as X or Y" and groups (the pairs of the file, if there is none),
-    and a function that gives a widget of it: the one on a grid column of the row of a name."""
-    named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-    if shown_axes(window) == ["Default"] * 6:
-        choose(window, "Y1", "Col B (mAU)")
-        choose(window, "Y2", "Col D (mS/cm)")
-    named(window, tkinter.Button, "Manual Curve Edit").invoke()
-    manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-    rows = named(manual, tkinter.Label, "Column Y").master
-
-    def cell(name, column):
-        row = next(row for row in range(1, 5) if rows.grid_slaves(row=row, column=2)[0].get() == name)
-        # The box "Set X" is on the first column after the names of the files.
-        return rows.grid_slaves(row=row, column=manual_windows.GRID_COLUMNS.get(column, 1))[0]
-
-    return manual, cell
-
-
-def click_y(button, start):
-    """Click on the item of the list "Column Y" that starts with a text."""
-    menu = button.nametowidget(button["menu"])
-    button.tk.call(menu["postcommand"])
-    menu.invoke(next(i for i in range(menu.index("end") + 1) if menu.entrycget(i, "label").startswith(start)))
-
-
-def test_an_x_of_manual_curve_edit_takes_the_columns_of_its_group_to_its_axis(use_window):
-    def steps(window):
-        manual, cell = open_free_manual_edit(window)
-        # The pairs of the file.
-        assert [cell("UV 1_280", column)["text"] for column in ("ys", "y_axes")] == ["Col B (mAU)", "Y1"]
-        assert (cell("Col B", "ys")["state"], cell("Col B", "y_axes")["state"]) == ("disabled", "disabled")
-        click_y(cell("UV 1_280", "ys"), "Col D")
-        assert cell("UV 1_280", "ys")["text"] == "Col B (mAU) +1"
-        assert [cell("Col D", "y_axes")["text"], cell("Cond", "ys")["text"]] == ["Y1", "—"]
-        assert cell("Cond", "ys")["state"] == "disabled"
-        # The list of the X changes the axis of all of them: only one, Y2.
-        axes = cell("UV 1_280", "y_axes")
-        axes.nametowidget(axes["menu"]).invoke(1)
-        assert [cell(name, "y_axes")["text"] for name in ("UV 1_280", "Col B", "Col D")] == ["Y2"] * 3
-        named(manual, tkinter.Button, "OK").invoke()
-        assert [text.split("   ")[1][:11] for text in axis_lists(window)] == ["Select here", "Selected +1", "Select here"]
-        # The other mode uses the x columns of the file; the groups are still there when it is left.
-        named(window, tkinter.Radiobutton, "XY | XY Pair Curves").invoke()
-        assert open_free_manual_edit(window)[1]("UV 1_280", "ys")["text"] == "Col B (mAU) +1"
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_a_column_that_is_not_set_as_x_keeps_its_group_off(use_window):
-    def steps(window):
-        manual, cell = open_free_manual_edit(window)
-        # It is still an X, in its axis, when the last column leaves.
-        click_y(cell("Cond", "ys"), "Col D")
-        assert [cell("Cond", column)["text"] for column in ("ys", "y_axes")] == ["—", "Y2"]
-        assert (cell("Cond", "ys")["state"], cell("Col D", "y_axes")["text"]) == ("normal", "—")
-        named(manual, tkinter.Button, "Reset Values").invoke()
-        cell("Cond", "set_x").invoke()
-        assert [cell("Cond", column)["text"] for column in ("ys", "y_axes")] == ["Col D (mS/cm)", "Y2"]
-        assert cell("Cond", "ys")["state"] == "disabled"
-        named(manual, tkinter.Button, "OK").invoke()
-        assert [text.split("   ")[0] for text in axis_lists(window)] == ["Col B (mAU)", "—", "—"]
-        # "Enable All" sets all the columns as X, so Cond is on again; the second click, none.
-        for clicks, lists in ((1, ["Col B (mAU)", "Col D (mS/cm)", "—"]), (2, ["—"] * 3)):
-            manual, cell = open_free_manual_edit(window)
-            for _ in range(clicks):
-                named(manual, tkinter.Checkbutton, "Enable All").invoke()
-            assert cell("Col B", "ys")["state"] == ("normal" if clicks == 1 else "disabled")
-            named(manual, tkinter.Button, "OK").invoke()
-            assert [text.split("   ")[0] for text in axis_lists(window)] == lists
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_manual_curve_edit_of_the_free_columns_frees_the_fields_of_the_ones_in_a_y_axis(use_window):
-    def steps(window):
-        manual, cell = open_free_manual_edit(window)
-
-        def states(name):
-            return [str(cell(name, column)["state"]) for column in (
-                "user_full_name_column", "user_unit", "user_kind", "user_data_type", "user_wavelength",
-                "user_selected_fractions")]
-
-        # A column has only its own unit, whether it is x or y.
-        titles = [label["text"] for label in widgets(manual, tkinter.Label)]
-        assert "Unit" in titles and "Y Unit" not in titles and "X Unit" not in titles
-        assert states("Col B") == ["normal", "normal", "readonly", "readonly", "normal", "disabled"]
-        assert states("UV 1_280") == ["normal", "normal", "disabled", "disabled", "disabled", "disabled"]
-        # Put in a group too, the x column is free.
-        click_y(cell("Cond", "ys"), "UV 1_280")
-        assert states("UV 1_280")[2:4] == ["readonly", "readonly"]
-        cell("Col B", "user_data_type").set("Text")
-        assert states("Col B")[-1] == "normal"
-        named(manual, tkinter.Button, "OK").invoke()
-        assert not manual.winfo_exists()
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_plot_only_with_x_in_has_its_unit_again_when_correct_all_is_unmarked(use_window):
-    def steps(window):
-        correct_all = named(window, tkinter.Checkbutton, "Correct All X Units To")
-        x_units, field = widgets(correct_all.master, tkinter.Entry)
-        assert x_units["values"] == ("ml", "min", "—")
-        x_units.set("min")
-        correct_all.invoke()
-        field.insert(0, "CV")
-        assert x_units["values"] == ("CV", "—")
-        correct_all.invoke()
-        assert x_units.get() == "min"
-
-    use_window(WITH_UNITS.replace("ml\tmS/cm", "min\tmS/cm"), steps)
-
-
-def test_cancel_of_manual_curve_edit_changes_nothing(use_window):
-    def steps(window):
-        frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
-        y1_label = widgets(frame, tkinter.Entry)[1]
-        named(window, tkinter.Checkbutton, "Use File Y Names").invoke()
-        assert y1_label.get() == "UV 1_280 (mAU)"
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        # The window itself starts with the full names.
-        assert "UV 1_280 ml" in [field.get() for field in widgets(manual, tkinter.Entry)]
-        named(manual, tkinter.Button, "Cancel").invoke()
-        # The labels made again have the same name.
-        for _ in range(2):
-            named(window, tkinter.Checkbutton, "Use File Y Names").invoke()
-        assert y1_label.get() == "UV 1_280 (mAU)"
-        # "Correct All X Units To" still gives back the unit of the file when it is unmarked.
-        correct_all = named(window, tkinter.Checkbutton, "Correct All X Units To")
-        x_units, field = widgets(correct_all.master, tkinter.Entry)
-        correct_all.invoke()
-        field.insert(0, "min")
-        assert x_units["values"] == ("min", "—")
-        correct_all.invoke()
-        assert x_units["values"] == ("ml", "—")
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_the_nm_field_of_manual_curve_edit_accepts_only_digits(use_window):
-    def steps(window):
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        field = next(field for field in widgets(manual, tkinter.Entry) if field.get() == "280")
-        for text in ("nm", " ", ".5", "-", "²"):
-            field.insert("end", text)
-            assert field.get() == "280"
-        # It can be erased, to type another one.
-        field.delete(0, "end")
-        assert field.get() == ""
-        field.insert(0, "254")
-        named(manual, tkinter.Button, "OK").invoke()
-        assert not manual.winfo_exists()
-        assert "Absorbance 254nm (mAU)" in [field.get() for field in widgets(window, tkinter.Entry)]
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_obs_of_manual_curve_edit_tells_the_problems_of_the_curves(use_window, tmp_path):
-    empty_cond = "\n".join(line if i < 2 else line.rsplit("\t", 1)[0] + "\t" for i, line in enumerate(WITH_UNITS.split("\n")))
-
-    def obs(window, mode):
-        """The texts of the column Obs, with its titles."""
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = [child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel)][-1]
-        named(manual, tkinter.Radiobutton, mode).invoke()
-        texts = [label["text"] for label in widgets(manual, tkinter.Label)
-                 if label.winfo_manager() == "grid" and label.grid_info()["column"] == manual_windows.GRID_COLUMNS["obs"]]
-        named(manual, tkinter.Button, "Cancel").invoke()
-        return texts
-
-    def steps(window):
-        # The same problem in all the files.
-        assert obs(window, "Curve") == ["Obs", "Empty"]
-        # Only in one of them.
-        (tmp_path / "other.asc").write_text(WITH_UNITS, encoding="latin-1")
-        named(window, tkinter.Button, "Refresh").invoke()
-        assert obs(window, "Curve") == ["Obs", "Different issues by file"]
-        assert obs(window, "File") == ["Obs", "Obs", "Empty"]
-        # No problem: no column.
-        (tmp_path / "run.asc").write_text(WITH_UNITS, encoding="latin-1")
-        named(window, tkinter.Button, "Refresh").invoke()
-        assert obs(window, "Curve") == []
-
-    use_window(empty_cond, steps)
-
-
-def test_obs_follows_the_x_unit_of_the_plot_and_of_the_curve(use_window):
-    def steps(window):
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-
-        def obs():
-            return [label["text"] for label in widgets(manual, tkinter.Label)
-                    if label.winfo_manager() == "grid" and label.grid_info()["column"] == manual_windows.GRID_COLUMNS["obs"]]
-
-        x_units = widgets(named(manual, tkinter.Label, "Plot Only With X in:").master, ttk.Combobox)[0]
-        assert sorted(obs()) == ["Obs", "X unit is min, not ml"]
-        x_units.set("min")
-        assert "X unit is ml, not min" in obs() and len(obs()) == 2
-        # The unit typed in the row of the UV.
-        field = next(field for field in widgets(manual, tkinter.Entry) if field.get() == "ml")
-        field.delete(0, "end")
-        field.insert(0, "min")
-        assert obs() == []
-
-    use_window(WITH_UNITS.replace("ml\tmS/cm", "min\tmS/cm"), steps)
-
-
-def test_manual_curve_edit_by_file_tells_the_files_that_could_not_be_read(use_window, tmp_path):
-    (tmp_path / "bad.txt").write_text("not a chromatography file")
-
-    def steps(window):
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children()
-                      if isinstance(child, tkinter.Toplevel) and child.title() == "Manual Curve Edit")
-
-        def texts():
-            return [label["text"] for label in widgets(manual, tkinter.Label)]
-
-        assert "File: bad.txt" not in texts()
-        named(manual, tkinter.Radiobutton, "File").invoke()
-        assert texts()[-2:] == ["File: bad.txt", "Not read: no data found in the first 20 lines"]
-        named(manual, tkinter.Button, "OK").invoke()
-        assert not manual.winfo_exists()
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_a_click_on_a_nm_field_with_as_in_files_selects_it_to_be_erased(use_window, tmp_path):
-    # The same curve in two files, with another nm in one of them.
-    (tmp_path / "other.asc").write_text(WITH_UNITS, encoding="latin-1")
-
-    def steps(window):
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-
-        def field_with(text):
-            return next(field for field in widgets(manual, tkinter.Entry) if field.get() == text)
-
-        named(manual, tkinter.Radiobutton, "File").invoke()
-        field_with("280").delete(0, "end")
-        named(manual, tkinter.Radiobutton, "Curve").invoke()
-        field = field_with("As in Files")
-        window.update()
-        # One letter cannot be erased: what is left is not digits.
-        field.delete(0)
-        assert field.get() == "As in Files"
-        field.event_generate("<ButtonRelease-1>")
-        assert field.selection_present()
-        field.delete("sel.first", "sel.last")
-        field.insert(0, "254")
-        assert field.get() == "254"
-
-    use_window(WITH_UNITS, steps)
-
-
-@pytest.mark.parametrize("free_x", [False, True])
-@pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
-def test_the_manual_windows_open_change_mode_and_close_with_ok(use_window, title, free_x):
-    def steps(window):
-        if free_x:
-            named(window, tkinter.Radiobutton, "Any Columns as X or Y").invoke()
-        named(window, tkinter.Button, title).invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        assert manual.title() == title
-        named(manual, tkinter.Radiobutton, "File").invoke()
-        named(manual, tkinter.Button, "Suggest Names").invoke()
-        named(manual, tkinter.Button, "OK").invoke()
-        assert not manual.winfo_exists()
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_enable_of_manual_format_locks_the_curve_and_unmarks_its_option(use_window):
-    def steps(window):
-        named(window, tkinter.Button, "Manual Curve Format").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        # The UV, then the Cond.
-        enable_all, uv, cond = widgets(manual, tkinter.Checkbutton)
-
-        def states(box):
-            fields = box.master.grid_slaves(row=box.grid_info()["row"])
-            return {str(field["state"]) for field in fields if isinstance(field, ttk.Combobox)}
-
-        cond.invoke()
-        assert (states(uv), states(cond)) == ({"readonly"}, {"disabled"})
-        # The Enable of the first title, unmarked as one is off, turns all of them on.
-        enable_all.invoke()
-        assert (states(uv), states(cond)) == ({"readonly"}, {"readonly"})
-        cond.invoke()
-        named(manual, tkinter.Button, "OK").invoke()
-        option = named(window, tkinter.Checkbutton, "Plot Conductivity")
-        assert option.getvar(str(option["variable"])) == False
-
-    use_window(WITH_UNITS, steps)
-
-
-@pytest.mark.parametrize("title", ["Manual Curve Edit", "Manual Curve Format"])
-def test_the_box_of_a_file_turns_all_its_curves_off_and_on(use_window, title):
-    def steps(window):
-        named(window, tkinter.Button, title).invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        named(manual, tkinter.Radiobutton, "File").invoke()
-        file = named(manual, tkinter.Checkbutton, "File: run.asc")
-        # The UV, then the Cond.
-        uv, cond = (box for box in widgets(manual, tkinter.Checkbutton) if not box["text"])
-
-        def marked():
-            return [bool(box.getvar(str(box["variable"]))) for box in (file, uv, cond)]
-
-        cond.invoke()
-        assert marked() == [True, True, False]
-        file.invoke()
-        assert marked() == [False, False, False]
-        file.invoke()
-        assert marked() == [True, True, True]
-        if title == "Manual Curve Edit":
-            # Reset Values makes the rows again, with the curves on as at the start.
-            uv.invoke()
-            named(manual, tkinter.Button, "Reset Values").invoke()
-            file, uv, cond = (box for box in widgets(manual, tkinter.Checkbutton) if box["text"] != "Enable")
-            assert [bool(box.getvar(str(box["variable"]))) for box in (file, uv, cond)] == [True, True, True]
-
-    use_window(WITH_UNITS, steps)
-
-
-def axis_buttons(window):
-    """The buttons of the lists of Y1, Y2 and Y3."""
-    return [next(button for button in label.master.winfo_children() if isinstance(button, tkinter.Menubutton))
-            for name in ("Y1", "Y2", "Y3") for label in widgets(window, tkinter.Label) if label["text"] == name]
-
-
-def axis_lists(window):
-    """The texts of the buttons of the lists of Y1, Y2 and Y3."""
-    return [button["text"] for button in axis_buttons(window)]
-
-
-def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_them(use_window):
-    def steps(window):
-        def shown():
-            return [text.split("   ")[0] for text in axis_lists(window)]
-
-        def click(axis, position):
-            button = axis_buttons(window)[axis - 1]
-            button.nametowidget(button["menu"]).invoke(position)
-
-        option = named(window, tkinter.Checkbutton, "Plot Conductivity")
-        assert shown() == ["UV 1_280 (mAU)", "Cond (mS/cm)", "—"]
-        # After "—" (none): the UV, then the conductivity. Out of its only axis, the conductivity is not plotted.
-        click(2, 2)
-        assert shown() == ["UV 1_280 (mAU)", "—", "—"]
-        assert not int(option.getvar(str(option["variable"])))
-        click(3, 2)
-        assert shown() == ["UV 1_280 (mAU)", "—", "Cond (mS/cm)"]
-        assert int(option.getvar(str(option["variable"])))
-        # The same curve in two axes.
-        click(2, 1)
-        assert shown() == ["UV 1_280 (mAU)", "UV 1_280 (mAU)", "Cond (mS/cm)"]
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_the_buttons_of_the_x_axis_keep_the_options_marked_before_a_folder_is_chosen(monkeypatch):
-    marked = []
-
-    def click(window):
-        for text in ("Any Columns as X or Y", "XY | XY Pair Curves"):
-            named(window, tkinter.Radiobutton, text).invoke()
-        for text in ("Plot All Unique UV", "Plot Gradient", "Plot Conductivity", "Plot Fractions"):
-            option = named(window, tkinter.Checkbutton, text)
-            marked.append(bool(int(option.getvar(str(option["variable"])))))
-        window.destroy()
-
-    monkeypatch.setattr(chroma_plot_gui, "Tk", open_tk)
-    monkeypatch.setattr(tkinter.Tk, "mainloop", click)
-    chroma_plot_gui.create_interface()
-    assert marked == [True] * 4
-
-
-def test_manual_curve_edit_chooses_the_y_axis_of_a_curve(use_window):
-    def steps(window):
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        boxes = widgets(manual, tkinter.Menubutton)
-        assert sorted(box["text"] for box in boxes) == ["Y1", "Y2"]
-        cond = next(box for box in boxes if box["text"] == "Y2")
-        menu = cond.nametowidget(cond["menu"])
-        # After "—" (none): Y1, Y2 and Y3.
-        menu.invoke(1)
-        assert cond["text"] == "Y1, Y2"
-        menu.invoke(2)
-        assert cond["text"] == "Y1"
-        named(manual, tkinter.Button, "OK").invoke()
-        assert [text.split("   ")[0] for text in axis_lists(window)] == ["UV 1_280 (mAU)", "—", "—"]
-        frame = next(label for label in widgets(window, tkinter.Label) if label["text"] == "X Label").master
-        assert [field.get() for field in widgets(frame, tkinter.Entry)][1:] == [
-            "Absorbance 280nm (mAU) / Conductivity (mS/cm)", "", ""]
-
-    use_window(WITH_UNITS, steps)
-
-
-def test_the_type_of_manual_curve_edit_follows_the_fractions_and_can_be_chosen(use_window):
-    def steps(window):
-        def open_edit():
-            named(window, tkinter.Button, "Manual Curve Edit").invoke()
-            manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-            boxes = widgets(manual, ttk.Combobox)
-            kind = next(box for box in boxes if box.get() in ("Conductivity", "Fraction"))
-            types = [box for box in boxes if "Numeric" in box["values"]]
-            return manual, kind, next(box for box in types if box.grid_info()["row"] == kind.grid_info()["row"])
-
-        manual, kind, data_type = open_edit()
-        pick = next(button for button in widgets(manual, tkinter.Button) if button["text"] == "Pick Values" and
-                    button.grid_info()["row"] == kind.grid_info()["row"])
-        assert (data_type.get(), pick["state"]) == ("Numeric", "disabled")
-        kind.set("Fraction")
-        assert (data_type.get(), pick["state"]) == ("Text", "normal")
-        kind.set("Conductivity")
-        assert (data_type.get(), pick["state"]) == ("Numeric", "disabled")
-        # Pick Values is on with the type Text, whatever the curve is.
-        data_type.set("Text")
-        assert pick["state"] == "normal"
-        # The type chosen after the kind is the one that counts.
-        kind.set("Fraction")
-        data_type.set("Numeric")
-        named(manual, tkinter.Button, "OK").invoke()
-        manual, kind, data_type = open_edit()
-        assert (kind.get(), data_type.get()) == ("Fraction", "Numeric")
-        named(manual, tkinter.Button, "OK").invoke()
-        # What is chosen in Manual Curve Format is in Manual Curve Edit.
-        named(window, tkinter.Button, "Manual Curve Format").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        types = [box for box in widgets(manual, ttk.Combobox) if "Text" in box["values"]]
-        assert [box.get() for box in types] == ["Numeric", "Numeric"]
-        for box in types:
-            box.set("Text")
-            box.event_generate("<<ComboboxSelected>>")
-        named(manual, tkinter.Button, "OK").invoke()
-        assert open_edit()[2].get() == "Text"
-
-    use_window(WITH_UNITS, steps)
+def test_plot_saves_the_plots_with_the_values_read_with_the_folder(window, folders, monkeypatch, join):
+    choose(monkeypatch, window, folders)
+    monkeypatch.setattr(plotting, "read_export_file", lambda *args, **kwargs: pytest.fail("the file was read again"))
+    if join:
+        window.options.join.click()
+    window.plot_button.click()
+
+    name = "source" if join else "run"
+    assert saved(folders) == [f"{name}.pdf", f"{name}.png"]
+
+
+def test_the_formats_choose_the_files_and_the_last_one_stays(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.options.pdf.click()
+    window.options.png.click()
+    assert window.options.png.isChecked()
+    assert "output" in window.messages[-1]
+    window.plot_button.click()
+    assert saved(folders) == ["run.png"]
+
+
+def test_one_plot_per_curve_and_join_all_files_are_never_both_on(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    join, separate = window.options.join, window.options.separate
+    separate.click()
+    join.click()
+    assert (join.isChecked(), separate.isChecked()) == (True, False)
+    separate.click()
+    assert (join.isChecked(), separate.isChecked()) == (False, True)
+    window.options.pdf.click()
+    window.plot_button.click()
+    assert saved(folders) == ["run - Cond.png", "run - UV 1_280.png"]
+
+
+def test_pick_found_ones_plots_only_the_marked_wavelengths(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, TWO_WAVELENGTHS)
+    options = window.options
+    assert len(preview(window).curves) == 2
+    assert not options.wavelengths.isEnabled()
+
+    options.pick.click()
+    assert options.wavelengths.isEnabled() and not options.uv.isChecked()
+    assert options.wavelengths.chosen == ["280"]
+    assert len(preview(window).curves) == 1
+
+    next(action for action in options.wavelengths.menu().actions() if action.text() == "254").trigger()
+    assert options.wavelengths.chosen == ["280", "254"]
+    assert len(preview(window).curves) == 2
+
+    options.wavelengths.menu().actions()[0].trigger()  # "—"
+    window.plot_button.click()
+    assert "Choose a wavelength" in window.messages[-1]
+
+    options.uv.click()
+    assert not options.pick.isChecked() and not options.wavelengths.isEnabled()
+
+
+def test_a_wrong_size_goes_back_to_the_default_and_plot_warns_while_it_is_typed(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.options.width_field.setText("abc")
+    window.plot_button.click()
+    assert window.messages[-1] == "Width (cm) must be a number"
+    assert saved(folders) == []
+
+    window.options.width_field.editingFinished.emit()
+    assert window.options.width_field.text() == "17"
+
+    window.options.width_field.setText("12")
+    window.options.width_field.editingFinished.emit()
+    assert round(preview(window).figure.get_size_inches()[0] / 0.3937, 2) == 12
+
+
+def test_the_language_changes_the_preview(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.options.portuguese.click()
+    assert preview(window).figure.axes[0].get_xlabel() == "Eluição (mL)"
+
+
+def test_refresh_reads_the_folder_again_with_the_open_file_and_the_selected_fractions(window, folders, monkeypatch):
+    (folders[0] / "a.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    window.tabs.current = 1
+    window.show_file()
+    window.plot_card.toggle_fraction(2)
+
+    (folders[0] / "run.asc").write_text(WITH_FRACTIONS.replace("280", "254"), encoding="latin-1")
+    window.options.refresh_button.click()
+    assert window.plot_card.view.run.file == "run.asc"
+    assert window.plot_card.selected_field.text() == "A2"
+    assert window.options.wavelengths.found == ["254", "280"]
+
+
+def test_the_x_unit_box_chooses_the_files_that_are_plotted(window, folders, monkeypatch):
+    (folders[0] / "time.txt").write_text(WITH_UNITS.replace("ml", "min"), encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    assert box_texts(window.axes.x_unit_box) == ["ml", "min", "—"]
+    assert window.plot_card.view.run.problem == ""
+
+    click_choice(window.axes.x_unit_box, "min")
+    run = preview(window)
+    assert run.problem == "The x axis of this file is in ml, and the plots are in min."
+    # The button of the message shows the file again.
+    button = window.plot_card.view.unit_button
+    assert button.text() == "Show the files in ml" and not button.isHidden()
+    button.click()
+    assert preview(window).problem == "" and button.isHidden()
+    assert window.axes.x_unit_box.currentText() == "ml"
+
+
+def test_import_options_read_the_folder_again_with_them(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_UNITS.replace("\t", "~"))
+    # The separator is not found by itself: the file has no curve.
+    assert window.plot_card.view.run.curves == []
+
+    def click(dialog):
+        dialog.separator_choice.setCurrentText("Other")
+        dialog.separator_field.setText("~")
+        dialog.ok_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(ImportOptionsDialog, "exec", click)
+    window.options.import_button.click()
+    assert window.import_options == ImportOptions(separator="~")
+    assert window.messages[-1] == "1 file was read successfully"
+    assert len(window.plot_card.view.run.curves) == 2
+
+
+def test_import_options_with_a_problem_stay_open(app, window):
+    dialog = ImportOptionsDialog(window, ImportOptions())
+    dialog.header_choice.setCurrentText("Custom")
+    dialog.header_field.setText("")
+    dialog.ok_button.click()
+    assert dialog.options == ImportOptions() and not dialog.result()
+    assert "Header lines" in window.messages[-1]
+
+
+def test_plot_saves_what_the_preview_shows(window, folders, monkeypatch):
+    """The settings and the table of PLOT are the ones of the preview, with the selected fractions of each file."""
+    shutil.copy(os.path.join("examples", FULL_EXAMPLE), folders[0])
+    choose(monkeypatch, window, folders)
+    window.plot_card.toggle_fraction(3)
+    window.options.gradient.click()
+    calls = []
+    monkeypatch.setattr(plotting, "save_plot", lambda cfg, items, name, *args: calls.append(
+        (name, sum(len(axes.patches) for axes in plotting.plt.gcf().axes), len(plotting.plt.gcf().axes))))
+    window.plot_button.click()
+    monkeypatch.undo()
+
+    run = preview(window)
+    assert calls[0] == ("HiTrap Chelating HP 5mL", bars(run), len(run.figure.axes))
+
+
+# The blocks under the plot.
+
+def test_a_folder_with_no_x_unit_is_plotted_with_the_unit_locked(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITHOUT_UNITS)
+    axes = window.axes
+    assert (axes.correct_x.isChecked(), axes.correct_x.isEnabled(), axes.x_unit_box.isEnabled()) == (True, False, False)
+    assert axes.correct_x_field.text() == NO_UNIT
+    assert preview(window).figure.axes[0].get_xlabel() == "Elution"
+    type_in(axes.correct_x_field, "ml")
+    assert preview(window).figure.axes[0].get_xlabel() == "Elution (mL)"
+
+
+def test_correct_all_x_units_and_the_box_has_its_unit_again_after_it(window, folders, monkeypatch):
+    (folders[0] / "time.txt").write_text(WITH_UNITS.replace("ml", "min"), encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    click_choice(axes.x_unit_box, "min")
+    axes.correct_x.click()
+    type_in(axes.correct_x_field, "CV")
+    assert preview(window).figure.axes[0].get_xlabel() == "Elution (CV)"
+    axes.correct_x.click()
+    assert axes.x_unit_box.currentText() == "min"
+    assert set(window.folder.table["user_x_unit"]) == {"ml", "min", ""}
+
+
+def test_the_conversion_changes_the_x_axis_and_a_wrong_factor_is_told(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    axes.convert.click()
+    run = preview(window)
+    assert run.figure.axes[0].get_xlabel() == "Elution (min)"
+    assert run.curves[0].x.max() == 18
+    type_in(axes.factor_field, "abc")
+    assert "factor must be a number" in preview(window).problem
+    window.plot_button.click()
+    assert "factor must be a number" in window.messages[-1] and saved(folders) == []
+
+
+def test_typed_limits_are_the_ones_of_the_plot_and_have_to_be_in_order(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    limits = window.axes.x_limits
+    assert not limits.fields[0].isEnabled()
+    for custom in limits.custom:
+        custom.click()
+    for field, text in zip(limits.fields, ("2", "6")):
+        type_in(field, text)
+    assert preview(window).figure.axes[0].get_xlim() == (2, 6)
+    type_in(limits.fields[1], "1")
+    assert window.messages[-1] == "X min has to be less than X max"
+    assert limits.fields[1].text() == "160"
+
+    y_limits = window.axes.columns[0].limits
+    y_limits.custom[1].click()
+    type_in(y_limits.fields[1], "500")
+    assert preview(window).figure.axes[0].get_ylim()[1] == 500
+
+
+def test_the_lists_of_the_y_axes_start_with_the_curves_of_the_plot_and_change_them(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    y1, y2, y3 = (column.curves for column in window.axes.columns)
+    assert ["280" in y1.text(), "Cond" in y2.text(), "Select here" in y3.text()] == [True] * 3
+
+    click_item(y2, "Cond (mS/cm)")
+    assert not window.options.conductivity.isChecked()
+    assert len(preview(window).curves) == 1
+
+    click_item(y1, "Cond (mS/cm)")
+    assert window.options.conductivity.isChecked()
+    run = preview(window)
+    assert len(run.figure.axes) == 1 and len(run.curves) == 2
+
+    click_item(y1, "—")
+    assert not window.options.uv.isChecked() and not window.options.conductivity.isChecked()
+    assert "No curve of this file is on" in preview(window).problem
+
+
+def test_a_switch_of_the_curves_changes_the_lists(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.options.conductivity.click()
+    assert "Select here" in window.axes.columns[1].curves.text()
+
+
+def test_a_curve_with_no_type_can_be_plotted_from_the_lists(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, NO_NAMES)
+    assert "type of the curves of this file is not known" in preview(window).problem
+    y1 = window.axes.columns[0].curves
+    click_item(y1, y1.menu().actions()[1].text())
+    assert len(preview(window).curves) == 1
+
+
+def test_the_unit_and_the_type_of_a_y_axis(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    y1 = window.axes.columns[0]
+    y1.correct.click()
+    type_in(y1.unit_field, "AU")
+    assert "(AU)" in y_labels(preview(window))
+    y1.correct.click()
+    assert "(mAU)" in y_labels(preview(window))
+
+    y1.text.click()
+    run = preview(window)
+    assert len(run.curves) == 1 and bars(run) > 0
+    y1.numeric.click()
+    assert len(preview(window).curves) == 2
+
+
+def test_the_names_and_the_units_of_the_file(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_UNITS.replace("mS/cm", "S/m"))
+    assert "Conductivity (mS/cm)" in y_labels(preview(window))
+    window.axes.file_units.click()
+    assert "Conductivity (S/m)" in y_labels(preview(window))
+    window.axes.file_names.click()
+    assert "Cond (S/m)" in y_labels(preview(window))
+
+
+def test_any_columns_as_x_or_y_starts_as_the_pairs_and_each_mode_keeps_its_axes(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    axes.any_columns.click()
+    y1 = axes.columns[0]
+    assert y1.x_box.currentText() == DEFAULT_CHOICE and DEFAULT_CHOICE in y1.curves.text()
+    assert not window.options.uv.isEnabled()
+    assert len(preview(window).curves) == 2
+
+    labels = box_texts(y1.x_box)[2:]
+    _, _, cond_x, cond = labels  # the columns in the order of the file: x, y, x, y
+    click_item(y1.curves, cond)
+    assert y1.x_box.currentText() == cond_x
+    run = preview(window)
+    assert len(run.curves) == 1 and window.folder.with_groups
+
+    # The absorbance against the conductivity.
+    click_choice(y1.x_box, cond)
+    assert preview(window).curves[0].x.max() == 9.5
+
+    axes.pairs.click()
+    assert len(preview(window).curves) == 2 and window.options.uv.isEnabled()
+    axes.any_columns.click()
+    assert y1.x_box.currentText() == cond and len(preview(window).curves) == 1
+    window.plot_button.click()
+    assert saved(folders) == ["run.pdf", "run.png"]
+
+    click_item(y1.curves, DEFAULT_CHOICE)
+    assert not window.folder.with_groups and len(preview(window).curves) == 2
+
+
+def test_a_group_with_no_x_column_is_told(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.axes.any_columns.click()
+    y1 = window.axes.columns[0]
+    click_item(y1.curves, box_texts(y1.x_box)[3])
+    click_choice(y1.x_box, "—")
+    assert "choose a column for X1" in preview(window).problem
+
+
+def test_the_marks_of_the_fractions(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    window.plot_card.toggle_fraction(2)
+    fractions = window.fractions
+
+    def heights():
+        axes = preview(window).figure.axes[0]
+        low, high = axes.get_ylim()
+        return sorted({round(bar.get_height() / (high - low), 3) for bar in axes.patches})
+
+    assert heights() == [0.025, 0.2]
+    fractions.marks_low.click()
+    assert heights() == [0.2] and bars(preview(window)) == 1
+    fractions.marks_all.click()
+    fractions.marks_selected.click()
+    type_in(window.text_values.mark_height, "30")
+    assert heights() == [0.3] and bars(preview(window)) == 9
+    fractions.names_all.click()
+    assert not any(axes.texts for axes in preview(window).figure.axes)
+    fractions.names_selected.click()
+    assert [text.get_text() for text in preview(window).figure.axes[0].texts] == ["A2"]
+
+
+def test_the_selected_fractions_can_be_typed_and_used_in_all_the_files(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_FRACTIONS.replace("A3", "B3"), encoding="latin-1")
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    field = window.fractions.selected_field
+    type_in(field, "A1, B3, A3, Waste")
+    assert window.messages[-1] == "Not in this file: A3"
+    assert field.text() == "A1,B3,Waste"
+    assert [button.isChecked() for button in window.plot_card.buttons[:4]] == [False, True, False, True]
+    window.fractions.all_files_button.click()
+    assert window.folder.runs["run.asc"].selected_names() == ["A1", "Waste"]
+
+
+def test_the_format_of_the_plot(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    card = window.format
+    card.title_italic.click()
+    type_in(card.title_size, "20")
+    type_in(card.label_size, "14")
+    card.graphic_bold.click()
+    card.set_line_size.click()
+    type_in(card.line_size, "3")
+    type_in(card.legend_columns, "1")
+    axes = preview(window).figure.axes
+    title = next(one.title for one in axes if one.get_title())
+    assert (title.get_size(), title.get_style()) == (20, "italic")
+    assert (axes[0].xaxis.label.get_size(), axes[0].xaxis.label.get_weight()) == (14, "normal")
+    assert axes[0].get_lines()[0].get_linewidth() == 3
+    type_in(card.ticks_size, "500")
+    assert card.ticks_size.text() == "8" and "between" in window.messages[-1]
+
+
+def test_the_labels_of_the_axes_show_the_defaults_and_can_be_edited(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_UNITS.replace("280", "254"), encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    x, y1, y2, y3 = window.format.label_fields
+    assert (x.text(), y1.text(), y2.text()) == ("Elution (mL)", "", "Conductivity (mS/cm)")
+    assert y1.placeholderText() and not y3.isEnabled()
+
+    # A field that was only visited changes nothing.
+    y1.editingFinished.emit()
+    assert "254" in y_labels(preview(window))
+    type_in(y1, "My UV")
+    assert "My UV" in y_labels(preview(window))
+    window.options.portuguese.click()
+    preview(window)
+    assert (x.text(), y1.text()) == ("Eluição (mL)", "My UV")
+    type_in(y1, "")
+    assert "Absorbância 254nm" in y_labels(preview(window))
+
+
+def test_the_selected_values_of_the_curves_of_text(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.axes.columns[1].text.click()  # the conductivity as text
+    card = window.text_values
+    assert not card.pick_button.isEnabled()
+    card.marks_all.click()
+    card.marks_selected.click()
+    window.plot_button.click()
+    assert window.messages[-1] == "Values list is empty"
+
+    def click(dialog):
+        dialog.mark(chroma_plot_gui.Qt.Unchecked)
+        for item in dialog.items()[1:3]:
+            item.setCheckState(chroma_plot_gui.Qt.Checked)
+        dialog.ok_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(PickValuesDialog, "exec", click)
+    card.pick_button.click()
+    assert card.selected_field.text() == "1.5,2.5"
+    assert bars(preview(window)) == 2
+
+
+def test_the_options_stay_when_another_folder_is_chosen(window, folders, monkeypatch, tmp_path):
+    choose(monkeypatch, window, folders)
+    window.options.conductivity.click()
+    window.format.set_line_size.click()
+    type_in(window.format.line_size, "4")
+    another = tmp_path / "another"
+    another.mkdir()
+    (another / "new.txt").write_text(WITH_UNITS, encoding="latin-1")
+    window.read_folder(str(another))
+    run = preview(window)
+    assert len(run.curves) == 1 and run.figure.axes[0].get_lines()[0].get_linewidth() == 4
+
+
+def test_data_shows_the_first_rows_of_the_open_file_with_the_letters_and_the_headers(window, folders, monkeypatch):
+    many = "UV 1_280\t\nml\tmAU\n" + "\n".join(f"{i},0\t{i},5" for i in range(50))
+    (folders[0] / "other.txt").write_text(WITH_FRACTIONS, encoding="latin-1")
+    choose(monkeypatch, window, folders, many)
+    data = window.data
+    assert data.table.columnCount() == 0  # closed: not made yet
+
+    def texts(line):
+        return [data.table.item(line, column).text() for column in range(data.table.columnCount())]
+
+    data.button.click()
+    assert data.table.horizontalHeaderItem(3).text() == "D: Fraction" and texts(9) == ["9.0", "90.0", "9.0", "Waste"]
+    window.tabs.current = 1
+    window.show_file()
+    assert [data.table.horizontalHeaderItem(column).text() for column in (0, 1)] == ["A: UV 1_280 ml", "B: mAU"]
+    assert data.table.rowCount() == 40 and texts(1) == ["1.0", "1.5"]
+    assert "run.asc" in data.hint.text()
+
+
+# The windows to edit by hand.
+
+def with_window(monkeypatch, kind, steps, ok=True):
+    """The next window of the kind (a class) that opens is given to steps, and then closed with OK or Cancel."""
+    def run(window):
+        steps(window)
+        (window.ok_button if ok else window.cancel_button).click()
+        return window.result()
+
+    monkeypatch.setattr(kind, "exec", run)
+
+
+def line_of(window, name):
+    """(its rows, values and fields) of the curve with the name in "Manual Curve Edit"."""
+    return next(line for line in window.lines.values()
+                if next(iter(line[2].values())).text() == name)
+
+
+def cell(window, name, place):
+    """The widget of the row of a curve in a column of "Manual Curve Edit" ("switch", "axes", "group", "pick"...)."""
+    first = next(iter(line_of(window, name)[2].values()))
+    line = window.rows.getItemPosition(window.rows.indexOf(first))[0]
+    return window.rows.itemAtPosition(line, 0 if place == "switch" else window.places[place]).widget()
+
+
+def shown_text(button):
+    return button.text().removesuffix("   ▾")
+
+
+def curve_names(window):
+    return [next(iter(fields.values())).text() for _, _, fields in window.lines.values()]
+
+
+def test_the_windows_with_no_folder_warn(window):
+    for button in (window.options.edit_button, window.format.format_button, window.format.by_file_button):
+        button.click()
+    assert window.messages == ["Choose a Source folder with curves first"] * 3
+
+
+def test_manual_curve_edit_changes_a_curve_and_cancel_changes_nothing(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        assert curve_names(manual) == ["UV 1_280 ml", "Cond ml"]
+        _, _, fields = line_of(manual, "UV 1_280 ml")
+        fields["user_wavelength"].setText("254")
+        fields["user_unit"].setText("AU")
+
+    with_window(monkeypatch, ManualEdit, steps, ok=False)
+    window.options.edit_button.click()
+    assert "Absorbance 280nm (mAU)" in y_labels(preview(window))
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert "Absorbance 254nm (AU)" in y_labels(preview(window))
+    assert window.options.wavelengths.found == ["254"]
+    # The units typed by hand stay, until "Use File Units" is clicked.
+    window.options.gradient.click()
+    assert "(AU)" in y_labels(preview(window))
+    window.axes.file_units.click()
+    assert "(mAU)" in y_labels(preview(window))
+
+
+def test_manual_curve_edit_by_file_and_its_buttons(window, folders, monkeypatch):
+    (folders[0] / "bad.txt").write_text("only\ntext\nhere", encoding="latin-1")
+    (folders[0] / "other.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        manual.file_button.click()
+        assert len(manual.lines) == 4
+        assert any("Not read" in label.text() for label in manual.findChildren(manual_windows.QLabel))
+        first = next(iter(manual.lines.values()))[2]
+        first["user_full_name_curve"].setText("Mine")
+        manual.curve_button.click()
+        assert "As in Files" in curve_names(manual)
+        manual.suggest_button.click()
+        assert curve_names(manual) == ["UV 1_280", "Cond"]
+        manual.reset_button.click()
+        assert curve_names(manual) == ["UV 1_280 ml", "Cond ml"]
+        manual.file_button.click()
+        # The switch of a file turns all its curves off, and on again.
+        file = next(switch for switch in manual.findChildren(qt_widgets.Switch) if switch.text() == "File: other.txt")
+        file.click()
+        assert not manual.all_switch.isChecked()
+        assert not next(iter(manual.lines.values()))[2]["user_unit"].isEnabled()
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert "No curve of this file is on" in window.folder.runs["other.txt"].problem
+    assert not window.folder.table.loc[window.folder.table["file"] == "other.txt", "user_enabled"].any()
+
+
+def test_the_type_of_manual_curve_edit_follows_the_kind_and_can_be_chosen(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        fields, pick = line_of(manual, "Cond ml")[2], cell(manual, "Cond ml", "pick")
+        kind, data_type = fields["user_kind"], fields["user_data_type"]
+        assert (data_type.currentText(), pick.isEnabled(), fields["user_wavelength"].isEnabled()) == ("Numeric", False, False)
+        kind.setCurrentText("Fraction")
+        assert (data_type.currentText(), pick.isEnabled()) == ("Text", True)
+        kind.setCurrentText("Conductivity")
+        assert (data_type.currentText(), pick.isEnabled()) == ("Numeric", False)
+        kind.setCurrentText("Fraction")
+
+        with_window(monkeypatch, PickValuesDialog, lambda dialog: dialog.items()[2].setCheckState(chroma_plot_gui.Qt.Checked))
+        pick.click()
+        assert fields["user_selected_fractions"].text() == "2.5"
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    run = window.plot_card.view.run
+    assert len(run.fractions) == 10 and run.selected_names() == ["2.5"]
+    assert window.fractions.selected_field.text() == "2.5" and len(window.plot_card.buttons) == 10
+
+
+def test_manual_curve_edit_chooses_the_y_axes(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+
+    def steps(manual):
+        axes = cell(manual, "Cond ml", "axes")
+        assert [shown_text(cell(manual, name, "axes")) for name in curve_names(manual)] == ["Y1", "Y2"]
+        click_item(axes, "Y1")
+        assert shown_text(axes) == "Y1, Y2"
+        click_item(axes, "Y2")
+        assert shown_text(axes) == "Y1"
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    run = preview(window)
+    assert len(run.figure.axes) == 1 and len(run.curves) == 2
 
 
 @pytest.mark.parametrize("chosen, warned", [("ml", True), ("min", False)])
-def test_manual_curve_edit_chooses_the_x_unit_and_warns_of_the_curves_left_out(use_window, monkeypatch, chosen, warned):
-    def steps(window):
-        warnings = []
-        monkeypatch.setattr(chroma_plot_gui.messagebox, "showwarning", lambda title, text, **_: warnings.append(text))
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        fields = [field for field in widgets(manual, tkinter.Entry) if field.get() == "ml"]
-        box = next(field for field in fields if isinstance(field, ttk.Combobox))
-        # The x unit of the UV, then the one of the Cond.
-        _, cond = (field for field in fields if field is not box)
-        cond.delete(0, "end")
-        cond.insert(0, "min")
-        box.tk.call(str(box["postcommand"]))
-        assert box["values"][:2] == ("ml", "min")
-        box.set(chosen)
-        named(manual, tkinter.Button, "OK").invoke()
-        assert any(isinstance(field, ttk.Combobox) and field.get() == chosen for field in widgets(window, ttk.Combobox))
-        assert [text.splitlines()[1:] for text in warnings] == ([["run.asc: Cond ml (min)"]] if warned else [])
+def test_manual_curve_edit_chooses_the_x_unit_and_tells_the_curves_left_out(window, folders, monkeypatch, chosen, warned):
+    choose(monkeypatch, window, folders)
+    window.messages.clear()
 
-    use_window(WITH_UNITS, steps)
+    def steps(manual):
+        line_of(manual, "Cond ml")[2]["user_x_unit"].setText("min")
+        assert any("X unit is min, not ml" in label.text() for label, *_ in manual.obs)
+        assert manual.x_units() == ["ml", "min", "—"]
+        manual.x_unit_box.addItem("min")
+        manual.x_unit_box.setCurrentText(chosen)
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert window.axes.x_unit_box.currentText() == chosen
+    assert [text.splitlines()[1:] for text in window.messages] == ([["run.asc: Cond ml (min)"]] if warned else [])
 
 
-def mark_selected(window, title):
-    """Mark the "Show Selected" of the row of the button title, e.g. "Mark Selected Format"."""
-    named(named(window, tkinter.Button, title).master, tkinter.Checkbutton, "Show Selected").invoke()
+def test_the_groups_of_manual_curve_edit(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    window.axes.any_columns.click()
+    for column, label in zip(window.axes.columns, ("Col B (mAU)", "Col D (mS/cm)")):
+        click_item(column.curves, label)
+
+    def steps(manual):
+        group = cell(manual, "UV 1_280", "group")
+        assert shown_text(group) == "Col B (mAU)" and shown_text(cell(manual, "UV 1_280", "axes")) == "Y1"
+        assert not cell(manual, "Col B", "group").isEnabled()
+        # Only an X: it is not a curve.
+        assert not line_of(manual, "UV 1_280")[2]["user_kind"].isEnabled()
+        assert line_of(manual, "Col B")[2]["user_kind"].isEnabled()
+        group.menu().aboutToShow.emit()
+        click_item(group, "Col D (mS/cm)")
+        assert shown_text(group) == "Col B (mAU) +1" and shown_text(cell(manual, "Cond", "group")) == "—"
+        click_item(cell(manual, "UV 1_280", "axes"), "Y2")
+        assert [shown_text(cell(manual, name, "axes")) for name in ("UV 1_280", "Col B", "Col D")] == ["Y2"] * 3
+
+    with_window(monkeypatch, ManualEdit, steps)
+    window.options.edit_button.click()
+    assert "+1" in window.axes.columns[1].curves.text() and len(preview(window).curves) == 2
 
 
-def test_each_format_is_on_only_with_its_selected_and_keeps_what_was_chosen(use_window):
-    def open_window(window):
-        named(window, tkinter.Button, "Mark Selected Format").invoke()
-        return next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
+def test_manual_curve_format_changes_how_a_curve_is_drawn(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
 
-    def steps(window):
-        buttons = [named(window, tkinter.Button, title) for title in ("Name Selected Format", "Mark Selected Format")]
-        assert [button["state"] for button in buttons] == ["disabled", "disabled"]
-        mark_selected(window, "Mark Selected Format")
-        assert [button["state"] for button in buttons] == ["disabled", "normal"]
-        opened = open_window(window)
-        named(opened, tkinter.Radiobutton, "Dots").invoke()
-        named(opened, tkinter.Button, "OK").invoke()
-        dots = named(open_window(window), tkinter.Radiobutton, "Dots")
-        assert dots.getvar(str(dots["variable"])) == "point"
+    def steps(manual):
+        name, data_type, draw_as, color, size, style = manual.lines[0]
+        name.setText("My curve")
+        name.textEdited.emit("My curve")
+        monkeypatch.setattr(manual_windows.QColorDialog, "getColor", lambda *args: manual_windows.QColor("#123456"))
+        click_item(color, "Choose...")
+        size_field = size.findChildren(manual_windows.QLineEdit)[0]
+        size_field.setText("2.5")
+        size_field.textEdited.emit("2.5")
+        style.setCurrentIndex(style.findData("dotted"))
+        style.activated.emit(style.currentIndex())
+        # Another drawing has its own size and styles.
+        other = manual.lines[1]
+        click_choice(other[2], "Point")
+        assert other[4].findChildren(manual_windows.QLineEdit)[0].text() == "3" and other[5].findData("^") >= 0
+        click_choice(other[2], "Bar")
+        assert not other[5].isEnabled()
+        click_choice(other[2], "Line")
 
-    use_window(WITH_UNITS, steps)
-
-
-def test_choose_fractions_puts_the_marked_ones_in_the_field(use_window):
-    text = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
-        f"{i},0\t{i * 10},0\t{i},0\t{name}" for i, name in enumerate(("1", "2", "3", '"Waste"')))
-
-    def steps(window):
-        named(window, tkinter.Checkbutton, "Show Selected").invoke()
-        choose = named(window, tkinter.Button, "Pick Fractions")
-        field = next(widget for widget in choose.master.winfo_children() if isinstance(widget, tkinter.Entry))
-        choose.invoke()
-        opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        deselect, = widgets(opened, tkinter.Checkbutton)
-        values, = widgets(opened, ttk.Treeview)
-
-        def shown():
-            return [values.item(row, "text") for row in values.get_children()]
-
-        # Of the fractions 2, 3, 4 and 5 of the field, the file has two.
-        assert shown() == ["☐ 1", "☑ 2", "☑ 3", "☐ Waste"]
-        # A click on the first name, then on the second one.
-        for index in (0, 1):
-            window.update()
-            x, y, _, _ = values.bbox(index)
-            values.event_generate("<Button-1>", x=x + 2, y=y + 2)
-            values.event_generate("<ButtonRelease-1>", x=x + 2, y=y + 2)
-        window.update()
-        assert shown() == ["☑ 1", "☐ 2", "☑ 3", "☐ Waste"]
-
-        def marked():
-            return [text.startswith("☑") for text in shown()]
-
-        # Marked at the start, Deselect Non-Fractions leaves the Waste out of Select All.
-        named(opened, tkinter.Button, "Select All").invoke()
-        assert marked() == [True, True, True, False]
-        deselect.invoke()
-        named(opened, tkinter.Button, "Select All").invoke()
-        assert marked() == [True, True, True, True]
-        deselect.invoke()
-        named(opened, tkinter.Button, "OK").invoke()
-        assert field.get() == "1,2,3"
-
-    use_window(text, steps)
+    with_window(monkeypatch, ManualFormat, steps)
+    window.format.format_button.click()
+    window.axes.file_names.click()
+    run = preview(window)
+    line = run.figure.axes[0].get_lines()[0]
+    assert (line.get_color(), line.get_linewidth(), line.get_label()) == ("#123456", 2.5, "My curve")
+    assert line.get_linestyle() not in ("-", "None")
 
 
-def test_the_fractions_of_manual_curve_edit_are_shown_in_the_main_window(use_window):
-    text = "UV 1_280\t\tFraction\t\nml\tmAU\tml\tFraction\n" + "\n".join(
-        f"{i},0\t{i * 10},0\t{i},0\t{i + 1}" for i in range(5))
-
-    def steps(window):
-        title = next(button for button in widgets(window, tkinter.Button) if "FRACTIONS" in button["text"])
-        assert title.winfo_manager() == "grid"
-        window.update()
-        blocks = [button for button in widgets(window, tkinter.Button) if button["text"][:1] in ("▶", "▼")]
-        assert [button["text"][2:] for button in sorted(blocks, key=lambda button: button.winfo_rooty())] == [
-            "PLOT OPTIONS", "GRAPHIC AXES", "FRACTIONS", "FORMAT", "TEXT VALUES", "DATA VISUALIZATION"]
-        main_field = next(widget for widget in named(window, tkinter.Button, "Pick Fractions").master.winfo_children()
-                          if isinstance(widget, tkinter.Entry))
-        named(window, tkinter.Button, "Manual Curve Edit").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        # Only the fraction curve has its field on, with the fractions of the main window.
-        field = next(entry for entry in widgets(manual, tkinter.Entry) if entry.get() == "2,3,4,5")
-        assert str(field["state"]) == "normal"
-        next(button for button in widgets(manual, tkinter.Button)
-             if button["text"] == "Pick Values" and button["state"] == "normal").invoke()
-        picker = next(child for child in window.winfo_children()
-                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Fractions")
-        window.update()
-        values, = widgets(picker, ttk.Treeview)
-        x, y, _, _ = values.bbox(0)
-        values.event_generate("<Button-1>", x=x + 2, y=y + 2)
-        named(picker, tkinter.Button, "OK").invoke()
-        # "Manual Curve Edit" keeps the main window waiting.
-        assert window.grab_current() == manual
-        named(manual, tkinter.Button, "OK").invoke()
-        assert main_field.get() == "1,2,3,4,5"
-
-    use_window(text, steps)
+def test_manual_curve_format_does_not_close_with_a_wrong_size_and_locks_the_curves_off(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    manual = ManualFormat(window, window.folder)
+    size = manual.lines[0][4].findChildren(manual_windows.QLineEdit)[0]
+    size.setText("0")
+    size.textEdited.emit("0")
+    manual.ok_button.click()
+    assert "UV 1_280 (mAU): Size must be above 0" in window.messages[-1] and not manual.result()
+    switch = manual.rows.itemAtPosition(1, 0).widget()
+    switch.click()
+    assert not size.isEnabled() and not manual.lines[0][5].isEnabled()
+    manual.ok_button.click()
+    assert manual.result()
 
 
-def test_the_fractions_and_the_other_curves_of_text_have_their_own_selected_values(use_window, monkeypatch):
-    text = "UV 1_280\t\tFraction\t\tPhase\t\nml\tmAU\tml\tFraction\tml\tPhase\n" + "\n".join(
-        f"{i},0\t{i * 10},0\t{i},0\t{i + 1}\t{i},0\t{name}" for i, name in enumerate(("Wash", "Elution", "Strip")))
-    configs = []
-    monkeypatch.setattr(chroma_plot_gui, "check_and_process_files_to_plot",
-                        lambda cfg, source, destination, table, data: configs.append((cfg, table)) or ([], []))
+def test_the_formats_of_the_selected_values(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders, WITH_FRACTIONS)
+    window.plot_card.toggle_fraction(2)
+    formats = window.fractions.formats
+    assert not formats.names_button.isEnabled() and formats.marks_button.isEnabled()
+    window.fractions.names_selected.click()
 
-    def steps(window):
-        named(window, tkinter.Button, "Destination:").invoke()
-        named(window, tkinter.Button, "Manual Curve Format").invoke()
-        manual = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        # The type of the last curve, Phase.
-        phase = [box for box in widgets(manual, ttk.Combobox) if "Text" in box["values"]][-1]
-        phase.set("Text")
-        phase.event_generate("<<ComboboxSelected>>")
-        named(manual, tkinter.Button, "OK").invoke()
+    def marks(dialog):
+        dialog.fields["selected_bar_height"].setText("50")
+        assert not dialog.fields["selected_line_size"].isEnabled()
+        dialog.units["bar_unit"].setCurrentText("pt")
+        assert dialog.fields["selected_bar_width"].text() == "10"
 
-        pick = named(window, tkinter.Button, "Pick Values")
-        # "Show Selected" of the names, in the same frame as the field.
-        next(box for box in widgets(pick.master.master, tkinter.Checkbutton) if box["text"] == "Show Selected").invoke()
-        pick.invoke()
-        picker = next(child for child in window.winfo_children()
-                      if isinstance(child, tkinter.Toplevel) and child.title() == "Pick Values")
-        values, = widgets(picker, ttk.Treeview)
-        assert [values.item(row, "text") for row in values.get_children()] == ["☐ Wash", "☐ Elution", "☐ Strip"]
-        named(picker, tkinter.Button, "Select All").invoke()
-        named(picker, tkinter.Button, "OK").invoke()
-        named(window, tkinter.Button, "PLOT").invoke()
-        (cfg, table), = configs
-        assert (cfg.frac_names_selected, cfg.text_options["frac_names_selected"]) == (False, True)
-        assert list(table["user_selected_fractions"]) == ["", "2,3,4,5", "Wash,Elution,Strip"]
+    with_window(monkeypatch, MarksFormat, marks)
+    formats.marks_button.click()
+    with_window(monkeypatch, NamesFormat, lambda dialog: dialog.fields["selected_label_size"].setText("5"))
+    formats.names_button.click()
+    axes = preview(window).figure.axes[0]
+    low, high = axes.get_ylim()
+    assert round(max(bar.get_height() for bar in axes.patches) / (high - low), 2) == 0.5
+    assert [text.get_fontsize() for text in axes.texts if text.get_text() == "A2"] == [5]
 
-    use_window(text, steps)
+    dialog = NamesFormat(window, formats.values)
+    dialog.fields["selected_label_size"].setText("abc")
+    dialog.ok_button.click()
+    assert "Size must be a number" in window.messages[-1] and not dialog.result()
 
 
-def test_another_unit_in_marks_format_puts_its_default_value_in_the_field(use_window):
-    def steps(window):
-        mark_selected(window, "Mark Selected Format")
-        named(window, tkinter.Button, "Mark Selected Format").invoke()
-        opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        # The bars, the line and the dots, in this order; an Entry that is not a Combobox (which is an Entry too).
-        boxes = widgets(opened, ttk.Combobox)
-        fields = [field for field in widgets(boxes[0].master, tkinter.Entry) if not isinstance(field, ttk.Combobox)]
-        assert [(field.get(), box.get()) for field, box in zip(fields, boxes)] == [("80", "%"), ("1", "pt"), ("3", "pt")]
-        for box, unit in zip(boxes, ("pt", "%", "%")):
-            box.set(unit)
-            box.event_generate("<<ComboboxSelected>>")
-        window.update()
-        assert [field.get() for field in fields] == ["10", "10", "50"]
+def test_the_labels_of_the_axes_by_file(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
 
-    use_window(WITH_UNITS, steps)
+    def steps(dialog):
+        x, y1, _, y3 = dialog.fields["run.asc"]
+        assert (x.text(), y3.isEnabled()) == ("Elution (mL)", False)
+        x.setText("My X")
+        names = next(switch for switch in dialog.findChildren(qt_widgets.Switch) if switch.text() == "Use File Y Names")
+        names.click()
+        assert (x.text(), y1.text()) == ("My X", "UV 1_280 (mAU)")
 
-
-def test_marks_format_locks_the_sizes_that_are_not_of_the_drawing_chosen(use_window):
-    def steps(window):
-        mark_selected(window, "Mark Selected Format")
-        named(window, tkinter.Button, "Mark Selected Format").invoke()
-        opened = next(child for child in window.winfo_children() if isinstance(child, tkinter.Toplevel))
-        boxes = widgets(opened, ttk.Combobox)
-        for drawing, states in (("Bar", ["readonly", "disabled", "disabled"]),
-                                ("Line", ["disabled", "readonly", "disabled"]),
-                                ("Dots", ["disabled", "disabled", "readonly"])):
-            named(opened, tkinter.Radiobutton, drawing).invoke()
-            assert [str(box["state"]) for box in boxes] == states
-
-    use_window(WITH_UNITS, steps)
-
-
-@pytest.mark.parametrize("text, unit, box_state, button_state, marked", [
-    (WITH_UNITS, "ml", "readonly", "normal", False),
-    # With no unit in the files, the box is locked on "—" and "Correct All X Units To" is marked and locked.
-    (WITHOUT_UNITS, "—", "disabled", "disabled", True),
-])
-def test_the_fields_of_the_x_unit_follow_the_units_of_the_folder(use_window, text, unit, box_state, button_state,
-                                                                 marked):
-    def steps(window):
-        button = named(window, tkinter.Checkbutton, "Correct All X Units To")
-        box = next(widget for widget in button.master.winfo_children() if isinstance(widget, ttk.Combobox))
-        assert (box.get(), str(box["state"])) == (unit, box_state)
-        assert (button["state"], button.getvar(str(button["variable"]))) == (button_state, marked)
-
-    use_window(text, steps)
+    with_window(monkeypatch, AxisLabelsByFile, steps)
+    window.format.by_file_button.click()
+    assert window.axes.file_names.isChecked()
+    assert preview(window).file == "other.txt" and preview(window).figure.axes[0].get_xlabel() == "Elution (mL)"
+    window.tabs.current = 1
+    window.show_file()
+    assert window.plot_card.view.run.figure.axes[0].get_xlabel() == "My X"
+    assert window.format.label_fields[0].text() == "" and window.format.label_fields[0].placeholderText()

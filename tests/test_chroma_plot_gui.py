@@ -1,8 +1,8 @@
 import pytest
 
-import chroma_plot_gui
 import gui_rules
 import reader
+from config import PlotConfig
 
 
 def test_font_choices_lists_each_font_once_in_alphabetical_order():
@@ -112,7 +112,7 @@ def test_custom_axes_settings_send_the_limits_of_each_axis():
         "free_x": True,
     }
     # The PlotConfig takes all of them.
-    assert chroma_plot_gui.PlotConfig(**parameters).y2_min == 2.0
+    assert PlotConfig(**parameters).y2_min == 2.0
 
 
 def test_custom_axes_settings_with_free_x_and_no_column_say_what_is_missing():
@@ -1509,47 +1509,6 @@ def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance
 ])
 def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size, distance, oscillate, position, problem):
     assert labels_problem(size, distance, oscillate, position) == problem
-
-
-class FakeVariable:
-    """Stands for a tkinter StringVar, which needs a window."""
-    def __init__(self, value):
-        self.value = value
-
-    def set(self, value):
-        self.value = value
-
-
-class FakeField:
-    """Stands for a tkinter field, which needs a window: keeps the state it was given."""
-    def __init__(self):
-        self.state = None
-
-    def config(self, state):
-        self.state = state
-
-
-def test_set_enabled_turns_the_fields_on_with_true_and_off_with_false():
-    fields = [FakeField(), FakeField()]
-    chroma_plot_gui.set_enabled(True, fields)
-    assert [field.state for field in fields] == [chroma_plot_gui.NORMAL] * 2
-    chroma_plot_gui.set_enabled(False, fields)
-    assert [field.state for field in fields] == [chroma_plot_gui.DISABLED] * 2
-
-
-def test_select_directory_sets_the_folder_and_says_it_was_chosen(monkeypatch):
-    monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: "C:/runs")
-    variable = FakeVariable("C:/")
-    assert chroma_plot_gui.select_directory(variable) is True
-    assert variable.value == "C:/runs"
-
-
-def test_select_directory_canceled_keeps_the_folder_and_says_it_was_not_chosen(monkeypatch):
-    # Canceling the dialog gives an empty text: the window must not read the folder again.
-    monkeypatch.setattr(chroma_plot_gui.filedialog, "askdirectory", lambda: "")
-    variable = FakeVariable("C:/")
-    assert chroma_plot_gui.select_directory(variable) is False
-    assert variable.value == "C:/"
 
 
 def test_section_text_has_the_title_and_one_line_per_file():

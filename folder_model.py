@@ -1,4 +1,4 @@
-"""The Source folder of the new window: its files, the table that the options write in, and the plot of each file. Nothing of the
+"""The Source folder of the main window: its files, the table that the options write in, and the plot of each file. Nothing of the
 screen is here."""
 import re
 from dataclasses import dataclass, field, replace

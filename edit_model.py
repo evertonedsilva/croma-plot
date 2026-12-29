@@ -1,4 +1,4 @@
-"""What "Manual Curve Edit" and "Manual Curve Format" of the new window change: a copy (draft) of the table of the folder. Nothing
+"""What "Manual Curve Edit" and "Manual Curve Format" change: a copy (draft) of the table of the folder. Nothing
 of the screen is here. The rows of the table are given by their index."""
 import pandas as pd
 
