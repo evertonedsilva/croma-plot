@@ -692,6 +692,16 @@ def test_data_shows_the_file_chosen_in_its_list_and_the_plot_stays(window, folde
     assert data.file_box.currentText() == "other.txt" and "other.txt" in data.hint.text()
 
 
+def test_the_options_of_the_y_axes_are_in_a_group_that_starts_closed(window):
+    axes = window.axes
+    assert not axes.body.isHidden() and axes.custom.body.isHidden()
+    assert all(axes.custom.body.isAncestorOf(widget) for widget in (*axes.columns, axes.distance_field))
+    axes.custom.button.click()
+    assert not axes.custom.body.isHidden()
+    axes.custom.button.click()
+    assert axes.custom.body.isHidden() and not axes.body.isHidden()
+
+
 # The windows to edit by hand.
 
 def with_window(monkeypatch, kind, steps, ok=True):

@@ -80,7 +80,7 @@ The window has these groups of options:
 | DIRECTORY | Folders, **Refresh** (reads the Source folder again), **Join All Files**, **One Plot per Curve**, PDF, PNG and DPI |
 | CURVES | Wavelengths and curves to plot |
 | FIGURE | Figure size and language |
-| Graphic Axes | **XY Pair Curves** or **Any Columns as X or Y**, names and units of the files, limits and unit of each axis, and the curves of each y axis (and their x column, with **Any Columns as X or Y**) |
+| Graphic Axes | **XY Pair Curves** or **Any Columns as X or Y**, names and units of the files, limits and unit of each axis, and the curves of each y axis (and their x column, with **Any Columns as X or Y**). The options of the y axes are in **CUSTOM**, that opens with a click |
 | Fractions | Which fractions have names and marks, the selected fractions of the open file and their format. **Use in All Files** selects them in the other files too, and **Low Marks for the Others** gives a low mark to the ones that are not selected |
 | Format | Fonts, sizes, labels of the axes and legend |
 | Text Values | Size of the marks and names of the fractions and of the other curves of text, and, only for the other curves, which values have names and marks |

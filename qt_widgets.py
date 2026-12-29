@@ -32,7 +32,8 @@ QLabel#section { color: %(soft_text)s; font-size: 11px; font-weight: 600; }
 QFrame#card { background: %(card)s; border: 1px solid %(border)s; border-radius: 10px; }
 QPushButton#cardTitle { background: transparent; border: none; padding: 4px 0; text-align: left;
                         font-size: 14px; font-weight: 600; color: %(text)s; }
-QPushButton#cardTitle:hover { color: %(accent)s; }
+QPushButton#groupTitle { padding: 4px 10px; font-size: 11px; font-weight: 600; color: %(soft_text)s; }
+QPushButton#cardTitle:hover, QPushButton#groupTitle:hover { color: %(accent)s; }
 
 QPushButton { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; border-radius: 6px;
               padding: 6px 12px; }

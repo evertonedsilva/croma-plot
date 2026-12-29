@@ -710,12 +710,18 @@ class AxesCard(Card):
         for axis_column in self.columns:
             axis_column.changed.connect(self.changed)
         self.distance_field = NumberField(50, y_axes_distance_problem)
+        self.custom = Card("CUSTOM")  # the options of the y axes
+        self.custom.setObjectName('')  # inside this block, without a border of its own
+        self.custom.button.setObjectName('groupTitle')  # a small button, only as wide as its text
+        self.custom.layout().setAlignment(self.custom.button, Qt.AlignLeft)
+        self.custom.layout().setContentsMargins(0, 0, 0, 0)
+        self.custom.fill(row(*self.columns, spacing=50), row("Y2-Y3 Distance:", self.distance_field))
         self.fill(row(self.pairs, self.any_columns, self.file_names, self.file_units),
                   section("X AXIS"),
                   row(self.x_limits,
                       column(row("Plot Only With X in:", self.x_unit_box, self.correct_x, self.correct_x_field),
                              row(self.convert, self.convert_field, "Conversion Factor:", self.factor_field)), spacing=50),
-                  row(*self.columns, spacing=50), row("Y2-Y3 Distance:", self.distance_field), opened=True)
+                  self.custom, opened=True)
 
     def click_correct_x(self):
         """Turned on, the unit is typed, and it takes the place of the ones of the files. Turned off, the box has again the unit
