@@ -12,7 +12,7 @@ EXAMPLE_FILE = "examples/Desalting HiPrep.txt"
 EXAMPLE_FILES = glob.glob("examples/*.txt") + glob.glob("examples/*.asc")
 # The examples that have a 280 nm curve: not every file has one.
 EXAMPLE_FILES_WITH_280 = [
-    "examples/Desalting HiPrep.txt", "examples/Desalting HiPrep_2.txt", "examples/HTP Superose.asc",
+    "examples/Desalting HiPrep.txt", "examples/Desalting HiPrep_2.txt", "examples/Superose.asc",
     "examples/HiLoad Sup 200.txt", "examples/HiTrap Chelating HP 5mL.txt", "examples/HisTrap 280&254nm.asc",
     "examples/Superdex 75 min.asc", "examples/Superdex 75.asc"]
 

@@ -3,7 +3,7 @@
 Desktop tool that turns liquid chromatography runs, exported as text files, into
 publication-ready plots. One possible use is the runs exported from ÄKTA systems (UNICORN software).
 
-![Example plot](tests/reference/HTP%20Superose.png)
+![Example plot](tests/reference/Superose.png)
 
 ## Features
 
