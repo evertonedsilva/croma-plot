@@ -129,7 +129,7 @@ choose them:
 2. **Correct All X Units To**: type a unit; it replaces the one of the files (or sets one when the files
    have none).
 3. **Convert X Unit To**: the files in the unit above are plotted in the unit typed here.
-   The x axis is divided by the **Conversion Factor** (a flow, e.g. 0.5 ml/min: 10 ml become 20 min).
+   The x axis is multiplied by the **Conversion Factor** (e.g. 2 min/ml: 10 ml become 20 min).
    A file already in this unit is kept as it is, and a file in any other unit is
    skipped and reported.
 

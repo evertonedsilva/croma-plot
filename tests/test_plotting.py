@@ -1380,11 +1380,11 @@ def test_correct_all_x_with_the_table_names_the_curve_by_its_full_name_only_with
 
 def test_custom_y_axes_convert_from_the_user_x_unit_of_the_table(tmp_path, monkeypatch):
     # The file says "ml", but Correct All X says "min" (user_x_unit): the curve is converted from min to s, with
-    # 0.5 min/s, so 9 (min) are 18 s.
+    # 2 s/min, so 9 (min) are 18 s.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
     table["user_x_unit"] = "min"
-    cfg = custom_config(x_unit="min", convert_x_unit=True, convert_to_unit="s", conversion_factor=0.5,
+    cfg = custom_config(x_unit="min", convert_x_unit=True, convert_to_unit="s", conversion_factor=2,
                         y1_columns=tuple(names(table)))
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, mark_axes(cfg, table))
@@ -1394,11 +1394,11 @@ def test_custom_y_axes_convert_from_the_user_x_unit_of_the_table(tmp_path, monke
     assert figure.axes[0].get_lines()[0].get_xdata().max() == pytest.approx(18.0)
 
 
-def test_conversion_of_the_x_unit_divides_the_x_axis_by_the_factor(tmp_path, monkeypatch):
-    # The files are in "ml" (x_unit); they are plotted in "min" with a flow of 0.5 ml/min: 9 ml are 18 min.
+def test_conversion_of_the_x_unit_multiplies_the_x_axis_by_the_factor(tmp_path, monkeypatch):
+    # The files are in "ml" (x_unit); they are plotted in "min" with 2 min/ml: 9 ml are 18 min.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="ml",
-                     convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
+                     convert_x_unit=True, convert_to_unit="min", conversion_factor=2)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path)
     plt.close(figure)
@@ -1421,12 +1421,12 @@ def test_conversion_of_the_x_unit_keeps_a_file_that_is_already_in_the_unit_to_co
 
 def test_conversion_of_the_x_unit_starts_from_the_user_x_unit_of_the_table(tmp_path, monkeypatch):
     # The file says "ml", but Correct All X says "min" (user_x_unit): the curve is converted from min to s, with
-    # 0.5 min/s, so 9 (min) are 18 s.
+    # 2 s/min, so 9 (min) are 18 s.
     path = write_asc(tmp_path, "in_ml.asc", [("UV1_280nm", "ml", "mAU")])
     table = curves_table_of(path)
     table["user_x_unit"] = "min"
     cfg = PlotConfig(plot_pdf=False, plot_frac=False, plot_cond=False, plot_grad=False, x_unit="min",
-                     convert_x_unit=True, convert_to_unit="s", conversion_factor=0.5)
+                     convert_x_unit=True, convert_to_unit="s", conversion_factor=2)
 
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
@@ -1443,7 +1443,7 @@ def test_conversion_of_the_x_unit_skips_a_file_in_another_unit(tmp_path):
     assert plot_file(cfg, path, tmp_path) == ["254 nm is in CV, not min"]
 
 
-# An infinite factor would make every x value 0.
+# A factor of zero would make every x value 0.
 @pytest.mark.parametrize("factor", [0, -0.5, float("inf")])
 def test_settings_problem_is_the_conversion_factor_that_is_not_greater_than_zero(factor):
     assert "greater than zero" in settings_problem(PlotConfig(x_unit="ml", convert_x_unit=True, conversion_factor=factor))

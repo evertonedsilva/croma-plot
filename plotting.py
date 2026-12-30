@@ -910,8 +910,8 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
     The curves of each axis are the ones of the file in it in curves_table (see axis_columns), and data_raw was read
     with column_ids; table_file is the name of the file in the table (with its extension). The unit of the x axis of
     each curve is its user_x_unit; one with no unit (NO_UNIT) takes x_unit, as the reading gives it to the x columns
-    with no unit. With the conversion, a curve in x_unit is converted to convert_to_unit (its x column divided by the
-    factor, a flow, e.g. 0.5 ml/min). A curve not in the data of the file, or whose x axis is not in elution_unit, is
+    with no unit. With the conversion, a curve in x_unit is converted to convert_to_unit (its x column multiplied by
+    the factor, e.g. 2 min/ml). A curve not in the data of the file, or whose x axis is not in elution_unit, is
     left out with a warning. The name and the unit of each curve come from the table: its user_full_name_curve (e.g.
     the full name of a curve whose x axis is corrected by Correct All X, see fill_full_names) and its user_unit.
     The axes are drawn by draw_y_axes. Returns the lines, for the legend. Raises ValueError when none
@@ -935,8 +935,8 @@ def draw_custom_y_axes(cfg, data_raw, elution_unit, labels, warn, file_name, cur
             volume = columns[columns.index(column) - 1]
             unit = (cfg.x_unit or NO_UNIT) if row["user_x_unit"] == NO_UNIT else row["user_x_unit"]
             if converting and unit == cfg.x_unit:
-                # From data_raw: a curve chosen in two axes is divided once.
-                data[volume] = data_raw[volume] / cfg.conversion_factor
+                # From data_raw: a curve chosen in two axes is multiplied once.
+                data[volume] = data_raw[volume] * cfg.conversion_factor
                 unit = cfg.convert_to_unit
             if unit != elution_unit:
                 warn(f"{column_names[column]} is in {unit}, not {elution_unit}")
@@ -1167,13 +1167,13 @@ def chroma_plotting(cfg, file_path, destination_dir, table=None, keep_extension=
         warn(f"{wavelength} nm missing")
 
     # The curves of the file that are on, read once from the table: kind -> [(row, x column, unit of the x axis)]. With
-    # the conversion, the x axis of the ones in x_unit is divided by the factor. "" has the ones with no type.
+    # the conversion, the x axis of the ones in x_unit is multiplied by the factor. "" has the ones with no type.
     names = table_names(table, os.path.basename(file_path))
     found = {"UV": [], "Fraction": [], "Cond": [], "Conc": [], "": []}
     for row, (volume, _, unit) in file_curves(table, os.path.basename(file_path), df_data_raw.columns,
                                               cfg.x_unit or NO_UNIT):
         if converting and unit == cfg.x_unit:
-            df_data_raw[volume] = df_data_raw[volume] / cfg.conversion_factor
+            df_data_raw[volume] = df_data_raw[volume] * cfg.conversion_factor
             unit = cfg.convert_to_unit
         found["" if row.user_kind == "UV_extra" else row.user_kind].append((row, volume, unit))
 
@@ -1408,8 +1408,8 @@ def plot_each_curve(cfg, file_path, destination_dir, table, keep_extension, data
 def settings_problem(cfg):
     """Why the settings cannot be used to plot, or None if they can.
 
-    With the conversion of the x unit on, the x axis is divided by the factor, so it has to be
-    greater than zero and not infinite (every x value would be 0), and there is nothing to convert from or to when
+    With the conversion of the x unit on, the x axis is multiplied by the factor, so it has to be
+    greater than zero (every x value would be 0) and not infinite, and there is nothing to convert from or to when
     the unit is NO_UNIT ("NaN").
     """
     if cfg.x_unit and cfg.convert_x_unit:

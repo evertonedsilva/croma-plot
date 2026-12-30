@@ -21,11 +21,11 @@ class PlotConfig:
     # Unit of the x axis: the unit of the plot and the unit of the files with no unit. "" = no unit,
     # the same as "NaN": the curves in a unit are skipped
     x_unit: str = ""
-    # Conversion: the files are in x_unit and are plotted in convert_to_unit, dividing the x axis by
-    # the factor (a flow, e.g. 0.5 ml/min). A file already in convert_to_unit is not converted.
+    # Conversion: the files are in x_unit and are plotted in convert_to_unit, multiplying the x axis
+    # by the factor (e.g. 2 min/ml). A file already in convert_to_unit is not converted.
     convert_x_unit: bool = False
     convert_to_unit: str = "min"
-    conversion_factor: float = 0.5
+    conversion_factor: float = 2
 
     # Curves
     wavelengths: tuple = ('280',)  # chosen wavelengths (nm)

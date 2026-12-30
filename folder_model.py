@@ -56,7 +56,7 @@ class Run:
     selected: set = field(default_factory=set)  # the names selected
     figure: object = None
     x_unit: str = ""
-    x_factor: float = 1  # the x axis of the plot has the values of the file divided by it
+    x_factor: float = 1  # the x axis of the plot has the values of the file multiplied by it
     curves: list = field(default_factory=list)
     problem: str = ""
     other_unit: str = ""  # with a problem, the x unit that the plot has to have to show the file; "" if it is not that
@@ -90,7 +90,7 @@ class Run:
 
     def fraction_at(self, x):
         """The position of the fraction at x in the plot; None with none."""
-        x = x * self.x_factor
+        x = x / self.x_factor
         return next((position for position, fraction in enumerate(self.fractions)
                      if fraction.start <= x < fraction.end), None)
 

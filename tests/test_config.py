@@ -18,7 +18,7 @@ def test_plot_config_x_unit_starts_empty_which_means_no_unit():
     # The conversion starts off, with the values that the window shows.
     cfg = PlotConfig()
     assert cfg.convert_x_unit is False
-    assert (cfg.convert_to_unit, cfg.conversion_factor) == ("min", 0.5)
+    assert (cfg.convert_to_unit, cfg.conversion_factor) == ("min", 2)
 
 
 def test_plot_config_y_axes_start_off_and_automatic():

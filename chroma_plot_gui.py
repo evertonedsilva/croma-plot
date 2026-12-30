@@ -701,10 +701,14 @@ class AxesCard(Card):
         self.correct_x.clicked.connect(self.click_correct_x)
         self.correct_x_field.editingFinished.connect(self.x_unit_changed)
         self.convert = check("Convert X Unit To")
-        self.convert_field, self.factor_field = disabled(field("min")), disabled(field(0.5))
+        self.convert_field, self.factor_field = disabled(field("min")), disabled(field(2))
         for text_field in (self.convert_field, self.factor_field):
             self.convert.toggled.connect(text_field.setEnabled)
             text_field.editingFinished.connect(self.changed)
+        self.factor_unit = QLabel()
+        for signal in (self.x_unit_box.currentTextChanged, self.correct_x.toggled, self.correct_x_field.textChanged,
+                       self.convert_field.textChanged):
+            signal.connect(self.show_factor_unit)
 
         self.columns = [YAxisColumn(axis) for axis in settings.y_axes]
         for axis_column in self.columns:
@@ -720,8 +724,16 @@ class AxesCard(Card):
                   section("X AXIS"),
                   row(self.x_limits,
                       column(row("Plot Only With X in:", self.x_unit_box, self.correct_x, self.correct_x_field),
-                             row(self.convert, self.convert_field, "Conversion Factor:", self.factor_field)), spacing=50),
+                             row(self.convert, self.convert_field, "Conversion Factor:", self.factor_field,
+                                 self.factor_unit)), spacing=50),
                   self.custom, opened=True)
+
+    def show_factor_unit(self):
+        """The unit of the conversion factor, e.g. "min/ml" from ml to min; nothing while one of the two units is missing."""
+        source = self.correct_x_field.text() if self.correct_x.isChecked() else self.x_unit_box.currentText()
+        source, target = source.strip(), self.convert_field.text().strip()
+        missing = {"", NO_X_UNIT, NO_UNIT} & {source, target}
+        self.factor_unit.setText("" if missing else f"{target}/{source}")
 
     def click_correct_x(self):
         """Turned on, the unit is typed, and it takes the place of the ones of the files. Turned off, the box has again the unit

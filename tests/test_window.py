@@ -130,9 +130,9 @@ def test_the_fraction_under_the_cursor_follows_the_conversion_of_the_x_axis(fold
     fraction = run.fractions[5]
     middle = (fraction.start + fraction.end) / 2
     assert run.fraction_at(middle) == 5
-    draw(folder, convert_x_unit=True, convert_to_unit="min", conversion_factor=0.5)
+    draw(folder, convert_x_unit=True, convert_to_unit="min", conversion_factor=2)
     assert run.x_unit == "min"
-    assert run.fraction_at(middle / 0.5) == 5
+    assert run.fraction_at(middle * 2) == 5
 
 
 # The window.
@@ -427,6 +427,20 @@ def test_the_conversion_changes_the_x_axis_and_a_wrong_factor_is_told(window, fo
     assert "factor must be a number" in preview(window).problem
     window.plot_button.click()
     assert "factor must be a number" in window.messages[-1] and saved(folders) == []
+
+
+def test_the_unit_of_the_conversion_factor_follows_the_two_units(window, folders, monkeypatch):
+    choose(monkeypatch, window, folders)
+    axes = window.axes
+    assert axes.factor_unit.text() == "min/ml"
+    axes.convert.click()
+    type_in(axes.convert_field, "s")
+    assert axes.factor_unit.text() == "s/ml"
+    axes.correct_x.click()
+    type_in(axes.correct_x_field, "CV")
+    assert axes.factor_unit.text() == "s/CV"
+    type_in(axes.convert_field, "")
+    assert axes.factor_unit.text() == ""
 
 
 def test_typed_limits_are_the_ones_of_the_plot_and_have_to_be_in_order(window, folders, monkeypatch):
