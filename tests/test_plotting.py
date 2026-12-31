@@ -433,7 +433,7 @@ def mark_axes(cfg, table):
         table["user_x_column"] = ""
     for number in (1, 2, 3):
         for name in getattr(cfg, f"y{number}_columns", ()):
-            gui_rules.set_curve_axis(table, reader.split_column_name(name), number, True, suffix)
+            table.loc[named(table, name, suffix), f"user_y{number}"] = True
         x_column = getattr(cfg, f"x{number}_column", ())
         if cfg.free_x and x_column:
             x_rows = table[gui_rules.named_rows(table, x_column, reader.COLUMN)]

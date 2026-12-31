@@ -278,7 +278,7 @@ def test_read_export_file_with_full_names_names_a_file_with_only_the_units_line_
     path = "examples/Superdex only unit.asc"
     expected = ["Untitled (ml)", "Fraction", "Untitled 2 (ml)", "Untitled (mAU)", "Untitled 3 (ml)", "Untitled 2 (mAU)"]
     assert list(read_export_file(path).columns) == expected
-    assert new_column_names(reader.read_header_columns(path), full_names=True) == expected
+    assert new_column_names(reader.read_columns_and_text(path)[0], full_names=True) == expected
 
 
 def test_read_export_file_with_column_ids_names_the_columns_by_their_letters(tmp_path):
@@ -488,7 +488,7 @@ def test_drop_empty_columns_keeps_the_column_with_no_header_but_with_data():
 
 
 def test_drop_empty_columns_keeps_the_column_with_no_header_and_no_data_in_the_middle():
-    # Only the ones at the end are dropped: the reading of only the header (see read_header_columns) cannot see
+    # Only the ones at the end are dropped: the reading of only the header (see read_columns_and_text) cannot see
     # the data, and it keeps the ones in the middle too, so both readings have the same pairs.
     data = pd.DataFrame({0: [1, 2], 1: [None, None], 2: [3, 4]})
     columns = [("UV 1_280", "ml"), ("", ""), ("", "mAU")]
@@ -1162,24 +1162,24 @@ def test_scan_folder_marks_as_flat_the_columns_of_numbers_with_none_above_zero(t
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
-def test_read_header_columns_gives_the_same_columns_as_the_reading_of_the_whole_file(path):
-    assert new_column_names(reader.read_header_columns(path)) == list(read_export_file(path).columns)
+def test_read_columns_and_text_gives_the_same_columns_as_the_reading_of_the_whole_file(path):
+    assert new_column_names(reader.read_columns_and_text(path)[0]) == list(read_export_file(path).columns)
 
 
-def test_read_header_columns_gives_the_cells_of_each_column_without_the_empty_ones(tmp_path):
+def test_read_columns_and_text_gives_the_cells_of_each_column_without_the_empty_ones(tmp_path):
     # The line of "UV 1_280" has an empty cell (the value column) and every line ends with a tab: that last
     # column has no header, so it is left out (with no data read, as in the reading of only the header).
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", ""], ["ml", "mAU", ""]],
                              [["1,0", "10,0", ""], ["2,0", "20,0", ""]])
-    assert reader.read_header_columns(path) == [("UV 1_280", "ml"), ("", "mAU")]
+    assert reader.read_columns_and_text(path)[0] == [("UV 1_280", "ml"), ("", "mAU")]
 
 
-def test_read_header_columns_keeps_a_column_with_no_header_in_the_middle(tmp_path):
+def test_read_columns_and_text_keeps_a_column_with_no_header_in_the_middle(tmp_path):
     # Only the columns with no header at the end are left out.
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "", "Cond", "", ""], ["ml", "mAU", "", "ml", "mS/cm", ""]],
                              [["1,0", "10,0", "5,0", "1,0", "3,0", ""]])
-    assert reader.read_header_columns(path) == [("UV 1_280", "ml"), ("", "mAU"), ("", ""), ("Cond", "ml"),
-                                                ("", "mS/cm")]
+    assert reader.read_columns_and_text(path)[0] == [("UV 1_280", "ml"), ("", "mAU"), ("", ""), ("Cond", "ml"),
+                                                     ("", "mS/cm")]
 
 
 def test_scan_folder_and_the_plot_see_the_same_columns_with_a_column_with_no_header_in_the_middle(tmp_path):

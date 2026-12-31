@@ -487,14 +487,6 @@ def named_rows(table, curve, suffix):
     return (column_key(table, suffix) == full_name) & (table["unit"] == unit)
 
 
-def set_curve_axis(table, curve, number, in_axis, suffix):
-    """Put the curve, (full name, unit) as the files have them, in the custom y axis number (1, 2 or 3) in all its
-    files of the table of the folder, by the rule of the curves (suffix CURVE) or of the columns (COLUMN) (see
-    named_rows; user_y1...), or take
-    it out."""
-    table.loc[named_rows(table, curve, suffix), f"user_y{number}"] = in_axis
-
-
 def fill_default_axes(table):
     """Mark in the table of the folder (user_y1...) the y axes that the standard plot gives to the curves that are on
     (user_enabled) and in no axis, in each file (see curve_axes). Until the user changes the axes, the main window only
@@ -1027,8 +1019,8 @@ def selected_format_settings(values):
 
 
 # The percentage fields of the bars, in the order of the window: the bars of TEXT VALUES, then the names of the
-# fractions. Each one is (name, minimum, maximum, minimum_allowed): bars_problem adds the typed text to each one and
-# gives them to range_problem.
+# fractions. Each one is (name, minimum, maximum, minimum_allowed), as range_problem wants them with the typed text
+# (see percent_field of qt_widgets.py).
 BAR_PERCENT_FIELDS = (
     ("Bar Width", 0, MAX_BAR_PERCENT, False),
     ("Mark Height", 0, MAX_BAR_PERCENT, False),
@@ -1037,15 +1029,6 @@ BAR_PERCENT_FIELDS = (
     ("Name Label Distance (% Mark Height)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
     ("Name Label Height Oscillate", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True),
     ("Name Horizontal Shift (% X Interval)", -MAX_BAR_PERCENT, MAX_BAR_PERCENT, True))
-
-
-def bars_problem(texts):
-    """Reason why the percentages of the bars typed in the window are not accepted, or None.
-
-    texts are the texts of the fields of BAR_PERCENT_FIELDS, in the same order. The first wrong one is told.
-    """
-    return range_problem([(name, text, minimum, maximum, minimum_allowed)
-                          for (name, minimum, maximum, minimum_allowed), text in zip(BAR_PERCENT_FIELDS, texts)])
 
 
 class RangeField(NamedTuple):

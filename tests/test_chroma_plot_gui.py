@@ -148,11 +148,10 @@ def typed_units(table):
 
 
 def fill_units_of_axes(table, y_axes, **options):
-    """Put the curves chosen in each axis ("<full name> (<unit>)") in it (see set_curve_axis), then run
-    fill_typed_units."""
+    """Put the curves chosen in each axis ("<full name> (<unit>)") in it, then run fill_typed_units."""
     for number, axis in enumerate(y_axes, start=1):
         for name in axis["chosen"]:
-            gui_rules.set_curve_axis(table, reader.split_column_name(name), number, True, reader.CURVE)
+            table.loc[named(table, name), f"user_y{number}"] = True
     gui_rules.fill_typed_units(table, y_axes, **options)
 
 
@@ -629,17 +628,10 @@ def test_reset_edits_gives_back_the_values_of_the_files():
     assert table.to_dict() == original
 
 
-def test_set_curve_axis_puts_the_curve_in_the_axis_in_all_its_files():
-    table = edit_table()
-    gui_rules.set_curve_axis(table, ("UV x", "mAU"), 2, True, reader.CURVE)
-    assert column_of(table, "UV x (mAU)", "user_y2") == {"a.asc": True, "b.asc": True}
-    assert not table.loc[~named(table, "UV x (mAU)"), "user_y2"].any()
-
-
-def test_set_curve_axis_finds_the_files_of_the_curve_by_full_name_and_unit():
+def test_named_rows_finds_the_files_of_the_curve_by_full_name_and_unit():
     table = same_curve_table()
-    gui_rules.set_curve_axis(table, ("UV x", "mAU"), 1, True, reader.CURVE)
-    assert dict(zip(zip(table["file"], table["column_id"]), table["user_y1"])) == {
+    rows = gui_rules.named_rows(table, ("UV x", "mAU"), reader.CURVE)
+    assert dict(zip(zip(table["file"], table["column_id"]), rows)) == {
         ("a.asc", "B"): True, ("b.asc", "B"): True, ("b.asc", "D"): False}
 
 
@@ -1455,60 +1447,6 @@ def test_range_problem_tells_what_is_wrong(field, problem):
 def test_range_problem_stops_at_the_first_wrong_field():
     fields = [("Size", "50", 0, 100, False), ("Height", "0", 0, 100, False), ("Opacity", "abc", 0, 100, True)]
     assert gui_rules.range_problem(fields) == "Height must be above 0 and up to 100"
-
-
-@pytest.mark.parametrize("width, height, opacity", [
-    ("80", "20", "50"),  # the values of the window when it opens
-    ("1000", "1000", "100"),  # the largest accepted
-    ("0.1", "0.1", "0"),
-])
-def test_bars_problem_is_none_for_text_values_bars_in_range(width, height, opacity):
-    assert text_values_bars_problem(width, height, opacity) is None
-
-
-@pytest.mark.parametrize("width, height, opacity, problem", [
-    ("abc", "20", "50", "Bar Width must be a number"),
-    ("80", "0", "50", "Mark Height must be above 0 and up to 1000"),
-    ("1001", "20", "50", "Bar Width must be above 0 and up to 1000"),
-    ("80", "20", "101", "Mark Opacity must be between 0 and 100"),
-    ("80", "20", "-1", "Mark Opacity must be between 0 and 100"),
-])
-def test_bars_problem_names_the_text_values_field_that_is_wrong(width, height, opacity, problem):
-    assert text_values_bars_problem(width, height, opacity) == problem
-
-
-LABELS_OF_THE_WINDOW = ["100", "20", "75", "75"]  # the values of the names of the fractions when the window opens
-
-
-def text_values_bars_problem(width, height, opacity):
-    """bars_problem with the Width, Height and Opacity of the bars of TEXT VALUES; all the other fields are fine."""
-    return gui_rules.bars_problem([width, height, opacity] + LABELS_OF_THE_WINDOW)
-
-
-def labels_problem(size, distance, oscillate, position):
-    """bars_problem with the four percentages of the names of the fractions; all the other fields are fine."""
-    return gui_rules.bars_problem(["80", "20", "50", size, distance, oscillate, position])
-
-
-@pytest.mark.parametrize("size, distance, oscillate, position", [
-    ("100", "20", "75", "75"),  # the values of the window when it opens
-    ("1000", "1000", "1000", "1000"),
-    ("0.1", "-1000", "-1000", "-1000"),  # the Size is above 0; the other three may be negative
-])
-def test_bars_problem_is_none_for_names_of_the_fractions_in_range(size, distance, oscillate, position):
-    assert labels_problem(size, distance, oscillate, position) is None
-
-
-@pytest.mark.parametrize("size, distance, oscillate, position, problem", [
-    ("abc", "20", "75", "75", "Name Label Size (% X Interval) must be a number"),
-    ("0", "20", "75", "75", "Name Label Size (% X Interval) must be above 0 and up to 1000"),
-    ("1001", "20", "75", "75", "Name Label Size (% X Interval) must be above 0 and up to 1000"),
-    ("100", "1001", "75", "75", "Name Label Distance (% Mark Height) must be between -1000 and 1000"),
-    ("100", "20", "-1001", "75", "Name Label Height Oscillate must be between -1000 and 1000"),
-    ("100", "20", "75", "1001", "Name Horizontal Shift (% X Interval) must be between -1000 and 1000"),
-])
-def test_bars_problem_names_the_names_of_the_fractions_field_that_is_wrong(size, distance, oscillate, position, problem):
-    assert labels_problem(size, distance, oscillate, position) == problem
 
 
 def test_section_text_has_the_title_and_one_line_per_file():

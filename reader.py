@@ -159,7 +159,7 @@ def drop_empty_columns(df, columns):
 
     Some exports end every line with a tab, which adds a column with no header (all cells blank).
     It is dropped only if it is also empty, so no data is lost. A column with no header in the middle is kept, even
-    with no data, as the reading of only the header keeps it (see read_header_columns): both have the same pairs.
+    with no data, as the reading of only the header keeps it (see read_columns_and_text): both have the same pairs.
     """
     kept = len(columns)
     while kept and not any(columns[kept - 1]) and df.iloc[:, kept - 1].isna().all():
@@ -233,10 +233,8 @@ def split_value_name_and_unit(words, x_name):
     """(name, unit) of a value column (a curve), from the words of its header (see split_name_and_unit); the unit
     is None if it has none.
 
-    x_name is the name of the x axis column right before it. With no name of its own, the column takes x_name.
-    A last word that is not a unit stays in the name: the column has no unit, so the name is alone, and it
-    is different from the x axis column ("UV 1_280 (NaN)"). A header that only repeats x_name (pandas adds ".1" to
-    a repeat) has no unit, unless its last word is a unit ("pH" after "pH"), which is then the unit.
+    x_name is the name of the x axis column right before it, that a column with no name of its own takes. A header that
+    only repeats x_name (also with ".1") has no unit, unless its last word is one ("pH" after "pH").
     """
     repeats_x_name = re.sub(r'\.\d+$', '', ' '.join(words)) == x_name and not is_whole_unit(words)
     if not words or repeats_x_name:
@@ -248,12 +246,9 @@ def split_value_name_and_unit(words, x_name):
 def column_pieces(words, x_pieces=None, default_unit=NO_UNIT):
     """(full_name, name, unit) of a column, from the words of its header.
 
-    full_name is the name of the column as if the unit that was found were wrong: an x axis column keeps all its
-    words ("UV 1_280 ml"), the word of the unit too. name has not the word that is the unit ("UV 1_280"), and unit
-    is the one found ("ml"; None if a value column has none).
-    x_pieces is None for an x axis column (1st, 3rd...). For a value column (2nd, 4th...) it is the
-    (full_name, name) of the x axis column right before it: a value column with no name of its own takes them.
-    default_unit is as in split_x_name_and_unit.
+    In an x axis column, full_name has the word of the unit too ("UV 1_280 ml"), and name has not ("UV 1_280"). x_pieces is
+    None for it; for a value column, it is the (full_name, name) of the x axis column right before it, which a value
+    column with no name of its own takes. default_unit is as in split_x_name_and_unit.
     """
     if x_pieces is None:
         if not words:
@@ -292,15 +287,9 @@ def own_x_columns(table):
 
 
 def all_x_column_names(columns, default_unit=NO_UNIT):
-    """Names "<name> (<unit>)" of the columns, all of them by the rule of the x axis (split_x_name_and_unit),
-    whatever their position: any column can then be chosen as x or y.
-
-    columns are tuples with a cell per header line. default_unit is the unit of a column whose header has
-    no unit.
-    A column with no name is "Col <letter>" (see column_letter), with NO_UNIT when it has no unit either.
-    A name that repeats gets " - Col <letter>" before the unit, in every column with it, so every name
-    stays different ("UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)").
-    """
+    """Names "<name> (<unit>)" of the columns, all of them by the rule of the x axis (split_x_name_and_unit): any column can
+    then be chosen as x or y. One with no name is "Col <letter>", and a name that repeats gets the letter in every column
+    with it ("UV 1_280 - Col A (ml)", "UV 1_280 - Col B (ml)"). columns and default_unit are as in new_column_names."""
     names_and_units = []
     for col in columns:
         words = ' '.join(col).split()
@@ -333,18 +322,10 @@ def number_untitled(column, counts):
 def new_column_names(columns, default_unit=NO_UNIT, all_x=False, full_names=False):
     """Names "<name> (<unit>)" of the columns, each one a tuple with a cell per header line.
 
-    default_unit is the unit of an x axis column whose header has no unit.
-    all_x: every column is named by the rule of the x axis, with no pairs (see all_x_column_names); full_names is
-    then not used.
-    full_names: the name of an x axis column keeps all the words of its header, the word of the unit that was found
-    too ("UV 1_280 ml (ml)"), and a value column with no name of its own takes it (see column_pieces).
-
-    The cells are joined (blank ones add nothing). Columns come in pairs (x axis, value). In an x axis
-    column (1st, 3rd...) the name and the unit come from split_x_name_and_unit. In a value column
-    (2nd, 4th...) they come from split_value_name_and_unit; with no unit the column is only its name. Both find the
-    unit by the same rule (see split_name_and_unit).
-    Any other column with no name is "Untitled". A column with no name and no unit is "Untitled (NaN)".
-    The names "Untitled ..." that repeat get a number, so every name stays different (see number_untitled).
+    Columns come in pairs (x axis, value), see column_pieces; a value column with no unit is only its name. default_unit
+    is the unit of an x axis column with none. A column with no name is "Untitled" (see number_untitled).
+    all_x: no pairs, every column is named by the rule of the x axis (see all_x_column_names).
+    full_names: an x axis column keeps the word of its unit in the name too ("UV 1_280 ml (ml)").
     """
     if all_x:
         return all_x_column_names(columns, default_unit)
@@ -435,17 +416,14 @@ def read_header(file_path, options=ImportOptions()):
     return encoding, separator, header_size, header_columns(header_lines[first_header_line:], width), text_columns
 
 
-def read_header_columns(file_path, options=ImportOptions()):
-    """The cells of each column of the header of an exported file (see header_columns), as a header-only
-    reading gives them: the columns with no header at the end are left out (the tab at the end of every line), since
-    no data is read to keep them. The ones in the middle are kept, as the reading of the whole file keeps them (see
-    drop_empty_columns): otherwise the pairs after them would not be the same.
-    """
-    return read_columns_and_text(file_path, options)[0]
-
-
 def read_columns_and_text(file_path, options=ImportOptions()):
-    """(columns, text_columns) of an exported file: see read_header_columns and find_text_columns."""
+    """(columns, text_columns) of an exported file: the cells of each column of its header (see header_columns) and the
+    positions of the columns with text (see find_text_columns).
+
+    The columns with no header at the end are left out (the tab at the end of every line), since no data is read to keep
+    them. The ones in the middle are kept, as the reading of the whole file keeps them (see drop_empty_columns): otherwise
+    the pairs after them would not be the same.
+    """
     *_, columns, text_columns = read_header(file_path, options)
     kept = len(columns)
     while kept and not any(columns[kept - 1]):
@@ -454,23 +432,10 @@ def read_columns_and_text(file_path, options=ImportOptions()):
 
 
 def read_export_file(file_path, column_ids=False, options=ImportOptions()):
-    """Read an exported file and return a DataFrame with single-level columns.
+    """Read an exported file and return a DataFrame. Raises ValueError if it is not an export (see check_first_x_column).
 
-    column_ids: the columns are named by their letters ("A", "B"...: see column_letter), as the column_id of the
-    tables of scan_folder; else by new_column_names.
-
-    The header goes from the first line to the line before the first one with a number
-    (see find_header_size), without the first lines that only repeat a word (see
-    exclude_monotone_line): usually the curve name and the unit, but there may be only one line.
-    The cells of each column are joined and the last word is the unit, if it is accepted as one
-    (see split_name_and_unit); a curve with no unit is only its name. Each curve takes two
-    columns: the x axis (ml) and the value. The columns become, for example,
-    'UV 1_280 (ml)' and 'UV 1_280 (mAU)'. A fraction curve (e.g. Fraction/Fraction) becomes
-    'Fraction': "Fraction" is not a unit.
-    Also reads older exports (.asc, not UTF-16, with decimal comma).
-
-    Raises ValueError if the file is not an export: a line of the first DATA_CHECK_LINES after the
-    header that starts with text instead of a number (see check_first_x_column) is "invalid char (line N)".
+    Each curve takes two columns, the x axis and the value, e.g. 'UV 1_280 (ml)' and 'UV 1_280 (mAU)' (see
+    new_column_names) or, with column_ids, their letters (see column_letter), as in the tables of scan_folder.
     """
     encoding, separator, header_size, columns, _ = read_header(file_path, options)
     # The data only: pandas does not read the header, so the width is the one of the data (with a
@@ -544,50 +509,46 @@ def split_column_name(column):
 # scan_folder): the curves, or any column with "Any Columns as X or Y".
 CURVE, COLUMN = "_curve", "_column"
 
-# Columns of a row of the table of a folder (see scan_folder): the name of the file, the name by the rule of the curves
-# (name_curve; "" for an x axis column) and by the rule of the columns (name_column), the unit that the files have,
-# full_name (the header of the column as it is, all its words), full_name_curve (by the rule of the curves, see
-# column_pieces; "" for an x axis column), the column_id (the letter of the column in its file, see column_letter: the
-# plot finds the column in the data by it, see read_export_file), and the kind and the wavelength of the curve (see
-# search_columns; "" for an x axis column), and the unit of the x axis of the curve in the file (x_unit: NO_UNIT if it
-# has none; "" for an x axis column), and curve: True for a value column (2nd, 4th...), the curves, and False for an
-# x axis column.
-ROW_COLUMNS = ["file", f"name{CURVE}", f"name{COLUMN}", "unit", "full_name", f"full_name{CURVE}", "column_id", "kind",
-               "wavelength", "x_unit", "curve"]
-# Columns of the table of a folder: the ones of ROW_COLUMNS, then the units that the
-# plot uses: user_unit (of the curve) and user_x_unit (of its x axis), which start as unit and x_unit and which the
-# window changes. Then the kind, the wavelength and the names that the user can edit: user_kind and user_wavelength
-# start as kind and wavelength, and user_full_name_curve and user_full_name_column as name_curve and name_column.
-# Then user_y1, user_y2 and user_y3: the curve is in the y axis in this file (True or False, False at the start; a curve
-# in none has the one of its kind in the standard plot, see curve_axes of plotting.py). Then user_x_column:
-# the column_id of the x column that the free x axis draws the column against (the one of its file at the start, see
-# own_x_columns; "" = none, and the column is not a y). Last, user_enabled: the plot can use the row in this file (True
-# at the start; "Enable" of "Manual Edit" turns it off). Then data_type ("numeric", or "categorical" for a
-# column of names) and draw_as ("line", "point" or "bar"): how the curve is drawn, as its kind and its first lines of data
-# give it (see drawing_of_kind); user_data_type and user_draw_as start as them, and user_formatted: they were chosen in "Manual
-# Format", so the Type of a custom axis no longer changes them by itself (False at the start). Last, color (e.g.
-# "#ff0000"; "" = the automatic one of the plot), line_size (points) and line_style (LINE_STYLES of plotting.py),
-# and user_color, user_line_size and user_line_style, which start as them. And bar_size (% of the space of the bar) and
-# user_bar_size, which starts as it, and user_bar_sized: it was chosen in "Manual Format", so it no longer follows the
-# bar sizes of the main window. And marker (the shape of the points, MARKERS of plotting.py) and user_marker, which
-# starts as it. And user_named_curve and user_named_column: the user_full_name_curve or the user_full_name_column was
-# typed in "Manual Format", so it no longer follows the units (False at the start). And user_selected_fractions: the
-# selected values of a curve of text, as typed in the main window, e.g. "2,3,4,5" ("" at the start and in the curves of
-# numbers). And user_bar_unit and user_line_unit: the units of user_bar_size and of user_line_size, "%" (of the x interval
-# of the fractions) and "pt" at the start; only a fraction curve can have the other one. Last, AXIS_LABEL_COLUMNS: the
-# labels that the user gave to the axes of the file, the same in all its rows ("" = the one of the plot). And flat: a
-# column of numbers with none above 0, e.g. a gradient that never leaves 0 %. And obs: the problems of a curve
-# found in the reading (see read_issues), "" with none. The columns with no user_ keep what came from the files and are
-# never edited.
+# Columns of a row of the table of a folder (see scan_folder), as they come from the files. An x axis column has "" in the
+# ones marked with (*).
+ROW_COLUMNS = [
+    "file",
+    f"name{CURVE}",  # by the rule of the curves (*)
+    f"name{COLUMN}",  # by the rule of the columns
+    "unit",
+    "full_name",  # the header of the column as it is, all its words
+    f"full_name{CURVE}",  # by the rule of the curves, see column_pieces (*)
+    "column_id",  # the letter of the column in its file: the plot finds the column by it, see read_export_file
+    "kind", "wavelength",  # see search_columns (*)
+    "x_unit",  # the unit of the x axis of the curve, NO_UNIT if it has none (*)
+    "curve",  # True for a value column (2nd, 4th...), False for an x axis column
+]
+# The labels that the user gave to the axes of the file, the same in all its rows; "" = the one of the plot.
 AXIS_LABEL_COLUMNS = ["user_x_label", "user_y1_label", "user_y2_label", "user_y3_label"]
-TABLE_COLUMNS = ROW_COLUMNS + ["user_unit", "user_x_unit", "user_kind", "user_wavelength", f"user_full_name{CURVE}",
-                               f"user_full_name{COLUMN}", "user_y1", "user_y2", "user_y3", "user_x_column",
-                               "user_enabled", "data_type", "draw_as", "user_data_type", "user_draw_as",
-                               "user_formatted", "color", "line_size", "line_style", "user_color", "user_line_size",
-                               "user_line_style", "bar_size", "user_bar_size", "user_bar_sized",
-                               "marker", "user_marker", f"user_named{CURVE}", f"user_named{COLUMN}",
-                               "user_selected_fractions", "user_bar_unit", "user_line_unit"] + AXIS_LABEL_COLUMNS + [
-                                   "flat", "obs"]
+# Columns of the table of a folder. The ones with user_ are the ones that the plot uses and that the windows change: they
+# start as the ones with the same name with no user_, if there is one. The others are never edited.
+TABLE_COLUMNS = [
+    *ROW_COLUMNS,
+    "user_unit", "user_x_unit", "user_kind", "user_wavelength",
+    f"user_full_name{CURVE}", f"user_full_name{COLUMN}",  # start as name_curve and name_column
+    "user_y1", "user_y2", "user_y3",  # True = in the y axis; in none, the one of its kind, see curve_axes of plotting.py
+    "user_x_column",  # column_id of the x column of the free x axis, at first own_x_columns; "" = none, and it is not a y
+    "user_enabled",  # True = the plot can use the row
+    "data_type", "draw_as",  # "numeric" or "categorical" (names), and "line", "point" or "bar", see drawing_of_kind
+    "user_data_type", "user_draw_as",
+    "user_formatted",  # True = the two were chosen in "Manual Format": the Type of an axis no longer changes them
+    "color", "line_size", "line_style",  # "" = automatic color; points; LINE_STYLES of plotting.py
+    "user_color", "user_line_size", "user_line_style",
+    "bar_size", "user_bar_size",  # % of the space of the bar
+    "user_bar_sized",  # True = chosen in "Manual Format": it no longer follows the main window
+    "marker", "user_marker",  # the shape of the points, MARKERS of plotting.py
+    f"user_named{CURVE}", f"user_named{COLUMN}",  # True = typed in "Manual Format": the name no longer follows the units
+    "user_selected_fractions",  # the selected values of a curve of text, e.g. "2,3,4,5"
+    "user_bar_unit", "user_line_unit",  # of the two sizes, "%" and "pt" at first; only a fraction curve can change them
+    *AXIS_LABEL_COLUMNS,
+    "flat",  # True = numbers with none above 0, e.g. a gradient that never leaves 0 %
+    "obs",  # the problems found in the reading, see read_issues
+]
 
 
 def drawing_of_kind(kind, has_text=False):
@@ -674,13 +635,9 @@ def search_columns(columns, rows):
     """Write the kind and the wavelength of each curve of a file in its row.
 
     columns are the names of the columns of the file, read in pairs (x axis, value), and rows the rows of its curves
-    (ROW_COLUMNS, as lists), one for each value column, in the same order. The steps of SEARCH_STEPS are taken in
-    order, each one only on the pairs that the ones before did not classify (a curve has one kind):
-    Cond, Conc and Fraction give one curve each, the one with the least text after the name found (the run name
-    before it does not count; on a tie, the first); every curve found by a step of UV is UV, and each wavelength goes
-    to one curve only, the others with it being "UV_extra" (see give_wavelengths). Then, the number of the UV found
-    with no wavelength (by the word "UV" or by the unit "mAU") is looked for: three digits on their own. A curve not
-    found keeps the kind "".
+    (ROW_COLUMNS, as lists), in the same order. Each step of SEARCH_STEPS looks only at the pairs that the ones before did
+    not classify. Cond, Conc and Fraction give one curve each: the one with the least text after the name found (on a tie,
+    the first). Last, the number of the UV found with no wavelength is looked for. A curve not found keeps the kind "".
     """
     kind = ROW_COLUMNS.index("kind")
     pairs = list(zip(columns[0::2], columns[1::2]))
@@ -727,14 +684,9 @@ def sort_key(values):
 
 
 def make_table(rows, sort_by, text_columns=(), flat_columns=(), issues=None):
-    """A table (TABLE_COLUMNS) with the rows (ROW_COLUMNS), each one once, in the order of the columns of sort_by,
-    e.g. ["name_curve", "unit"] (see sort_key). The user_unit and the user_x_unit of every row are
-    the units of the files (unit and x_unit), the user_kind and the user_wavelength are the kind and the wavelength,
-    the user_full_name_curve and the user_full_name_column are the name_curve and the name_column (the x unit is not
-    corrected yet), the user_y1, user_y2 and user_y3 are False, the user_x_column is the one of the file, and the
-    user_enabled is True. The data_type and the draw_as come from the kind and from text_columns, the (file, column_id)
-    of the columns with text (drawing_of_kind), and so do the user_ ones. flat is True for the ones of flat_columns, also
-    (file, column_id), and obs is the text of issues, (file, column_id) -> text, "" if not in it."""
+    """A table (TABLE_COLUMNS, with the values of the start) with the rows (ROW_COLUMNS), each one once, in the order of the
+    columns of sort_by, e.g. ["name_curve", "unit"] (see sort_key). text_columns and flat_columns are the (file, column_id)
+    of the columns with text and of the flat ones, and issues is (file, column_id) -> obs."""
     table = pd.DataFrame(rows, columns=ROW_COLUMNS).drop_duplicates()
     table = table.assign(user_unit=table["unit"], user_x_unit=table["x_unit"], user_kind=table["kind"],
                          user_wavelength=table["wavelength"], **{f"user_full_name{CURVE}": table[f"name{CURVE}"],
@@ -795,87 +747,70 @@ def read_issues(kind, x_unit, values):
     return "; ".join(issues)
 
 
+# What scan_file gives of a file: the unit of its x axis (see find_elution_unit), a row (ROW_COLUMNS) for each column, the
+# column_id of the columns with text, the problems of the curves (column_id -> text, see read_issues) and its values.
+ScannedFile = namedtuple("ScannedFile", "unit rows text_columns issues values")
+
+
+def scan_file(file_path, options=ImportOptions()):
+    """Read a file for the table of its folder (see scan_folder and ScannedFile)."""
+    header, text_positions = read_columns_and_text(file_path, options)
+    values = read_export_file(file_path, column_ids=True, options=options)
+    # The same columns, named by the rule of the curves, with all the words of the header and by the rule of the columns.
+    columns = new_column_names(header)
+    full_columns = new_column_names(header, full_names=True)
+    all_x_columns = new_column_names(header, all_x=True)
+    rows = []
+    for position, cells in enumerate(header):
+        # An x axis column has no name as a curve and no x unit. The unit of the x axis is chosen only later: a column with
+        # no unit has NO_UNIT here.
+        column_name, unit = split_column_name(all_x_columns[position])
+        curve_name = full_name = x_unit = ""
+        is_curve = position % 2 == 1
+        if is_curve:
+            curve_name, unit = split_column_name(columns[position])
+            full_name, _ = split_column_name(full_columns[position])
+            _, x_unit = split_column_name(columns[position - 1])
+        rows.append([os.path.basename(file_path), curve_name, column_name, unit, header_text(cells), full_name,
+                     column_letter(position), "", "", x_unit, is_curve])
+    curve_rows = rows[1::2]
+    search_columns(columns, curve_rows)  # writes the kind and the wavelength in them
+    issues = {}
+    for row in curve_rows:
+        curve = dict(zip(ROW_COLUMNS, row))
+        issues[curve["column_id"]] = read_issues(curve["kind"], curve["x_unit"], values[curve["column_id"]])
+    return ScannedFile(find_elution_unit(columns), rows, [column_letter(position) for position in text_positions], issues,
+                       values)
+
+
 def scan_folder(folder, options=ImportOptions()):
     """Return (unreadable, file_count, units, table, data) of the files in folder (EXTENSIONS), read with the options.
 
-    unreadable are the files that could not be read, as (file name, error message); they do not stop the others.
-    file_count is how many of these files the folder has, readable or not. units are the units of
-    the x axis of the files, each one once, as sort_units gives them, e.g. ["ml", "min"]: the unit
-    of a file is the one find_elution_unit gives; a file with no unit has none.
-    table (TABLE_COLUMNS) has a row for each column of every file read with all_x (for the free x and y columns), in
-    alphabetical order of file and then in the order of the columns in the file: file is the name of the file (the same
-    column in two files has a row for each), unit is the one of the file, name_column is the name by the rule of the
-    columns (all_x), full_name is the header of the column as it is (see header_text), and column_id is the letter of
-    the column in the file. A value column (2nd, 4th...) is a curve (curve True, see curves_of): name_curve is the one
-    of the files and full_name_curve comes from the reading with all the words of the header (full_names). An x axis
-    column has no name_curve, no full_name_curve, no kind, no wavelength and no x_unit (""), and the unit of the
-    reading with all_x (NO_UNIT if it has none).
-    data has the values of each file that was read: name of the file -> DataFrame (see read_export_file, with column_ids).
-    A missing folder gives ([], 0, [], an empty table, {}).
+    unreadable: (file name, error message) of the files that could not be read; they do not stop the others.
+    file_count: how many of these files the folder has, readable or not.
+    units: the units of the x axis of the files, as sort_units gives them.
+    table (TABLE_COLUMNS): a row for each column of every file, in the order of the files and of their columns.
+    data: name of the file -> its values (see read_export_file, with column_ids).
     """
     if not os.path.isdir(folder):
         return [], 0, [], empty_table(), {}
-    units = set()
-    column_rows = []
-    text_columns = set()
-    flat_columns = set()
-    issues = {}
-    data = {}
-    unreadable = []
-    file_count = 0
+    unreadable, file_count, units = [], 0, set()
+    rows, text_columns, flat_columns, issues, data = [], set(), set(), {}, {}
     for name in os.listdir(folder):
         if name.lower().endswith(EXTENSIONS):
             file_count += 1
             try:
-                # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets
-                # the unit that the user chose.
-                # The header is read once; the sets of names below come from it.
-                header, text_positions = read_columns_and_text(os.path.join(folder, name), options)
-                values = read_export_file(os.path.join(folder, name), column_ids=True, options=options)
-                columns = new_column_names(header)
-                # The same columns, in the same order, named with all the words of the header (full_names).
-                full_columns = new_column_names(header, full_names=True)
-                # The same columns, each one named by the rule of the x axis (all_x): any column can be x or y.
-                all_x_columns = new_column_names(header, all_x=True)
-                # The header of each column as it is, with no rule.
-                texts = [header_text(col) for col in header]
-                unit = find_elution_unit(columns)
-                if unit and unit != NO_UNIT:
-                    units.add(unit)
-                # The names of each column by the rule of the curves (only the value columns, the 2nd, 4th...: "" for
-                # the x axis columns) and by the rule of the columns.
-                curve_names = ["" if position % 2 == 0 else split_column_name(column)[0]
-                               for position, column in enumerate(columns)]
-                full_curve_names = ["" if position % 2 == 0 else split_column_name(column)[0]
-                                    for position, column in enumerate(full_columns)]
-                column_names = [split_column_name(column)[0] for column in all_x_columns]
-                # The curves are the value columns (2nd, 4th...): one row of the table for each, with the kind
-                # and the wavelength that search_columns writes.
-                rows = []
-                for position in range(1, len(columns), 2):
-                    rows.append([name, curve_names[position], column_names[position],
-                                 split_column_name(columns[position])[1], texts[position], full_curve_names[position],
-                                 column_letter(position), "", "", split_column_name(columns[position - 1])[1],
-                                 True])
-                search_columns(columns, rows)
-                # A value column has the row of its curve; an x axis column has no kind, no wavelength and no x_unit.
-                # The unit of the x axis is chosen only later: a column with no unit has NO_UNIT here.
-                curves_at = dict(zip(range(1, len(columns), 2), rows))
-                for position, column in enumerate(all_x_columns):
-                    if position in curves_at:
-                        column_rows.append(tuple(curves_at[position]))
-                    else:
-                        column_rows.append((name, curve_names[position], column_names[position],
-                                            split_column_name(column)[1], texts[position], full_curve_names[position],
-                                            column_letter(position), "", "", "", False))
-                text_columns.update((name, column_letter(position)) for position in text_positions)
-                flat_columns.update((name, column) for column in values if is_flat(values[column]))
-                for row in rows:
-                    curve = dict(zip(ROW_COLUMNS, row))
-                    issues[name, curve["column_id"]] = read_issues(curve["kind"], curve["x_unit"],
-                                                                  values[curve["column_id"]])
-                data[name] = values
+                file = scan_file(os.path.join(folder, name), options)
             except Exception as error:
                 unreadable.append((name, str(error)))
-    table = make_table(column_rows, ["file", "column_id"], text_columns, flat_columns, issues)
+                continue
+            # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets the unit that the user chose.
+            if file.unit and file.unit != NO_UNIT:
+                units.add(file.unit)
+            rows += file.rows
+            text_columns.update((name, column) for column in file.text_columns)
+            flat_columns.update((name, column) for column in file.values if is_flat(file.values[column]))
+            issues.update({(name, column): text for column, text in file.issues.items()})
+            data[name] = file.values
+    table = make_table(rows, ["file", "column_id"], text_columns, flat_columns, issues)
     return unreadable, file_count, sort_units(units), table, data
