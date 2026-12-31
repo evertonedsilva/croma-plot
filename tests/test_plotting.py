@@ -467,7 +467,7 @@ def window_table(cfg, folder, correct_all=False):
     on (see enable_by_options). correct_all: "Correct All X Units To" is marked."""
     table = reader.scan_folder(folder)[2]
     gui_rules.fill_typed_units(table, [], use_file_units=False)
-    gui_rules.fill_selected_fractions(table, cfg.selected_fractions)
+    table.loc[gui_rules.text_rows(table, True), "user_selected_fractions"] = cfg.selected_fractions
     if cfg.free_x:
         return mark_axes(cfg, table)
     gui_rules.fill_x_units(table, cfg.x_unit, correct_all)
@@ -625,7 +625,7 @@ def test_the_selected_fractions_come_from_the_table(tmp_path, monkeypatch):
     cfg = PlotConfig(x_unit="ml", plot_pdf=False, fraction_names_auto=False, frac_names_selected=True,
                      selected_fractions='30')
     table = window_table(cfg, tmp_path)
-    gui_rules.fill_selected_fractions(table, "20")
+    table.loc[gui_rules.text_rows(table, True), "user_selected_fractions"] = "20"
     figure = plot_and_keep_figure(monkeypatch, cfg, path, tmp_path, table)
     plt.close(figure)
     assert [text.get_text() for text in figure.axes[0].texts] == ["20"]

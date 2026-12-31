@@ -1231,7 +1231,7 @@ class MainWindow(QMainWindow):
     def pick_values(self):
         table = self.folder.table
         names = folder_fractions(table[text_rows(table, False)], self.folder.data)
-        problem = fractions_list_problem(names, False)
+        problem = fractions_list_problem(names)
         if problem:
             qt_widgets.warn(self, "Pick Values", problem)
             return
@@ -1351,7 +1351,7 @@ class MainWindow(QMainWindow):
         for number in self.findChildren(NumberField):
             if number.isEnabled() and number.problem():
                 return number.problem()
-        return (selected_fractions_problem(self.text_values.selected_field.text(), False)
+        return (selected_fractions_problem(self.text_values.selected_field.text())
                 if self.text_values.has_selected() else None)
 
     def plot(self):

@@ -236,15 +236,15 @@ class Folder:
     def choose_selected_values(self, text):
         """The values typed in "Selected Values", for all the curves of text that are not fractions."""
         self.settings.selected_values = text
-        fill_selected_fractions(self.table, text, False)
+        fill_selected_fractions(self.table, text)
         self.version += 1
 
     def use_edited_table(self, table, edited):
         """OK in "Manual Curve Edit" (edited) or in "Manual Curve Format": their table is the one of the folder."""
         self.edited = self.edited or edited
-        fill_new_fractions(self.table, table, self.settings.selected_values, False)
+        fill_new_fractions(self.table, table, self.settings.selected_values)
         self.table = table
-        text = selected_fractions_text(table, False)
+        text = selected_fractions_text(table)
         if text is not None:
             self.settings.selected_values = text
         # A curve that became a fraction, or stopped being one, changes the fractions of its file.
@@ -323,7 +323,7 @@ class Folder:
             fill_column_full_names(self.table)
         before = self.table.copy()
         fill_axis_types(self.table, [{"type": axis.type} for axis in self.settings.y_axes])
-        fill_new_fractions(before, self.table, self.settings.selected_values, False)
+        fill_new_fractions(before, self.table, self.settings.selected_values)
         fill_bar_sizes(self.table, self.settings.bar_width)
         self.version += 1
 

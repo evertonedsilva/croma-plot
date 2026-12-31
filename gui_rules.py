@@ -366,29 +366,28 @@ def text_rows(table, fractions):
     return (table["user_data_type"] == "categorical") & ((table["user_kind"] == "Fraction") == fractions)
 
 
-def fill_selected_fractions(table, text, fractions=True):
-    """Write in the table of the folder the values typed in "Selected Fractions" or, with fractions False, in "Selected
-    Values" (user_selected_fractions), only in the curves of the block (see text_rows), in all the files. AS_IN_FILES
-    changes nothing: each curve has its own (see selected_fractions_text)."""
+def fill_selected_fractions(table, text):
+    """Write in the table of the folder the values typed in "Selected Values" (user_selected_fractions), only in the
+    curves of text that are not fractions (see text_rows), in all the files. AS_IN_FILES changes nothing: each curve has
+    its own (see selected_fractions_text)."""
     if text != AS_IN_FILES:
-        table.loc[text_rows(table, fractions), "user_selected_fractions"] = text
+        table.loc[text_rows(table, False), "user_selected_fractions"] = text
 
 
-def fill_new_fractions(old_table, table, text, fractions=True):
-    """Give the selected values of a block of the main window (text) to the curves that came to it (see text_rows;
-    old_table: the table before) and have none. The other ones keep theirs, also with none (""); the curves of numbers
-    have none."""
+def fill_new_fractions(old_table, table, text):
+    """Give the values of "Selected Values" (text) to the curves that became curves of text that are not fractions (see
+    text_rows; old_table: the table before) and have none. The other ones keep theirs, also with none (""); the curves of
+    numbers have none."""
     table.loc[table["user_data_type"] != "categorical", "user_selected_fractions"] = ""
-    became = text_rows(table, fractions) & ~text_rows(old_table, fractions)
+    became = text_rows(table, False) & ~text_rows(old_table, False)
     if text != AS_IN_FILES:
         table.loc[became & (table["user_selected_fractions"] == ""), "user_selected_fractions"] = text
 
 
-def selected_fractions_text(table, fractions=True):
-    """What "Selected Fractions" or, with fractions False, "Selected Values" shows after "Manual Edit": the selected
-    values of the curves of the block (see text_rows), or AS_IN_FILES if they are not the same in all of them; None with
-    no curve."""
-    texts = table.loc[text_rows(table, fractions), "user_selected_fractions"].unique()
+def selected_fractions_text(table):
+    """What "Selected Values" shows after "Manual Edit": the selected values of the curves of text that are not fractions
+    (see text_rows), or AS_IN_FILES if they are not the same in all of them; None with no curve."""
+    texts = table.loc[text_rows(table, False), "user_selected_fractions"].unique()
     if len(texts) == 0:
         return None
     return texts[0] if len(texts) == 1 else AS_IN_FILES
@@ -420,10 +419,10 @@ def folder_fractions(table, data):
     return list(dict.fromkeys(names))
 
 
-def fractions_list_problem(names, fractions=True):
-    """Reason why "Pick Fractions" or, with fractions False, "Pick Values" cannot show the names, or None."""
+def fractions_list_problem(names):
+    """Reason why "Pick Values" cannot show the names, or None."""
     if not names:
-        return f"No {'fractions' if fractions else 'values'} found in the files of the Source folder"
+        return "No values found in the files of the Source folder"
     return None
 
 
@@ -1064,7 +1063,7 @@ def range_problem(fields):
 
 def without_field_name(message):
     """The message of a problem without the name of the field, e.g. "DPI must be a number" -> "must be a number":
-    the error balloon is under the field. A message with no "must be", e.g. "Fractions list is empty", stays."""
+    the error balloon is under the field. A message with no "must be", e.g. "Values list is empty", stays."""
     _, must_be, rest = message.partition(" must be ")
     return f"must be {rest}" if must_be else message
 
@@ -1076,11 +1075,10 @@ def y_axes_distance_problem(text):
     return range_problem([("Y2-Y3 Distance", text, 0, MAX_Y_AXES_DISTANCE)])
 
 
-def selected_fractions_problem(text, fractions=True):
-    """Reason why the values typed in "Selected Fractions" or, with fractions False, in "Selected Values" are not
-    accepted, or None: the list must have a name."""
+def selected_fractions_problem(text):
+    """Reason why the values typed in "Selected Values" are not accepted, or None: the list must have a name."""
     if not parse_selected_fractions(text):
-        return f"{'Fractions' if fractions else 'Values'} list is empty"
+        return "Values list is empty"
     return None
 
 
