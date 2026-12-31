@@ -937,6 +937,27 @@ def test_manual_curve_format_does_not_close_with_a_wrong_size_and_locks_the_curv
     assert manual.result()
 
 
+def test_manual_curve_format_follows_a_curve_with_another_size_in_each_file(window, folders, monkeypatch):
+    (folders[0] / "other.txt").write_text(WITH_UNITS, encoding="latin-1")
+    choose(monkeypatch, window, folders)
+    manual = ManualFormat(window, window.folder)
+    manual.file_button.click()
+    size = manual.lines[0][4].findChildren(manual_windows.QLineEdit)[0]
+    size.setText("2.5")
+    size.textEdited.emit("2.5")
+    manual.curve_button.click()
+    size = manual.lines[0][4].findChildren(manual_windows.QLineEdit)[0]
+    assert size.text() == "As in Files"
+    manual.all_switch.setChecked(True)
+    switch = manual.rows.itemAtPosition(1, 0).widget()
+    switch.click()
+    assert size.text() == "As in Files" and not manual.all_switch.isChecked()
+    switch.click()
+    # Another drawing has the same size in all the files.
+    click_choice(manual.lines[0][2], "Point")
+    assert size.text() == "3"
+
+
 def test_the_formats_of_the_selected_values(window, folders, monkeypatch):
     choose(monkeypatch, window, folders, WITH_FRACTIONS)
     window.plot_card.toggle_fraction(2)

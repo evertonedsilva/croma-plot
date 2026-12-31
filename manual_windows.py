@@ -686,8 +686,9 @@ class ManualFormat(ManualWindow):
             name, unit = size_column(table, rows), size_unit(table, rows)
             one_unit = unit in ("pt", "%")
             if one_unit:
-                # What is being typed stays, e.g. "2.": it is the same size.
-                if problem() or float(text_field.text()) != table.at[rows[0], name]:
+                # What is being typed stays, e.g. "2.": it is the same size. AS_IN_FILES is not a number to compare.
+                if (text_field.text() == AS_IN_FILES or problem()
+                        or float(text_field.text()) != table.at[rows[0], name]):
                     text_field.setText(self.shown(rows, name))
             else:
                 text_field.setText(AS_IN_FILES)
