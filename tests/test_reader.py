@@ -1,5 +1,5 @@
 import reader
-from reader import (read_export_file, scan_folder, find_elution_unit,
+from reader import (read_export_file, scan_folder,
                     is_number, find_header_size, exclude_monotone_line,
                     clean_unit, new_column_names, drop_empty_columns)
 import glob
@@ -286,7 +286,7 @@ def test_read_export_file_with_column_ids_names_the_columns_by_their_letters(tmp
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "Cond", ""], ["ml", "mAU", "ml", "mS/cm"]],
                              [["1,0", "10,0", "1,0", "5,0"]])
     assert list(read_export_file(path, column_ids=True).columns) == ["A", "B", "C", "D"]
-    assert reader.curves_of(scan_folder(tmp_path)[3])["column_id"].tolist() == ["B", "D"]
+    assert reader.curves_of(scan_folder(tmp_path)[2])["column_id"].tolist() == ["B", "D"]
 
 
 def test_read_export_file_converts_the_commas_of_a_long_column_that_starts_with_whole_numbers(tmp_path):
@@ -488,8 +488,7 @@ def test_drop_empty_columns_keeps_the_column_with_no_header_but_with_data():
 
 
 def test_drop_empty_columns_keeps_the_column_with_no_header_and_no_data_in_the_middle():
-    # Only the ones at the end are dropped: the reading of only the header (see read_columns_and_text) cannot see
-    # the data, and it keeps the ones in the middle too, so both readings have the same pairs.
+    # Only the ones at the end are dropped: without one in the middle, the pairs (x axis, value) after it would change.
     data = pd.DataFrame({0: [1, 2], 1: [None, None], 2: [3, 4]})
     columns = [("UV 1_280", "ml"), ("", ""), ("", "mAU")]
 
@@ -601,7 +600,7 @@ def test_values_of_example_file():
 def test_the_280_nm_curve_is_found_in_the_examples_that_have_it(path):
     # The table of the folder has the 280 nm curve of the file.
     assert len(read_export_file(path)) > 0
-    curves = reader.curves_of(scan_folder(os.path.dirname(path))[3])
+    curves = reader.curves_of(scan_folder(os.path.dirname(path))[2])
     assert "280" in reader.table_wavelengths(curves[curves["file"] == os.path.basename(path)])
 
 
@@ -641,7 +640,7 @@ def test_scan_folder_joins_every_file_and_skips_bad_ones(tmp_path):
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm", "UV2_254nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    curves = reader.curves_of(scan_folder(tmp_path)[3])
+    curves = reader.curves_of(scan_folder(tmp_path)[2])
     assert reader.table_wavelengths(curves) == ["254", "280"]
 
 
@@ -674,7 +673,7 @@ def test_a_file_with_no_header_keeps_its_first_line_and_names_the_columns_by_the
     (tmp_path / "a.asc").write_text("0\t239.4\t0.001\t173.2\t\n0.001\t261.5\t0.005\t235.6\t\n", encoding="latin-1")
     data = read_export_file(tmp_path / "a.asc", column_ids=True)
     assert data.values.tolist() == [[0, 239.4, 0.001, 173.2], [0.001, 261.5, 0.005, 235.6]]
-    assert scan_folder(tmp_path)[3]["full_name"].tolist() == ["Column_A", "Column_B", "Column_C", "Column_D"]
+    assert scan_folder(tmp_path)[2]["full_name"].tolist() == ["Column_A", "Column_B", "Column_C", "Column_D"]
 
 
 @pytest.mark.parametrize("separator, text", [(",", '"UV, 1_280",\nml,mAU\n0.5,10\n1.5,20\n'),
@@ -685,7 +684,7 @@ def test_import_options_read_other_separators_in_a_csv(tmp_path, separator, text
     # Chosen in the window, or found by itself.
     for options in (reader.ImportOptions(separator=separator), reader.ImportOptions()):
         assert read_export_file(tmp_path / "a.csv", True, options=options).values.tolist() == [[0.5, 10], [1.5, 20]]
-        table = scan_folder(tmp_path, options)[3]
+        table = scan_folder(tmp_path, options)[2]
         assert table["unit"].tolist() == ["ml", "mAU"] and table["user_kind"].tolist() == ["", "UV"]
 
 
@@ -700,7 +699,7 @@ def test_the_encoding_of_a_file_is_found_by_itself(tmp_path, encoding):
     rows = "\n".join(f"{i};{i}" for i in range(100))
     (tmp_path / "a.csv").write_text(f"Fração;\nml;µS/cm\n{rows}", encoding=encoding)
     (tmp_path / "b.csv").write_text(f"Frac;\nml;Frac\n{rows}\n100;Fração", encoding=encoding)
-    table = scan_folder(tmp_path)[3]
+    table = scan_folder(tmp_path)[2]
     assert table["full_name"].tolist() == ["Fração ml", "µS/cm", "Frac ml", "Frac"]
     assert read_export_file(tmp_path / "b.csv", True)["B"].iloc[-1] == "Fração"
 
@@ -714,7 +713,7 @@ def test_import_options_have_the_header_lines_and_the_encoding(tmp_path):
     (tmp_path / "a.txt").write_text("1\t2\nFração\t\nml\tmAU\n0\t5\n1\t6\n", encoding="utf-8")
     options = reader.ImportOptions(header_lines=3, encoding="utf-8-sig")
     assert read_export_file(tmp_path / "a.txt", True, options=options).values.tolist() == [[0, 5], [1, 6]]
-    assert "Fração" in scan_folder(tmp_path, options)[3]["full_name"].iloc[0]
+    assert "Fração" in scan_folder(tmp_path, options)[2]["full_name"].iloc[0]
     unreadable = scan_folder(tmp_path, reader.ImportOptions(header_lines=9))[0]
     assert unreadable == [("a.txt", "no data after 9 header lines")]
 
@@ -946,7 +945,7 @@ def test_scan_folder_gives_the_type_text_to_the_columns_with_text_in_the_first_l
     header = [["UV", "", "Log", "", "Frac", "", "Gap", ""], ["ml", "mAU", "ml", "", "ml", "", "ml", "V"]]
     rows = [["1,0", "1e-05", "1,0", "12", "1,0", "2", "1,0", "NaN"], ["2,0", "-0,5", "2,0", "Start", "2,0", "3", "2,0", ""]]
     write_header_file(tmp_path / "a.asc", header, rows)
-    curves = reader.curves_of(scan_folder(tmp_path)[3])
+    curves = reader.curves_of(scan_folder(tmp_path)[2])
     # The fractions are text by their name, even with only numbers.
     assert dict(zip(curves["column_id"], curves["user_data_type"])) == {
         "B": "numeric", "D": "categorical", "F": "categorical", "H": "numeric"}
@@ -982,28 +981,27 @@ def test_scan_folder_counts_the_txt_and_asc_files(tmp_path):
 
 def test_scan_folder_reads_the_files_with_the_extension_in_upper_case(tmp_path):
     write_uv_file(tmp_path / "A.ASC", ["UV1_280nm"])
-    _, file_count, _, table, _ = scan_folder(tmp_path)
+    _, file_count, table, _ = scan_folder(tmp_path)
     assert file_count == 1
     assert reader.curves_of(table)["file"].tolist() == ["A.ASC"]
 
 
 def test_scan_folder_of_a_folder_without_txt_or_asc_files_counts_zero(tmp_path):
     (tmp_path / "notes.doc").write_text("ignored: not .txt or .asc")
-    unreadable, file_count, units, table, data = scan_folder(tmp_path)
-    assert (unreadable, file_count, units, data) == ([], 0, [], {})
+    unreadable, file_count, table, data = scan_folder(tmp_path)
+    assert (unreadable, file_count, data) == ([], 0, {})
     assert table.empty
     assert list(table.columns) == reader.TABLE_COLUMNS
 
 
 def test_scan_folder_gives_a_text_file_as_unreadable():
     # The folder with the example of a file that is not a chromatography export.
-    unreadable, file_count, units, table, data = scan_folder("fail examples")
+    unreadable, file_count, table, data = scan_folder("fail examples")
     assert data == {}
     assert table.empty
     assert [name for name, _ in unreadable] == ["Invalid file.txt"]
     assert "invalid char" in unreadable[0][1]
     assert file_count == 1
-    assert units == []
 
 
 def test_scan_folder_with_only_readable_files_has_no_unreadable(tmp_path):
@@ -1017,7 +1015,7 @@ def test_scan_folder_gives_the_curves_of_every_file_in_order_of_file_and_column(
     write_uv_file(tmp_path / "a.asc", ["UV2_254nm", "UV1_280nm"])
     write_uv_file(tmp_path / "b.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    curves = reader.curves_of(scan_folder(tmp_path)[3])
+    curves = reader.curves_of(scan_folder(tmp_path)[2])
     assert list(curves.columns) == reader.TABLE_COLUMNS
     # The full_name is the header of the value column as it is (only the unit); the full_name_curve is the one of the
     # reading with all the words of the header (full_names).
@@ -1043,7 +1041,7 @@ def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_col
     write_header_file(tmp_path / "a.asc", [["Time", "UV", "Sample Text"], ["min", "mAU", ""]], rows)
     write_header_file(tmp_path / "b.asc", [["Time", "Temp", "Cond"], ["min", "C", "mS/cm"]], rows)
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    table = scan_folder(tmp_path)[3]
+    table = scan_folder(tmp_path)[2]
     assert list(table.columns) == reader.TABLE_COLUMNS
     # A value column (B) is a curve: the name_curve, the full_name_curve, the kind, the wavelength and the x_unit of
     # the rule of the curves. An x axis column has none of them.
@@ -1070,7 +1068,7 @@ def test_scan_folder_gives_every_column_read_with_all_x_in_order_of_file_and_col
 
 def test_scan_folder_marks_the_curves_with_curve_true_and_the_x_axis_columns_with_false(tmp_path):
     write_header_file(tmp_path / "a.asc", [["Time", "UV"], ["min", "mAU"]], [["1,0", "10,0"]])
-    table = scan_folder(tmp_path)[3]
+    table = scan_folder(tmp_path)[2]
     assert dict(zip(table["column_id"], table["curve"])) == {"A": False, "B": True}
 
 
@@ -1085,56 +1083,26 @@ def test_sort_units_puts_ml_first_then_min_then_the_others_alphabetically():
     assert reader.sort_units(set()) == []
 
 
-def test_scan_folder_gives_the_x_axis_units_of_the_files(tmp_path):
-    # The window fills the "Plot Only With X in" box with them: ml first, then min, then the others.
-    write_x_unit_file(tmp_path / "a.asc", "min")
-    write_x_unit_file(tmp_path / "b.asc", "ml")
-    write_x_unit_file(tmp_path / "c.asc", "CV")
-    assert scan_folder(tmp_path)[2] == ["ml", "min", "CV"]
-
-
 def test_scan_folder_gives_the_unit_of_the_x_axis_of_each_curve_in_x_unit_and_user_x_unit(tmp_path):
     # The unit of the x axis column of the curve in the file; a column with no unit has NO_UNIT. The user_x_unit
     # starts equal to it.
     write_x_unit_file(tmp_path / "a.asc", "min")
     write_x_unit_file(tmp_path / "no_unit.asc", "")
-    curves = reader.curves_of(scan_folder(tmp_path)[3])
+    curves = reader.curves_of(scan_folder(tmp_path)[2])
     assert curves["x_unit"].tolist() == ["min", "NaN"]
     assert curves["user_x_unit"].tolist() == ["min", "NaN"]
 
 
-def test_scan_folder_gives_each_x_axis_unit_once(tmp_path):
-    write_x_unit_file(tmp_path / "a.asc", "ml")
-    write_x_unit_file(tmp_path / "b.asc", "ml")
-    assert scan_folder(tmp_path)[2] == ["ml"]
-
-
-def test_scan_folder_does_not_count_a_file_without_unit_in_the_units(tmp_path):
-    # The file with no unit gets the unit that the user chooses when plotting, so it is not "ml" here.
-    rows = [["1,0", "10,0"], ["2,0", "20,0"]]
-    write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], rows)
-    write_x_unit_file(tmp_path / "in_min.asc", "min")
-    _, file_count, units, curves, _ = scan_folder(tmp_path)
-    assert units == ["min"]
-    assert reader.table_wavelengths(curves) == ["280"]  # its wavelength is still found
-    assert file_count == 2
-
-
-def test_scan_folder_of_files_without_unit_has_no_units(tmp_path):
-    write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"]])
-    assert scan_folder(tmp_path)[2] == []
-
-
-def test_scan_folder_does_not_take_units_from_unreadable_files(tmp_path):
-    write_x_unit_file(tmp_path / "a.asc", "min")
-    (tmp_path / "c.txt").write_text("not a chromatography file")
-    assert scan_folder(tmp_path)[2] == ["min"]
+def test_scan_folder_finds_the_wavelength_of_a_file_without_unit(tmp_path):
+    # With no units line, the last column has no header: it is kept, as it has data.
+    write_header_file(tmp_path / "no_unit.asc", [["Run:10_UV1_280nm", ""]], [["1,0", "10,0"], ["2,0", "20,0"]])
+    assert reader.table_wavelengths(scan_folder(tmp_path)[2]) == ["280"]
 
 
 def test_scan_folder_gives_the_values_of_each_file_that_was_read(tmp_path):
     write_uv_file(tmp_path / "a.asc", ["UV1_280nm"])
     (tmp_path / "c.txt").write_text("not a chromatography file")
-    data = scan_folder(tmp_path)[4]
+    data = scan_folder(tmp_path)[3]
     assert list(data) == ["a.asc"]
     assert data["a.asc"].equals(read_export_file(tmp_path / "a.asc", column_ids=True))
 
@@ -1145,7 +1113,7 @@ def test_scan_folder_tells_the_problems_of_each_curve_in_obs(tmp_path):
     rows = [[f"{i},0", "5,0", f"{i},0", "5,0", f"{i},0", "0,0", f"{i},0", "", f"{i},0", "0,0"] for i in range(1, 4)]
     write_header_file(tmp_path / "a.asc", header, rows)
     write_header_file(tmp_path / "b.asc", [["Conc", "Conc"]], [["1,0", "0,0"], ["2,0", "0,0"]])
-    table = scan_folder(tmp_path)[3]
+    table = scan_folder(tmp_path)[2]
     # Only the curves have problems, not the x columns; a pH that stays in 0 is not a problem.
     assert {(file[0], column): obs for file, column, obs in zip(table["file"], table["column_id"], table["obs"]) if obs} == {
         ("a", "D"): "Same nm as another curve", ("a", "F"): "Never leaves 0 %", ("a", "H"): "Empty",
@@ -1157,7 +1125,7 @@ def test_scan_folder_marks_as_flat_the_columns_of_numbers_with_none_above_zero(t
     # The second gradient goes up only after the first lines, the ones that the header is found by.
     rows = [[f"{i},0", "0,0", f"{i},0", "50,0" if i == 99 else "0,0", f"{i},0", "Start"] for i in range(1, 100)]
     write_header_file(tmp_path / "a.asc", header, rows)
-    table = scan_folder(tmp_path)[3]
+    table = scan_folder(tmp_path)[2]
     assert table.loc[table["flat"], "column_id"].tolist() == ["B"]
 
 
@@ -1187,14 +1155,14 @@ def test_scan_folder_and_the_plot_see_the_same_columns_with_a_column_with_no_hea
     # curves of the table are not found in the plot.
     path = write_header_file(tmp_path / "a.asc", [["UV 1_280", "", "", "Cond", "", ""], ["ml", "mAU", "", "ml", "mS/cm", ""]],
                              [["1,0", "10,0", "5,0", "1,0", "3,0", ""], ["2,0", "20,0", "5,0", "2,0", "3,5", ""]])
-    column_ids = scan_folder(tmp_path)[3]["column_id"]
+    column_ids = scan_folder(tmp_path)[2]["column_id"]
     assert set(column_ids) <= set(read_export_file(path, column_ids=True).columns)
 
 
 def test_scan_folder_gives_the_fraction_curve_with_no_unit(tmp_path):
     # "Fraction" on the units line is not a unit: it is the name of the curve, which is still found as a fraction.
     path = write_header_file(tmp_path / "fraction.asc", [["Fraction", ""], ["ml", "Fraction"]], [["1,5", '"A1"']])
-    assert reader.curves_of(scan_folder(tmp_path)[3]).values.tolist() == [
+    assert reader.curves_of(scan_folder(tmp_path)[2]).values.tolist() == [
         ["fraction.asc", "Fraction", "Fraction", "NaN", "Fraction", "Fraction", "B", "Fraction", "", "ml", True,
          "NaN", "ml", "Fraction", "", "Fraction", "Fraction",
          False, False, False, "A", True, *CATEGORICAL_BAR]]
@@ -1202,7 +1170,7 @@ def test_scan_folder_gives_the_fraction_curve_with_no_unit(tmp_path):
 
 def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
     write_header_file(tmp_path / "a.asc", [["Sample", ""], ["ml", "mAU"]], [["1,0", "10,0"]])
-    assert reader.curves_of(scan_folder(tmp_path)[3]).values.tolist() == [
+    assert reader.curves_of(scan_folder(tmp_path)[2]).values.tolist() == [
         ["a.asc", "Sample", "Col B", "mAU", "mAU", "Sample ml", "B", "UV", "", "ml", True, "mAU", "ml", "UV", "",
          "Sample", "Col B",
          False, False, False, "A", True, *NUMERIC_LINE]]
@@ -1211,8 +1179,8 @@ def test_scan_folder_gives_uv_to_a_curve_found_only_by_the_unit(tmp_path):
 def test_scan_folder_of_missing_folder_is_empty(tmp_path):
     # A folder that does not exist (e.g. a wrong path typed by the user) gives no
     # curves instead of an error.
-    unreadable, file_count, units, table, data = scan_folder(tmp_path / "missing")
-    assert (unreadable, file_count, units, data) == ([], 0, [], {})
+    unreadable, file_count, table, data = scan_folder(tmp_path / "missing")
+    assert (unreadable, file_count, data) == ([], 0, {})
     assert table.empty
     assert list(table.columns) == reader.TABLE_COLUMNS
 
@@ -1220,20 +1188,6 @@ def test_scan_folder_of_missing_folder_is_empty(tmp_path):
 @pytest.mark.parametrize("path", EXAMPLE_FILES)
 def test_example_files_have_no_column_without_unit(path):
     # A tab at the end of each line used to create an extra empty column, with no name and no unit.
-    assert not [column for column in read_export_file(path).columns if reader.is_untitled_without_unit(column)]
-
-
-def test_find_elution_unit_takes_the_first_x_axis_with_a_unit():
-    # Columns come in pairs (x axis, value), so only the 1st, 3rd, 5th... columns are x axes; one without unit
-    # is skipped.
-    columns = [
-        "Untitled (NaN)", "Run Log (Logbook)",
-        "Injection (min)", "Injection (num)",
-        "UV 1_254 (ml)", "UV 1_254 (mAU)",
-    ]
-    assert find_elution_unit(columns) == "min"
-    assert find_elution_unit(["Untitled (NaN)", "Run Log (Logbook)"]) is None
-    # A second x axis with no name and no unit is skipped too.
-    assert find_elution_unit(["Untitled (NaN)", "a", "Untitled 2 (NaN)", "b", "UV (ml)", "UV (mAU)"]) == "ml"
+    assert not [column for column in read_export_file(path).columns if re.fullmatch(r"Untitled(?: \d+)? \(NaN\)", column)]
 
 

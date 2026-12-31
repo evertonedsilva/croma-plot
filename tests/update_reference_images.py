@@ -21,8 +21,7 @@ if not (ROOT / "plotting.py").exists():
 sys.path.insert(0, str(ROOT))
 
 from plotting import chroma_plotting  # noqa: E402
-from reader import (new_column_names, read_columns_and_text, find_elution_unit, scan_folder, curves_of,  # noqa: E402
-                    NO_UNIT)
+from reader import scan_folder, curves_of  # noqa: E402
 from config import PlotConfig  # noqa: E402
 from gui_rules import fill_typed_units, screen_choice_rows  # noqa: E402
 
@@ -41,8 +40,8 @@ def plot_example(path, destination, custom=False):
     the curves of the table of the folder, as the window sends them: with the units of "Use File Units" unmarked.
     custom: the custom mode, with the UV in Y1, the conductivity in Y2 and the gradient in Y3.
     """
-    unit = find_elution_unit(new_column_names(read_columns_and_text(path)[0])) or NO_UNIT
-    curves = curves_of(scan_folder(Path(path).parent)[3])
+    curves = curves_of(scan_folder(Path(path).parent)[2])
+    unit = curves.loc[curves["file"] == os.path.basename(path), "x_unit"].iloc[0]
     fill_typed_units(curves, [], use_file_units=False)
     cfg = PlotConfig(plot_pdf=False, x_unit=unit, custom_y_axes=custom)
     if custom:

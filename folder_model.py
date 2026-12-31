@@ -200,7 +200,7 @@ class Folder:
     def __init__(self, path, options=ImportOptions(), settings=None, selected=None):
         self.path = path
         self.settings = settings or TableSettings()
-        self.unreadable, self.file_count, _, self.table, self.data = scan_folder(path, options)
+        self.unreadable, self.file_count, self.table, self.data = scan_folder(path, options)
         self.version = 0  # one more at each change of the table
         self.with_groups = False
         self.other_axes = None

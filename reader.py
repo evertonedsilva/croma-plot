@@ -159,7 +159,7 @@ def drop_empty_columns(df, columns):
 
     Some exports end every line with a tab, which adds a column with no header (all cells blank).
     It is dropped only if it is also empty, so no data is lost. A column with no header in the middle is kept, even
-    with no data, as the reading of only the header keeps it (see read_columns_and_text): both have the same pairs.
+    with no data: otherwise the pairs (x axis, value) after it would change.
     """
     kept = len(columns)
     while kept and not any(columns[kept - 1]) and df.iloc[:, kept - 1].isna().all():
@@ -417,18 +417,15 @@ def read_header(file_path, options=ImportOptions()):
 
 
 def read_columns_and_text(file_path, options=ImportOptions()):
-    """(columns, text_columns) of an exported file: the cells of each column of its header (see header_columns) and the
-    positions of the columns with text (see find_text_columns).
+    """(columns, text_columns, values) of an exported file: the cells of each column of its header (see header_columns), the
+    positions of the columns with text (see find_text_columns) and the values (see read_export_file, with column_ids).
 
-    The columns with no header at the end are left out (the tab at the end of every line), since no data is read to keep
-    them. The ones in the middle are kept, as the reading of the whole file keeps them (see drop_empty_columns): otherwise
-    the pairs after them would not be the same.
+    The columns are the ones of the values: a column with no header at the end is left out only if it has no data (see
+    drop_empty_columns).
     """
     *_, columns, text_columns = read_header(file_path, options)
-    kept = len(columns)
-    while kept and not any(columns[kept - 1]):
-        kept -= 1
-    return columns[:kept], text_columns
+    values = read_export_file(file_path, column_ids=True, options=options)
+    return columns[:values.shape[1]], text_columns, values
 
 
 def read_export_file(file_path, column_ids=False, options=ImportOptions()):
@@ -475,23 +472,6 @@ CURVE_PATTERNS = {
     'Conc': [r'Conc(?![^\w ])', r'(?i)(?<![a-z])conc(?![^\w ])'],
     'Fraction': [r'Frac(?![^\w ])', r'(?i)(?<![a-z])frac(?![^\w ])'],
 }
-
-
-def is_untitled_without_unit(column):
-    """True for a column with no name and no unit: "Untitled (NaN)", "Untitled 2 (NaN)"..."""
-    return re.fullmatch(rf'{UNTITLED_NAME}(?: \d+)? \(NaN\)', column) is not None
-
-
-def find_elution_unit(columns):
-    """Return the unit of the x axis, e.g. "ml" or "min", or None if it is not found: the unit of the first x axis
-    column (1st, 3rd, 5th...) with a unit.
-    """
-    # Columns come in pairs (x axis, value); a column with no name and no unit is skipped.
-    x_columns = [column for column in list(columns)[::2] if not is_untitled_without_unit(column)]
-    if not x_columns:
-        return None
-    # read_export_file always ends the name with the unit in parentheses.
-    return re.search(r'\(([^()]*)\)$', x_columns[0]).group(1)
 
 
 def split_column_name(column):
@@ -747,15 +727,14 @@ def read_issues(kind, x_unit, values):
     return "; ".join(issues)
 
 
-# What scan_file gives of a file: the unit of its x axis (see find_elution_unit), a row (ROW_COLUMNS) for each column, the
-# column_id of the columns with text, the problems of the curves (column_id -> text, see read_issues) and its values.
-ScannedFile = namedtuple("ScannedFile", "unit rows text_columns issues values")
+# What scan_file gives of a file: a row (ROW_COLUMNS) for each column, the column_id of the columns with text, the problems
+# of the curves (column_id -> text, see read_issues) and its values.
+ScannedFile = namedtuple("ScannedFile", "rows text_columns issues values")
 
 
 def scan_file(file_path, options=ImportOptions()):
     """Read a file for the table of its folder (see scan_folder and ScannedFile)."""
-    header, text_positions = read_columns_and_text(file_path, options)
-    values = read_export_file(file_path, column_ids=True, options=options)
+    header, text_positions, values = read_columns_and_text(file_path, options)
     # The same columns, named by the rule of the curves, with all the words of the header and by the rule of the columns.
     columns = new_column_names(header)
     full_columns = new_column_names(header, full_names=True)
@@ -779,22 +758,20 @@ def scan_file(file_path, options=ImportOptions()):
     for row in curve_rows:
         curve = dict(zip(ROW_COLUMNS, row))
         issues[curve["column_id"]] = read_issues(curve["kind"], curve["x_unit"], values[curve["column_id"]])
-    return ScannedFile(find_elution_unit(columns), rows, [column_letter(position) for position in text_positions], issues,
-                       values)
+    return ScannedFile(rows, [column_letter(position) for position in text_positions], issues, values)
 
 
 def scan_folder(folder, options=ImportOptions()):
-    """Return (unreadable, file_count, units, table, data) of the files in folder (EXTENSIONS), read with the options.
+    """Return (unreadable, file_count, table, data) of the files in folder (EXTENSIONS), read with the options.
 
     unreadable: (file name, error message) of the files that could not be read; they do not stop the others.
     file_count: how many of these files the folder has, readable or not.
-    units: the units of the x axis of the files, as sort_units gives them.
     table (TABLE_COLUMNS): a row for each column of every file, in the order of the files and of their columns.
     data: name of the file -> its values (see read_export_file, with column_ids).
     """
     if not os.path.isdir(folder):
-        return [], 0, [], empty_table(), {}
-    unreadable, file_count, units = [], 0, set()
+        return [], 0, empty_table(), {}
+    unreadable, file_count = [], 0
     rows, text_columns, flat_columns, issues, data = [], set(), set(), {}, {}
     for name in os.listdir(folder):
         if name.lower().endswith(EXTENSIONS):
@@ -804,13 +781,10 @@ def scan_folder(folder, options=ImportOptions()):
             except Exception as error:
                 unreadable.append((name, str(error)))
                 continue
-            # A file with no unit (NO_UNIT) is not counted in the units; when plotting it gets the unit that the user chose.
-            if file.unit and file.unit != NO_UNIT:
-                units.add(file.unit)
             rows += file.rows
             text_columns.update((name, column) for column in file.text_columns)
             flat_columns.update((name, column) for column in file.values if is_flat(file.values[column]))
             issues.update({(name, column): text for column, text in file.issues.items()})
             data[name] = file.values
     table = make_table(rows, ["file", "column_id"], text_columns, flat_columns, issues)
-    return unreadable, file_count, sort_units(units), table, data
+    return unreadable, file_count, table, data

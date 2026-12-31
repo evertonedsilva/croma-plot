@@ -465,7 +465,7 @@ def window_table(cfg, folder, correct_all=False):
     write_x_units), and the units of "Use File Units" unmarked, as when the folder is chosen (see
     write_typed_units), and the curves of the custom y axes (see mark_axes), and only the curves chosen by the options
     on (see enable_by_options). correct_all: "Correct All X Units To" is marked."""
-    table = reader.scan_folder(folder)[3]
+    table = reader.scan_folder(folder)[2]
     gui_rules.fill_typed_units(table, [], use_file_units=False)
     gui_rules.fill_selected_fractions(table, cfg.selected_fractions)
     if cfg.free_x:
@@ -969,7 +969,7 @@ def test_join_files_makes_one_plot_with_the_curves_of_all_the_files(tmp_path, mo
     destination.mkdir()
     for name in ("a.asc", "b.asc"):
         write_asc(source, name, [("UV1_280nm", "ml", "mAU"), ("Cond", "ml", "mS/cm")])
-    table = reader.scan_folder(source)[3]
+    table = reader.scan_folder(source)[2]
     table["user_y1"] = table["column_id"] == "B"
     table = table if free_x else reader.curves_of(table)
     drawn = []
@@ -1014,7 +1014,7 @@ NO_AXES = ["", "", "", ""]
 def test_each_curve_is_on_its_y_axis_or_on_the_one_that_the_user_chose(tmp_path, monkeypatch, kinds, units, user_axes,
                                                                        y_labels):
     path = write_asc(tmp_path, "run.asc", [(f"C{number}", "ml", "mAU") for number in (1, 2, 3, 4)])
-    table = reader.curves_of(reader.scan_folder(tmp_path)[3])
+    table = reader.curves_of(reader.scan_folder(tmp_path)[2])
     table = table.assign(user_kind=kinds, user_unit=units, user_wavelength="",
                          user_full_name_curve=["C1", "C2", "C3", "C4"],
                          **{f"user_y{number}": [f"Y{number}" in axes for axes in user_axes] for number in (1, 2, 3)})
@@ -1305,12 +1305,12 @@ def test_correct_all_x_replaces_the_unit_that_the_files_have(tmp_path, monkeypat
 
 def curves_table_of(path):
     """The curves of the table that the window makes from the folder of the file."""
-    return reader.curves_of(reader.scan_folder(path.parent)[3])
+    return reader.curves_of(reader.scan_folder(path.parent)[2])
 
 
 def columns_table_of(path):
     """The table that the window makes from the folder of the file, with every column."""
-    return reader.scan_folder(path.parent)[3]
+    return reader.scan_folder(path.parent)[2]
 
 
 def test_custom_y_axes_with_the_table_find_the_curve_by_its_full_name_and_name_it_by_the_table(tmp_path,
