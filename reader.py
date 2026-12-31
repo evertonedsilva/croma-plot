@@ -477,8 +477,12 @@ def read_export_file(file_path, column_ids=False, options=ImportOptions()):
     # header it could take the first column as the index when the data is wider) and a repeated
     # name gets no ".1". The names come from the header cells read above.
     # skipinitialspace: older exports put spaces before values (' "F2"', ' mAU').
+    # low_memory False: the type of a column comes from the whole file. In parts, a column with "0" in one and "0,5" in
+    # another would have numbers and texts, and the commas below would not be converted. pandas does not accept False
+    # with a separator that is not ASCII, but then it does not read in parts either.
     df = pd.read_table(file_path, header=None, names=range(len(columns)), skiprows=header_size, encoding=encoding,
-                       skipinitialspace=True, sep=r'\s+' if separator == " " else separator)
+                       skipinitialspace=True, sep=r'\s+' if separator == " " else separator,
+                       low_memory=not separator.isascii())
     df, columns = drop_empty_columns(df, columns)
     if column_ids:
         df.columns = [column_letter(position) for position in range(len(columns))]

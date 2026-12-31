@@ -289,6 +289,15 @@ def test_read_export_file_with_column_ids_names_the_columns_by_their_letters(tmp
     assert reader.curves_of(scan_folder(tmp_path)[3])["column_id"].tolist() == ["B", "D"]
 
 
+def test_read_export_file_converts_the_commas_of_a_long_column_that_starts_with_whole_numbers(tmp_path):
+    # So many lines that pandas would read the file in parts, the first one with only whole numbers in the 2nd column.
+    path = write_header_file(tmp_path / "a.asc", [["Conc", ""], ["ml", "%"]],
+                             [["1,5", "0"]] * 70000 + [["1,5", "0,5"]] * 70000)
+    values = read_export_file(path, column_ids=True)["B"]
+    assert pd.api.types.is_numeric_dtype(values)
+    assert values.sum() == 35000
+
+
 def test_new_column_names_without_the_units_line_use_the_default_unit_it_is_given():
     columns = [("Run:10_UV1_280nm",), ("",), ("Run:10_Cond",), ("",)]
     assert new_column_names(columns, "min") == [
