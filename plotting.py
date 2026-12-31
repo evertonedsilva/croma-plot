@@ -17,7 +17,6 @@ LABEL_TRANSLATIONS = {
         'elu': 'Eluição',
         'abs': 'Absorbância',
         'abs_short': 'Abs.',
-        'not_found': '{}nm não encontrado',
         'cond': 'Condutividade',
         'grad': 'Gradiente',
         'frac': 'Frações',
@@ -26,7 +25,6 @@ LABEL_TRANSLATIONS = {
         'elu': 'Elution',
         'abs': 'Absorbance',
         'abs_short': 'Abs.',
-        'not_found': 'No {}nm found',
         'cond': 'Conductivity',
         'grad': 'Gradient',
         'frac': 'Fractions',
@@ -146,16 +144,13 @@ def y_axis_label(curves):
     return f"{names} ({units})" if units else names
 
 
-def absorbance_axis_label(labels, wavelengths, units, requested=()):
+def absorbance_axis_label(labels, wavelengths, units):
     """y axis label: "Absorbance 280nm (mAU)" for one curve, "Abs. 280/260nm (mAU)" for more.
 
-    units are the units of the curves (user_unit), each one shown once, as in y_axis_label. With no curve plotted,
-    tells which requested wavelengths were not found: "No 280/260nm found". With a curve with no wavelength (""),
-    there is no number to show: "Absorbance (mAU)". A wavelength of more than one curve is shown once.
+    units are the units of the curves (user_unit), each one shown once, as in y_axis_label. With a curve with no
+    wavelength (""), there is no number to show: "Absorbance (mAU)". A wavelength of more than one curve is shown once.
     """
     wavelengths = list(dict.fromkeys(wavelengths))
-    if not wavelengths:
-        return labels['not_found'].format('/'.join(requested))
     if not all(wavelengths):
         name = labels['abs']
     elif len(wavelengths) == 1:
@@ -172,17 +167,17 @@ def name_with_units(name, units):
     return f"{name} ({'/'.join(units_found)})" if units_found else name
 
 
-def kind_axis_label(cfg, labels, kind, names_and_units, wavelengths=(), requested=()):
+def kind_axis_label(cfg, labels, kind, names_and_units, wavelengths=()):
     """Label of the curves of one kind ('abs', 'cond', 'grad', 'frac' or ("other", unit)) in a y axis of the standard plot,
     the same in the plot and in the window (see default_labels). names_and_units are the (name, unit) of each curve, and
-    wavelengths the ones of the absorbance (requested: see absorbance_axis_label)."""
+    wavelengths the ones of the absorbance."""
     if kind == 'frac':
         return y_axis_label([(labels['frac'], 'num')])
     if cfg.raw_col_names or isinstance(kind, tuple):  # ("other", unit)
         return y_axis_label(names_and_units)
     units = [unit for _, unit in names_and_units]
     if kind == 'abs':
-        return absorbance_axis_label(labels, wavelengths, units, requested)
+        return absorbance_axis_label(labels, wavelengths, units)
     return name_with_units(labels[kind], units)
 
 
@@ -495,18 +490,17 @@ def plot_value_bars(x_values, y_values, axes, color, label, bar_size=80):
     return bars
 
 
-def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, requested=(), names=None, styles=None):
+def plot_absorbance(cfg, data_raw, curves, labels, x_axis, y_axis, axes, names=None, styles=None):
     """Draw each absorbance curve on axes, as its CurveStyle in styles says (y column -> CurveStyle; a line if not in
     it). Returns what was drawn of each curve, for the legend (None: no marks).
 
     curves is a list of (wavelength, volume column, absorbance column), the wavelength "" for a UV curve with no
-    wavelength; requested are the chosen wavelengths, shown in the y label when none of them was found. names are
-    absorbance column -> (name, unit), see table_names: the y label always has the units of names; with
+    wavelength. names are absorbance column -> (name, unit), see table_names: the y label always has the units of names; with
     cfg.raw_col_names ("Use File Y Names") the legend and the y label have their names too.
     """
     names_and_units = [names[absorbance] for _, _, absorbance in curves]
     wavelengths = [wavelength for wavelength, _, _ in curves]
-    y_label = kind_axis_label(cfg, labels, 'abs', names_and_units, wavelengths, requested)
+    y_label = kind_axis_label(cfg, labels, 'abs', names_and_units, wavelengths)
     if cfg.raw_col_names:
         legends = [name for name, _ in names_and_units]
     else:

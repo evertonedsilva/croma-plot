@@ -402,12 +402,6 @@ def test_histrap_example_draws_one_line_for_each_of_its_two_wavelengths(tmp_path
     assert figure.axes[0].get_ylabel() == "Abs. 254/280nm (mAU)"
 
 
-def test_absorbance_axis_label_shows_wavelengths_not_found():
-    # No chosen wavelength was plotted: the label tells which ones were not found.
-    assert absorbance_axis_label(LABEL_TRANSLATIONS['en'], [], [], ['280', '260']) == "No 280/260nm found"
-    assert absorbance_axis_label(LABEL_TRANSLATIONS['pt'], [], [], ['280', '260']) == "280/260nm não encontrado"
-
-
 @dataclasses.dataclass
 class AxesConfig(PlotConfig):
     """A PlotConfig with the curves marked in the lists of Y1, Y2 and Y3 ("<full name> (<unit>)") and the x
