@@ -423,18 +423,20 @@ def read_columns_and_text(file_path, options=ImportOptions()):
     The columns are the ones of the values: a column with no header at the end is left out only if it has no data (see
     drop_empty_columns).
     """
-    *_, columns, text_columns = read_header(file_path, options)
-    values = read_export_file(file_path, column_ids=True, options=options)
+    header = read_header(file_path, options)
+    *_, columns, text_columns = header
+    values = read_export_file(file_path, column_ids=True, options=options, header=header)
     return columns[:values.shape[1]], text_columns, values
 
 
-def read_export_file(file_path, column_ids=False, options=ImportOptions()):
+def read_export_file(file_path, column_ids=False, options=ImportOptions(), header=None):
     """Read an exported file and return a DataFrame. Raises ValueError if it is not an export (see check_first_x_column).
 
     Each curve takes two columns, the x axis and the value, e.g. 'UV 1_280 (ml)' and 'UV 1_280 (mAU)' (see
     new_column_names) or, with column_ids, their letters (see column_letter), as in the tables of scan_folder.
+    header: what read_header gives of the file, if it was already read; with none, it is read here.
     """
-    encoding, separator, header_size, columns, _ = read_header(file_path, options)
+    encoding, separator, header_size, columns, _ = header or read_header(file_path, options)
     # The data only: pandas does not read the header, so the width is the one of the data (with a
     # header it could take the first column as the index when the data is wider) and a repeated
     # name gets no ".1". The names come from the header cells read above.
