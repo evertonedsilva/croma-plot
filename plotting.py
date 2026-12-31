@@ -44,9 +44,14 @@ AXIS_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10, 20, 25, 40, 50, 100, 200, 250
 
 
 def axis_step(axis_min, axis_max, divisions):
-    """Distance between tick marks: the step in AXIS_STEPS nearest to range / divisions."""
+    """Distance between tick marks: the step in AXIS_STEPS nearest to range / divisions. Above the largest one, the steps go
+    on as 1, 2 and 5 times a power of 10 (e.g. 20000, 50000): otherwise a very long axis would have too many ticks to draw."""
     target = (axis_max - axis_min) / divisions
-    return min(AXIS_STEPS, key=lambda step: abs(step - target))
+    steps = AXIS_STEPS
+    if target > AXIS_STEPS[-1]:
+        power = 10 ** math.floor(math.log10(target))
+        steps = [power, 2 * power, 5 * power, 10 * power]
+    return min(steps, key=lambda step: abs(step - target))
 
 
 def parse_selected_fractions(text):

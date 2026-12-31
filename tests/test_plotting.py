@@ -42,6 +42,12 @@ def test_axis_step_picks_nearest_step():
     assert axis_step(15, 29.6, 7) == 2
 
 
+@pytest.mark.parametrize("axis_max, step", [(70_000, 10_000), (150_000, 20_000), (1_000_000_000, 100_000_000)])
+def test_axis_step_of_a_very_long_axis_goes_on_above_the_list(axis_max, step):
+    assert axis_step(0, axis_max, 7) == step
+    assert len(Axis(0, axis_max, step).ticks()) <= 10
+
+
 def test_parse_selected_fractions_splits_by_comma():
     assert parse_selected_fractions("10, 11") == ["10", "11"]
 
